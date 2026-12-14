@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createProjectFileVersion,
   ensureCurrentProjectFileVersion,
+  getProjectFilePrdBase,
   getProjectFileVersionRootStats,
   isProjectFileVersionPath,
   listProjectFileVersions,
@@ -541,6 +542,232 @@ describe('project file versions', () => {
       await expect(
         readProjectFileVersion(projectsRoot, projectId, 'brand.html', '../manifest.json'),
       ).rejects.toThrow(/version id required/);
+    });
+  });
+
+  describe('oneprd beside versions', () => {
+    const rule1 = {
+      id: 'R-1',
+      number: 1,
+      title: '手机号必填',
+      detail: '提交前校验手机号为空',
+      acceptance: '手机号为空时阻止提交',
+      status: 'draft',
+      anchor: 'login-phone',
+    };
+    const prdV1 = {
+      title: '登录页需求',
+      background: '旧页面没有校验',
+      goal: '补齐必填校验',
+      rules: [rule1],
+      nodes: [],
+      edges: [],
+      pending: false,
+      runId: 'run-1',
+    };
+    const prdV2 = { ...prdV1, goal: '补齐格式校验', rules: [{ ...rule1, id: 'R-2', number: 2, title: '手机号格式' }] };
+    const { runId: _aiRunId, ...prdNoRun } = prdV1;
+    const digestOf = (text: string) => createHash('sha256').update(text).digest('hex');
+    const html1 = '<html><body>v1</body></html>';
+    const html2 = '<html><body>v2</body></html>';
+
+    it('stores oneprd beside each version and restores it with the html', async () => {
+      await withProject(async (projectsRoot, projectId) => {
+        const v1 = await createProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+          source: 'ai',
+          oneprd: prdV1 as never,
+          prdBase: { versionId: null, digest: digestOf(html1) } as never,
+        });
+        const detail1 = await readProjectFileVersion(projectsRoot, projectId, 'brand.html', v1.id);
+        expect(detail1.oneprd).toEqual(prdV1);
+        const listed = await listProjectFileVersions(projectsRoot, projectId, 'brand.html');
+        expect(listed[0]).not.toHaveProperty('oneprd');
+
+        const v2 = await ensureCurrentProjectFileVersion(projectsRoot, projectId, 'brand.html', html2, {
+          source: 'manual',
+        });
+        if (!v2) throw new Error('expected manual version');
+        const detail2 = await readProjectFileVersion(projectsRoot, projectId, 'brand.html', v2.id);
+        // 手改只沿用规则并标记待确认，runId 不能继承，否则下次 AI 去重会误判。
+        const { runId: _inherited, ...inheritedPrd } = prdV1;
+        expect(detail2.oneprd).toEqual({ ...inheritedPrd, pending: true });
+        expect(detail2.oneprd).not.toHaveProperty('runId');
+
+        const v3 = await createProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+          source: 'restore',
+          restoreFromVersionId: v1.id,
+        });
+        const detail3 = await readProjectFileVersion(projectsRoot, projectId, 'brand.html', v3.id);
+        expect(detail3.oneprd).toEqual(prdV1);
+      });
+    });
+
+    it('rejects a stale oneprd base and keeps the first writer', async () => {
+      await withProject(async (projectsRoot, projectId) => {
+        const v1 = await createProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+          source: 'ai',
+          oneprd: prdV1 as never,
+          prdBase: { versionId: null, digest: digestOf(html1) } as never,
+        });
+        const base = { versionId: v1.id, digest: v1.contentDigest };
+        await createProjectFileVersion(projectsRoot, projectId, 'brand.html', html2, {
+          source: 'ai',
+          oneprd: prdV2 as never,
+          prdBase: base as never,
+        });
+        await expect(
+          createProjectFileVersion(projectsRoot, projectId, 'brand.html', '<html><body>v3</body></html>', {
+            source: 'ai',
+            oneprd: prdV2 as never,
+            prdBase: base as never,
+          }),
+        ).rejects.toMatchObject({ code: 'ECONFLICT' });
+      });
+    });
+
+    it('compares a manual oneprd base with the lock-time file digest', async () => {
+      await withProject(async (projectsRoot, projectId) => {
+        await expect(
+          createProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+            source: 'manual',
+            oneprd: prdV1 as never,
+            prdBase: { versionId: null, digest: digestOf(html2) } as never,
+          }),
+        ).rejects.toMatchObject({ code: 'ECONFLICT' });
+      });
+    });
+
+    it('restores a version that has no oneprd without inventing one', async () => {
+      await withProject(async (projectsRoot, projectId) => {
+        const plain = await createProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+          source: 'manual',
+        });
+        const restored = await createProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+          source: 'restore',
+          restoreFromVersionId: plain.id,
+        });
+        const detail = await readProjectFileVersion(projectsRoot, projectId, 'brand.html', restored.id);
+        expect(detail.oneprd).toBeUndefined();
+      });
+    });
+
+    it('keeps oneprd across rename and drops it when a deleted path is reused', async () => {
+      await withProject(async (projectsRoot, projectId) => {
+        const v1 = await createProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+          source: 'ai',
+          oneprd: prdV1 as never,
+          prdBase: { versionId: null, digest: digestOf(html1) } as never,
+        });
+        await renameProjectFileVersionStore(projectsRoot, projectId, 'brand.html', 'renamed.html');
+        const renamed = await readProjectFileVersion(projectsRoot, projectId, 'renamed.html', v1.id);
+        expect(renamed.oneprd).toEqual(prdV1);
+
+        await markProjectFileVersionStoreDeleted(projectsRoot, projectId, 'renamed.html');
+        const recreated = await createProjectFileVersion(projectsRoot, projectId, 'renamed.html', html2, {
+          source: 'manual',
+        });
+        const detail = await readProjectFileVersion(projectsRoot, projectId, 'renamed.html', recreated.id);
+        expect(detail.oneprd).toBeUndefined();
+      });
+    });
+
+    it('errors instead of silently emptying corrupt oneprd data', async () => {
+      await withProject(async (projectsRoot, projectId) => {
+        const v1 = await createProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+          source: 'ai',
+          oneprd: prdV1 as never,
+          prdBase: { versionId: null, digest: digestOf(html1) } as never,
+        });
+        const { root } = await getProjectFileVersionRootStats(projectsRoot, projectId, 'brand.html');
+        const manifest = JSON.parse(await readFile(path.join(root, 'manifest.json'), 'utf8'));
+        const prdPath = path.join(root, manifest.entries[0].prd.contentPath);
+        await writeFile(prdPath, '{"title":"tampered"}');
+        await expect(
+          readProjectFileVersion(projectsRoot, projectId, 'brand.html', v1.id),
+        ).rejects.toMatchObject({ code: 'ECORRUPT' });
+      });
+    });
+
+    it('dedupes only when the oneprd digest also matches', async () => {
+      await withProject(async (projectsRoot, projectId) => {
+        const v1 = await createProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+          source: 'ai',
+          oneprd: prdNoRun as never,
+          prdBase: { versionId: null, digest: digestOf(html1) } as never,
+        });
+        const base = { versionId: v1.id, digest: v1.contentDigest } as never;
+        const same = await ensureCurrentProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+          source: 'manual',
+          oneprd: prdNoRun as never,
+          prdBase: base,
+        });
+        expect(same?.id).toBe(v1.id);
+        const changed = await ensureCurrentProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+          source: 'manual',
+          oneprd: prdV2 as never,
+          prdBase: base,
+        });
+        expect(changed?.id).not.toBe(v1.id);
+        expect(changed?.version).toBe(2);
+      });
+    });
+
+    it('requires prdBase when a version carries its own oneprd', async () => {
+      await withProject(async (projectsRoot, projectId) => {
+        await expect(
+          createProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+            source: 'manual',
+            oneprd: prdV1 as never,
+          }),
+        ).rejects.toMatchObject({ code: 'EINVAL' });
+      });
+    });
+
+    it('ignores smuggled html and rejects rules that fail the shared contract', async () => {
+      await withProject(async (projectsRoot, projectId) => {
+        const v1 = await createProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+          source: 'ai',
+          oneprd: { ...prdV1, html: '<html><body>smuggled</body></html>' } as never,
+          prdBase: { versionId: null, digest: digestOf(html1) } as never,
+        });
+        const detail = await readProjectFileVersion(projectsRoot, projectId, 'brand.html', v1.id);
+        expect(detail.oneprd).not.toHaveProperty('html');
+        expect(detail.oneprd?.rules).toEqual([rule1]);
+
+        const { acceptance: _dropped, ...brokenRule } = rule1;
+        await expect(
+          createProjectFileVersion(projectsRoot, projectId, 'brand.html', html2, {
+            source: 'ai',
+            oneprd: { ...prdV2, rules: [brokenRule] } as never,
+            prdBase: { versionId: v1.id, digest: v1.contentDigest } as never,
+          }),
+        ).rejects.toMatchObject({ code: 'EINVAL' });
+      });
+    });
+
+    it('drops runId from an explicitly written manual oneprd', async () => {
+      await withProject(async (projectsRoot, projectId) => {
+        const v1 = await createProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+          source: 'manual',
+          oneprd: prdV1 as never,
+          prdBase: { versionId: null, digest: digestOf(html1) } as never,
+        });
+        const detail = await readProjectFileVersion(projectsRoot, projectId, 'brand.html', v1.id);
+        expect(detail.oneprd).toEqual(prdNoRun);
+      });
+    });
+
+    it('reports prdBase from the current version or the working file', async () => {
+      await withProject(async (projectsRoot, projectId) => {
+        const empty = await getProjectFilePrdBase(projectsRoot, projectId, 'brand.html', html1);
+        expect(empty).toEqual({ versionId: null, digest: digestOf(html1) });
+
+        const v1 = await createProjectFileVersion(projectsRoot, projectId, 'brand.html', html1, {
+          source: 'manual',
+        });
+        const base = await getProjectFilePrdBase(projectsRoot, projectId, 'brand.html', html1);
+        expect(base).toEqual({ versionId: v1.id, digest: v1.contentDigest });
+      });
     });
   });
 });

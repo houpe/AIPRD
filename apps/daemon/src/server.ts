@@ -40,6 +40,7 @@ import {
   executionProfileFromStreamFormat,
   PLUGIN_SHARE_ACTION_PLUGIN_IDS,
   renderChatTurnHostProtocolInstructions,
+  renderOneprdRequirementDirective,
   resolveOdNextDeckFrameworkMode,
 } from '@open-design/contracts';
 
@@ -606,6 +607,7 @@ import {
   artifactOriginForRun,
   snapshotAiHtmlVersionsForRun,
 } from './run-html-version-snapshots.js';
+import { finalTurnSegment, parseOneprdPages } from './oneprd-run.js';
 import { reportRunCompletedFromDaemon } from './langfuse-bridge.js';
 import {
   describeRunTelemetrySink,
@@ -11696,6 +11698,8 @@ export async function startServer({
       byokProvider,
       byokMediaDefaults,
     } = chatBody;
+    // onePRD 的输出契约挂在系统提示尾部；普通 run 与 OD Next 各在自己的入口拼上。
+    const oneprdSection = chatBody.oneprd ? renderOneprdRequirementDirective(chatBody.oneprd.preset) : '';
     lifecycle.mark('prompt_build_start');
     if (typeof projectId === 'string' && projectId) run.projectId = projectId;
     if (typeof conversationId === 'string' && conversationId)
@@ -12232,7 +12236,6 @@ export async function startServer({
         frozenSkillPackage: undefined,
       });
     const {
-      prompt: daemonSystemPrompt,
       activeSkillDirs,
       critiqueShouldRun,
       designSystemSelection,
@@ -12240,6 +12243,9 @@ export async function startServer({
       stableSectionInputs,
       odNextStableContextPrompt,
     } = promptContext;
+    const daemonSystemPrompt = oneprdSection
+      ? `${promptContext.prompt}\n\n---\n\n${oneprdSection}`
+      : promptContext.prompt;
 
     run.designSystemId = designSystemSelection?.id ?? null;
     run.designSystemRequestedId = designSystemSelection?.requestedId ?? null;
@@ -12559,7 +12565,10 @@ export async function startServer({
         console.warn('[chat-artifacts] run terminal capture failed', err);
       }
     };
+    // 最后一次工具事件之后的可见文本才算本轮最终回复（改完页面后给出的那段）。
+    let oneprdReplyMark = 0;
     const snapshotAiHtmlVersionsBeforeSuccess = async () => {
+      const prdRun = chatBody.oneprd;
       const origin = artifactOriginForRun({
         runId: run.id,
         externalPluginAnalytics: run.externalPluginAnalytics,
@@ -12572,6 +12581,30 @@ export async function startServer({
       }
       const outcome = await resolveRunArtifactOutcomeBeforeFinishAsync();
       if (!outcome?.diff || !outcome.projectRoot || !run.projectId) return;
+      let oneprd: Parameters<typeof snapshotAiHtmlVersionsForRun>[0]['oneprd'];
+      if (prdRun?.mode === 'generate' && run.id) {
+        // 只认本轮最终回复里的提案；被取消或截断的回复没有完整代码块，也就没有提案。
+        const read = parseOneprdPages(finalTurnSegment(visibleAssistantText, oneprdReplyMark));
+        if (read.ok) {
+          if (read.pages.length > 0) {
+            oneprd = {
+              runId: run.id,
+              ...(prdRun.path ? { path: prdRun.path } : {}),
+              ...(prdRun.base ? { base: prdRun.base } : {}),
+              ...(prdRun.preset ? { preset: prdRun.preset } : {}),
+              pages: read.pages,
+            };
+          }
+        } else {
+          send('agent', {
+            type: 'diagnostic',
+            name: 'oneprd_proposal_invalid',
+            source: 'daemon-run-finalize',
+            code: 'ONEPRD_PROPOSAL_INVALID',
+            message: read.message,
+          });
+        }
+      }
       const promptInfo = latestRunPromptForHtmlVersionSnapshot();
       const result = await snapshotAiHtmlVersionsForRun({
         projectsRoot: PROJECTS_DIR,
@@ -12581,6 +12614,7 @@ export async function startServer({
         prompt: promptInfo.prompt,
         ...(promptInfo.promptSource ? { promptSource: promptInfo.promptSource } : {}),
         ...(origin ? { origin } : {}),
+        ...(oneprd ? { oneprd } : {}),
         metadata: projectRecord?.metadata,
       });
       // §3.2 lineage, backfilled rather than reordered: the chat-artifact refs
@@ -13461,6 +13495,13 @@ export async function startServer({
         run.completionMarkerTail = doneCapture.markerTail;
         run.completionMarkerAwaitingConclusion = doneCapture.awaitingConclusion;
         run.authenticatedDoneConclusion = doneCapture.authenticatedConclusion;
+      } else if (
+        event === 'agent' &&
+        data &&
+        (data.type === 'tool_use' || data.type === 'tool_result')
+      ) {
+        // shortcut: 只按 send 里见到的工具事件切段；绕过 send 的运行时退化为不切段，仍然只取最后一个代码块。
+        oneprdReplyMark = visibleAssistantText.length;
       } else if (event === 'stdout' && data && typeof data.chunk === 'string') {
         // Plain runtimes have no existing full text_delta accumulator. Reuse
         // the bounded artifact stdout head rather than retaining a second

@@ -15,7 +15,9 @@ import {
   type InstalledPluginRecord,
   type ProjectMetadata as ContractProjectMetadata,
   type RunResultPackageResponse,
+  renderOneprdRequirementDirective,
 } from '@open-design/contracts';
+
 import {
   buildRunCreatedV4Aliases,
   buildRunFinishedV4Aliases,
@@ -72,6 +74,7 @@ import {
 } from '../langfuse-trace.js';
 import { parseMediaExecutionPolicyInput } from '../media/policy.js';
 import { isManagedProjectCwd } from '../mcp-config.js';
+import { readPrdRun } from '../oneprd-run.js';
 import {
   normalizeExternalPluginRunAnalyticsHints,
   OPEN_DESIGN_PLUGIN_ID,
@@ -1538,6 +1541,10 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
         console.warn('[runs] agent id fallback failed', err);
       }
     }
+    const prdRunRead = readPrdRun(requestBody.oneprd);
+    if (!prdRunRead.ok) return sendApiError(res, 400, prdRunRead.code, prdRunRead.message);
+    if (prdRunRead.run) requestBody.oneprd = prdRunRead.run;
+    else delete requestBody.oneprd;
     let preparedWorkspaceScope: RunWorkspaceScope | null = null;
     if (typeof requestBody.projectId === 'string' && requestBody.projectId) {
       const prepared = await prepareRunWorkspaceScope(
@@ -2563,7 +2570,10 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
           frozenSkillPackage: frozenSkillPackage!,
           taskInputSnapshot: createdTaskInputSnapshot,
         });
-        preparedPromptBundleText = preparedPrompt.text;
+        // OD Next 的系统提示由这里组装，输出契约只能在这个尾部补上。
+        preparedPromptBundleText = prdRunRead.ok && prdRunRead.run
+          ? `${preparedPrompt.text}\n\n---\n\n${renderOneprdRequirementDirective(prdRunRead.run.preset)}`
+          : preparedPrompt.text;
       } catch (error) {
         removeOdNextTaskInputSnapshotBestEffort(
           createdTaskInputSnapshot,

@@ -105,11 +105,6 @@ import {
   ProjectSearchModal,
 } from './ProjectSearchModal';
 import {
-  CloudSignInTip,
-  RailAccountRecoveryTip,
-  RailAccountSyncTip,
-} from './CloudSignInTip';
-import {
   resolveEntryRailAccountFooterState,
   requiresAmrReauthentication,
 } from './entry-rail-account-state';
@@ -356,6 +351,7 @@ type EntryCreateProjectInput = Omit<CreateInput, 'metadata'> & {
   pendingPrompt?: string;
   pluginId?: string;
   pluginSource?: string;
+  oneprd?: PluginLoopSubmit['oneprd'];
   skillCatalogScope?: PluginLoopSubmit['skillCatalogScope'];
   designSystemCatalogScope?: PluginLoopSubmit['designSystemCatalogScope'];
   pluginType?: string;
@@ -752,14 +748,9 @@ export function EntryShell({
     if ((!selectedCloudIdentityRejected && !amrAuthRequired) || view === 'onboarding') return;
     navigate({ kind: 'home', view: 'onboarding' }, { replace: true });
   }, [amrAuthRequired, amrLoggedIn, usesOpenDesignCloud, view]);
-  let accountFooterNotice: ReactNode = null;
-  if (accountFooterState === 'syncing') {
-    accountFooterNotice = <RailAccountSyncTip />;
-  } else if (accountFooterState === 'recovering') {
-    accountFooterNotice = <RailAccountRecoveryTip />;
-  } else if (accountFooterState === 'sign-in') {
-    accountFooterNotice = <CloudSignInTip />;
-  }
+  // Cloud account entry removed: 账号连接由后端对接（钉钉），本地不再渲染
+  // 同步/自动恢复/登录卡片，也不向用户声称云端连接状态。
+  const accountFooterNotice: ReactNode = null;
   const workspaceContextRef = useRef(workspaceContext);
   workspaceContextRef.current = workspaceContext;
   const workspaceContextStateRef = useRef(workspaceContextState);
@@ -1949,6 +1940,7 @@ export function EntryShell({
         ? { skillCatalogScope: payload.skillCatalogScope }
         : {}),
       designSystemId: payload.designSystemId ?? null,
+      ...(payload.oneprd ? { oneprd: payload.oneprd } : {}),
       ...(payload.designSystemCatalogScope
         ? { designSystemCatalogScope: payload.designSystemCatalogScope }
         : {}),
@@ -1985,7 +1977,7 @@ export function EntryShell({
    * Onboarding is where a signed-out user signs IN, so the workspace context
    * the shell resolved before it is stale by definition. Without this the rail
    * came back in its signed-out shape — no workspace switcher, no 草稿 / 全部项目
-   * / Workspace 设置, and the "sign in to OpenDesign Cloud" callout still in
+   * / Workspace 设置, and the "sign in to oneDesign Cloud" callout still in
    * the bottom-left corner (#140) — until a focus or the 30s poll happened to
    * re-read it. `CloudSignInTip` fires the same three after its own sign-in.
    *
@@ -3678,7 +3670,7 @@ function OnboardingView({
         // Onboarding may sit on this step for a while before finishOnboarding
         // fires refreshWorkspaceSurfacesAfterOnboarding() — without firing
         // these here too, Home's rail can render in its stale signed-out
-        // shape (still showing the "sign in to OpenDesign Cloud" callout)
+        // shape (still showing the "sign in to oneDesign Cloud" callout)
         // for however long that gap lasts. Mirrors CloudSignInTip's own
         // finishSignedIn().
         notifyWorkspaceContextRefresh();
@@ -4073,7 +4065,7 @@ function OnboardingView({
       >
         <div className="onboarding-cloud__pane">
           <div className="onboarding-cloud__center">
-            <img className={onboardingWelcomeStyles.logo} src="/auth-symbol.svg" alt="OpenDesign" />
+            <img className={onboardingWelcomeStyles.logo} src="/auth-symbol.svg" alt="oneDesign" />
             <h1 className="onboarding-cloud__title">{t('settings.onboardingCloudTitle')}</h1>
             <p className="onboarding-cloud__body">{t('settings.onboardingCloudBody')}</p>
             <div className={onboardingWelcomeStyles.signInAction}>
@@ -4218,7 +4210,7 @@ function OnboardingView({
           <footer className="onboarding-cloud__footer">
             <LanguageMenu placement="up" align="start" />
             <span>
-              © {new Date().getFullYear()} OpenDesign · {t('settings.onboardingCloudRights')}
+              © {new Date().getFullYear()} oneDesign · {t('settings.onboardingCloudRights')}
             </span>
           </footer>
         </div>
@@ -4355,7 +4347,7 @@ function OnboardingView({
       <footer className="onboarding-view__footer">
         <LanguageMenu placement="up" align="start" />
         <span>
-          © {new Date().getFullYear()} OpenDesign · {t('settings.onboardingCloudRights')}
+          © {new Date().getFullYear()} oneDesign · {t('settings.onboardingCloudRights')}
         </span>
       </footer>
       {dshSetup ? (

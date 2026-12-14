@@ -1712,7 +1712,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, Props>(
     /**
      * 输入框在「点发送」那一刻的全部可发内容 —— `reset()` 清掉的每一样都在这里。
      *
-     * 宿主的 `onSend` 可能要等一道异步闸门(OpenDesign Cloud 的余额预检是两次
+     * 宿主的 `onSend` 可能要等一道异步闸门(oneDesign Cloud 的余额预检是两次
      * HTTP 往返)才落定,而那一轮在闸门之前就已经上屏、会话已经是 Working。
      * 输入框要是等到落定才清,用户就会看着已经发出去的正文在输入框里再躺
      * 一两秒,以为没发出去(OPEND-3392)。所以提交即清空,只有宿主把这一发

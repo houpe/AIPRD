@@ -294,6 +294,9 @@ import { projectIsSharedWithWorkspace } from '../collab/project-shared-status';
 import { HandoffButton } from './HandoffButton';
 import { SocialShareGrid } from './SocialShareGrid';
 import { Toast } from './Toast';
+import { OneprdEditor } from '../oneprd/OneprdEditor';
+import { OneprdTabs, type OneprdTab } from '../oneprd/OneprdTabs';
+import { oneprdEditorText } from '../oneprd/editor-i18n';
 import {
   LocalizedExportError,
   exportFailureToast,
@@ -7380,6 +7383,12 @@ function HtmlViewer({
   manualEditEntryAllowed?: boolean;
 }) {
   const { locale, t } = useI18n();
+  // 需求模式的按钮文案跟宿主语言走，但键不进全局 Dict（19 个语言文件不在本任务范围）。
+  const oneprdText = oneprdEditorText(locale);
+  // 全局字典里 fileViewer.source 是「代码」；HTML 预览这里要「源码」，只在此处改。
+  const sourceLabel = locale.startsWith('zh')
+    ? locale === 'zh-TW' ? '源碼' : '源码'
+    : t('fileViewer.source');
   const iframeKeepAlivePool = useIframeKeepAlivePool();
   // Retained viewers prewarm new file revisions behind the active tab. Keeping
   // the live metadata here is what lets an agent edit finish loading before
@@ -8743,6 +8752,11 @@ function HtmlViewer({
   const [inspectMode, setInspectMode] = useState(false);
   const [agentToolsOpen, setAgentToolsOpen] = useState(false);
   const [drawOverlayOpen, setDrawOverlayOpen] = useState(false);
+  // 需求（onePRD）模式：和批注/标注/检查/直改共用同一套互斥开关。
+  const [oneprdOpen, setOneprdOpen] = useState(false);
+  const [oneprdHost, setOneprdHost] = useState<HTMLDivElement | null>(null);
+  const [oneprdView, setOneprdView] = useState<OneprdTab>('rules');
+  const [oneprdCount, setOneprdCount] = useState(0);
   // for hint managing hint box state
   const [openHintBox, setOpenHintBox] = useState(true);
   const [manualEditMode, setManualEditModeRaw] = useState(false);
@@ -10509,7 +10523,7 @@ function HtmlViewer({
   // Edit is handled by its own freeze just below; these are the non-edit
   // passes (Mark/Draw, Inspect) that also must not be yanked out
   // from under the user by a background file change.
-  const annotationFreezeActive = drawOverlayOpen || inspectMode;
+  const annotationFreezeActive = drawOverlayOpen || inspectMode || oneprdOpen;
   // Freeze the iframe input on the snapshot taken at Edit-mode entry. Any
   // source rewrite during edit (1.5s debounced set-style patches) stays
   // invisible to the iframe — live updates flow through od-edit-preview-style
@@ -10747,6 +10761,7 @@ function HtmlViewer({
     editMode: manualEditMode,
     urlModeBridge,
     inspectMode,
+    oneprdMode: oneprdOpen,
     drawMode: drawOverlayOpen,
     forceInline: (forceInline || needsPersistentStorage) && !needsPowered,
     needsSandboxShim: needsSandboxShim && !needsPowered,
@@ -11376,6 +11391,7 @@ function HtmlViewer({
     transportPreviewMeasurementDocumentEpoch,
     effectiveDeck ? 'deck' : 'html',
     srcDocBaseHref,
+    oneprdOpen ? 'oneprd' : '',
   ].join('\0');
   const previewStorageScopeKey = previewStorageKey(sourceAuthorizationScopeKey, projectId, file.name);
   const candidateSrcDocTransport = useMemo(
@@ -11416,6 +11432,7 @@ function HtmlViewer({
           // re-parses the whole document — the "reload from scratch on switch" the
           // user hit. Mirrors the always-on tweaks bridge rationale above.
           editBridge: true,
+          aiprdBridge: oneprdOpen,
           paletteBridge: false,
           previewFocusGuard: true,
           previewObservability: true,
@@ -11439,6 +11456,7 @@ function HtmlViewer({
       reloadKey,
       transportPreviewMeasurementDocumentEpoch,
       srcDocBaseHref,
+      oneprdOpen,
     ],
   );
   // A retained file tab stays full-sized but transparent, so a newer srcDoc can
@@ -15442,6 +15460,36 @@ function HtmlViewer({
     setAgentToolsOpen(false);
   }
 
+  // 需求（onePRD）模式：与批注/标注/检查/直改互斥；进模式时预览源被冻结，
+  // 免得后台文件变化把用户正在标注的文档换掉。
+  function activateOneprdTool(view?: OneprdTab) {
+    void capturePreviewScrollPosition();
+    if (oneprdOpen && (view === undefined || view === oneprdView)) {
+      setOneprdOpen(false);
+      setAgentToolsOpen(false);
+      return;
+    }
+    if (view) setOneprdView(view);
+    const activateOneprd = () => {
+      setCommentPanelOpen(false);
+      setCommentCreateMode(false);
+      setBoardMode(false);
+      clearBoardComposer();
+      setInspectMode(false);
+      setDrawOverlayOpen(false);
+      setMode('preview');
+      setOneprdOpen(true);
+      closeArtifactToolMenus();
+    };
+    if (manualEditMode) {
+      void exitManualEditModeAfterFlush().then((ok) => {
+        if (ok) activateOneprd();
+      });
+      return;
+    }
+    activateOneprd();
+  }
+
   function activateDrawTool() {
     if (viewerOnly) return; // read-only viewer: mark (annotate) is an edit action
     fireArtifactToolbarClick('mark');
@@ -15458,6 +15506,7 @@ function HtmlViewer({
       setBoardMode(false);
       clearBoardComposer();
       setInspectMode(false);
+      setOneprdOpen(false);
       setMode('preview');
       setDrawOverlayOpen(true);
       closeArtifactToolMenus();
@@ -15487,6 +15536,7 @@ function HtmlViewer({
       clearBoardComposer();
       setInspectMode(false);
       setDrawOverlayOpen(false);
+      setOneprdOpen(false);
       setMode('preview');
       activateBoard('inspect');
       closeArtifactToolMenus();
@@ -15519,6 +15569,7 @@ function HtmlViewer({
       if (!activeCommentTarget) clearBoardComposer();
       setInspectMode(false);
       setDrawOverlayOpen(false);
+      setOneprdOpen(false);
       setMode('preview');
       activateBoard('inspect');
       closeArtifactToolMenus();
@@ -15566,6 +15617,7 @@ function HtmlViewer({
         clearBoardComposer();
         setInspectMode(false);
         setDrawOverlayOpen(false);
+        setOneprdOpen(false);
         setMode('preview');
         setManualEditViewportWidth(previewBodyRef.current?.clientWidth ?? null);
         setManualEditExitHandoffPending(false);
@@ -16071,7 +16123,7 @@ function HtmlViewer({
     await waitForAnimationFrame();
     // Prefer the daemon's off-screen render (desktop only): isolated from the
     // preview pane and, rendering the artifact alone in a hidden window, it can
-    // never capture OpenDesign's own UI. Page exports use the selected preview
+    // never capture oneDesign's own UI. Page exports use the selected preview
     // preset; desktop pages and decks retain the renderer defaults. `wholeDeck`
     // (Export as image) stitches every slide
     // top-to-bottom into one long image — matching the slide count the viewer
@@ -17352,34 +17404,22 @@ function HtmlViewer({
           >
             <Icon name="reload" size={14} />
           </button>
-          {/* Two-segment pill tablist: both destinations stay visible and the
-              active one is legible at a glance. A single toggle that flips its
-              own label reads as "what am I looking at now?" and forces the user
-              to click to find out. */}
-          <div className="viewer-tabs viewer-mode-tabs" role="tablist" aria-label="View mode">
-            {([
-              ['preview', t('fileViewer.preview'), 'eye-line'],
-              ['source', t('fileViewer.source'), 'code-s-slash-line'],
-            ] as const).map(([id, label, icon]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                className={`viewer-tab ${mode === id ? 'active' : ''}`}
-                aria-label={label}
-                aria-selected={mode === id}
-                disabled={viewerOnly && id === 'source'}
-                title={viewerOnly && id === 'source' ? viewerOnlyDisabledTitle : label}
-                onClick={() => {
-                  fireArtifactToolbarClick(id);
-                  selectMode(id);
-                }}
-              >
-                <RemixIcon name={icon} size={14} className="viewer-tab-icon" />
-                <span className="viewer-tab-label">{label}</span>
-              </button>
-            ))}
-          </div>
+          {/* 预览 / 源码 / 需求标注 / PRD 文档 / 流程图 / 版本历史 同一组，点文字就够。 */}
+          <OneprdTabs
+            mode={mode}
+            active={oneprdOpen}
+            view={oneprdView}
+            count={oneprdCount}
+            sourceDisabled={viewerOnly}
+            sourceLabel={sourceLabel}
+            sourceTitle={viewerOnly ? viewerOnlyDisabledTitle : sourceLabel}
+            onMode={(next) => {
+              fireArtifactToolbarClick(next);
+              setOneprdOpen(false);
+              selectMode(next);
+            }}
+            onView={activateOneprdTool}
+          />
           {showPreviewToolbarControls ? (
             <span className="viewer-preview-toolbar-inline">
               <PreviewViewportControls
@@ -17677,6 +17717,18 @@ function HtmlViewer({
                     >
                       <RemixIcon name="edit-line" size={15} />
                       <span>{t('fileViewer.edit')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`viewer-toolbar-more-item${oneprdOpen ? ' active' : ''}`}
+                      role="menuitem"
+                      onClick={() => {
+                        activateOneprdTool();
+                        setToolbarMoreOpen(false);
+                      }}
+                    >
+                      <RemixIcon name="file-list-3-line" size={15} />
+                      <span>{oneprdText.panelTitle}</span>
                     </button>
                     <button
                       type="button"
@@ -18173,7 +18225,7 @@ function HtmlViewer({
                     onToolbarClick={fireDrawToolbarClick}
                     toolbarHost={manualEditMode ? null : commentComposerHost}
                   >
-                    <div className="artifact-preview-transport-stack">
+                    <div className="artifact-preview-transport-stack" ref={setOneprdHost}>
                       {OD_PREVIEW_KEEP_ALIVE ? (
                         <PooledIframe
                           ref={urlPreviewIframeRef}
@@ -18404,6 +18456,19 @@ function HtmlViewer({
                   ) : null}
                 </div>
               </div>
+              {/* 常挂：关掉只隐藏，草稿不丢；打开文件时就能算出顶栏角标数。 */}
+              <OneprdEditor
+                projectId={projectId}
+                path={file.name}
+                host={oneprdHost}
+                reloadKey={reloadKey}
+                active={oneprdOpen}
+                view={oneprdView}
+                onView={setOneprdView}
+                onCount={setOneprdCount}
+                workspaceContext={workspaceContext}
+                onClose={() => setOneprdOpen(false)}
+              />
               {boardMode ? (
                 <CommentPreviewOverlays
                   comments={commentCreateMode ? creationSortedSideComments : []}

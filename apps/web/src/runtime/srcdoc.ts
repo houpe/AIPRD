@@ -1,4 +1,5 @@
 import { buildPreviewStorageBridge } from './preview-storage';
+import { ONEPRD_BRIDGE_SCRIPT } from '../oneprd/bridge';
 import { injectMotionSourcePlayer, markMotionHostedPreview } from '@open-design/contracts/runtime/motion-source-player';
 /**
  * Wrap an artifact's HTML for a sandboxed iframe. Corresponds to
@@ -88,6 +89,8 @@ export type SrcdocOptions = {
   inspectBridge?: boolean;
   selectionBridge?: boolean;
   editBridge?: boolean;
+  /** onePRD 点选/定位桥：只在需求模式打开时注入，父窗口按来源窗口校验消息。 */
+  aiprdBridge?: boolean;
   paletteBridge?: boolean;
   initialPalette?: string | null;
   previewFocusGuard?: boolean;
@@ -428,11 +431,14 @@ export function buildSrcdoc(
     ? injectPaletteBridge(withSelection, { initialPalette: options.initialPalette ?? null })
     : withSelection;
   const withEdit = options.editBridge ? injectManualEditBridge(withPalette) : withPalette;
+  const withAiprd = options.aiprdBridge
+    ? injectAfterHeadOpen(withEdit, ONEPRD_BRIDGE_SCRIPT)
+    : withEdit;
   // The tweaks bridge is always injected — it's a passive listener that
   // toggles a `.tw-panel`'s visibility in response to host postMessage. Tying
   // it to a per-call option would force iframe srcdoc regeneration (and a
   // visible flash) every time the host toggle flips.
-  const withTweaks = injectTweaksBridge(withEdit);
+  const withTweaks = injectTweaksBridge(withAiprd);
   const withTransport = injectSrcdocTransportActivationBridge(
     injectExportCaptureBridge(injectSnapshotBridge(injectPreviewContentSizeBridge(
       withTweaks,
@@ -1344,7 +1350,7 @@ function serializeHtmlDocument(doc: Document): string {
  * Auto-annotate structural HTML elements that lack `data-od-id` or
  * `data-screen-label` so that the selection bridge (Picker / Pods /
  * Tweaks) can target them. This fixes imported designs whose HTML was
- * generated outside of OpenDesign and therefore carries no OD-specific
+ * generated outside of oneDesign and therefore carries no OD-specific
  * annotations.
  */
 function annotateMissingOdIds(doc: string): string {

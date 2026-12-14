@@ -1,0 +1,266 @@
+// onePRD delivery routes: export one frozen version, freeze an iteration
+// (multi-page), read its review page and publish it after explicit
+// confirmation. Registration is wired by the project router so these handlers
+// reuse its project lookup and permission gates.
+import type { Express, Request, Response } from 'express';
+import type { ProjectPrd } from '@open-design/contracts/studio';
+import { readProjectFile } from '../../projects.js';
+import { readProjectFileVersion } from '../../project-file-versions.js';
+import { archiveFilename, buildStudioArchive } from '../../studio/export.js';
+import { publishReviewHtml } from '../../studio/publish.js';
+import {
+  DeliveryError,
+  buildVersionBundle,
+  createDelivery,
+  deliveryReviewHtml,
+  listDeliveries,
+  readDelivery,
+  summarizeDelivery,
+  type FrozenPage,
+} from '../../oneprd-delivery.js';
+
+export interface PrdRoutesContext {
+  projectsRoot: string;
+  getProject: (projectId: string) => Promise<{ metadata?: unknown } | null | undefined>;
+  resolveProjectDir: (projectId: string, metadata?: unknown) => string;
+  authorizeRead: (req: Request, res: Response, projectId: string) => Promise<boolean>;
+  authorizeWrite: (req: Request, res: Response, projectId: string) => Promise<boolean>;
+  sendApiError: (res: Response, status: number, code: string, message: string) => unknown;
+  /** Test seam; production publishing goes through publishReviewHtml. */
+  publish?: (destination: string, html: string) => Promise<string>;
+}
+
+const STATUS: Record<string, number> = {
+  BAD_INPUT: 400,
+  UNBUNDLEABLE: 400,
+  DELIVERY_NOT_FOUND: 404,
+  DELIVERY_STORE_CORRUPT: 500,
+};
+
+export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
+  const fail = (res: Response, error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    if (error instanceof DeliveryError) {
+      return ctx.sendApiError(res, STATUS[error.code] ?? 400, error.code, message);
+    }
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    if (code === 'ENOENT') return ctx.sendApiError(res, 404, 'NOT_FOUND', message);
+    if (code === 'EINVAL') return ctx.sendApiError(res, 400, 'BAD_INPUT', message);
+    // Version-store reads throw ECORRUPT when the saved demand data cannot be
+    // trusted; never hand back a silent empty rule list in that case.
+    if (code === 'ECORRUPT') return ctx.sendApiError(res, 400, 'ONEPRD_CORRUPT', message);
+    if (code === 'ECONFLICT') return ctx.sendApiError(res, 409, 'CONFLICT', message);
+    console.error('[oneprd]', message);
+    return ctx.sendApiError(res, 500, 'INTERNAL', message);
+  };
+
+  const projectFor = async (projectId: string) => {
+    const project = await ctx.getProject(projectId);
+    if (!project) return null;
+    return { ...project, dir: ctx.resolveProjectDir(projectId, project.metadata) };
+  };
+
+  const assetReader = (project: { metadata?: unknown }, projectId: string) =>
+    async (projectPath: string) => {
+      try {
+        const file = await readProjectFile(ctx.projectsRoot, projectId, projectPath, project.metadata);
+        return { mime: file.mime, size: file.size, read: async () => file.buffer };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return null;
+        throw error;
+      }
+    };
+
+  const frozenPage = async (
+    projectId: string,
+    metadata: unknown,
+    page: { path: string; versionId: string },
+  ): Promise<FrozenPage> => {
+    const detail = await readProjectFileVersion(
+      ctx.projectsRoot,
+      projectId,
+      page.path,
+      page.versionId,
+      metadata,
+    );
+    const prd = detail.oneprd as ProjectPrd | undefined;
+    const bundle = await buildVersionBundle({
+      entryPath: page.path,
+      html: detail.content,
+      ...(prd ? { prd } : {}),
+      readAsset: assetReader({ metadata }, projectId),
+    });
+    return { path: page.path, versionId: page.versionId, title: bundle.title, bundle };
+  };
+
+  const readPages = (raw: unknown): { path: string; versionId: string }[] => {
+    if (!Array.isArray(raw) || raw.length === 0) {
+      throw new DeliveryError('pages 必须是非空数组。', 'BAD_INPUT');
+    }
+    return raw.map((row) => {
+      const pagePath = typeof row?.path === 'string' ? row.path.trim() : '';
+      const versionId = typeof row?.versionId === 'string' ? row.versionId.trim() : '';
+      if (!pagePath || !versionId) {
+        throw new DeliveryError('每页都需要 path 和 versionId。', 'BAD_INPUT');
+      }
+      return { path: pagePath, versionId };
+    });
+  };
+
+  app.get('/api/projects/:id/oneprd/deliveries', async (req, res) => {
+    const projectId = String(req.params.id);
+    try {
+      const project = await projectFor(projectId);
+      if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
+      if (!await ctx.authorizeRead(req, res, projectId)) return;
+      res.json({ deliveries: await listDeliveries(project.dir) });
+    } catch (error) {
+      fail(res, error);
+    }
+  });
+
+  app.get('/api/projects/:id/oneprd/deliveries/:deliveryId', async (req, res) => {
+    const projectId = String(req.params.id);
+    try {
+      const project = await projectFor(projectId);
+      if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
+      if (!await ctx.authorizeRead(req, res, projectId)) return;
+      res.json(await readDelivery(project.dir, String(req.params.deliveryId)));
+    } catch (error) {
+      fail(res, error);
+    }
+  });
+
+  app.get('/api/projects/:id/oneprd/deliveries/:deliveryId/review.html', async (req, res) => {
+    const projectId = String(req.params.id);
+    try {
+      const project = await projectFor(projectId);
+      if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
+      if (!await ctx.authorizeRead(req, res, projectId)) return;
+      const delivery = await readDelivery(project.dir, String(req.params.deliveryId));
+      res.setHeader('Content-Security-Policy', 'sandbox allow-scripts');
+      res.type('text/html').send(deliveryReviewHtml(delivery));
+    } catch (error) {
+      fail(res, error);
+    }
+  });
+
+  app.post('/api/projects/:id/oneprd/deliveries', async (req, res) => {
+    const projectId = String(req.params.id);
+    try {
+      const project = await projectFor(projectId);
+      if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
+      if (!await ctx.authorizeWrite(req, res, projectId)) return;
+      const body = req.body ?? {};
+      const pages = readPages(body.pages);
+      // Read every page before writing anything: one unreadable version stops
+      // the whole freeze instead of quietly degrading to the latest content.
+      const frozen: FrozenPage[] = [];
+      for (const page of pages) {
+        frozen.push(await frozenPage(projectId, project.metadata, page));
+      }
+      const issues = Array.isArray(body.issues)
+        ? body.issues.filter((issue: unknown): issue is string => typeof issue === 'string')
+        : [];
+      const delivery = await createDelivery(project.dir, {
+        name: typeof body.name === 'string' ? body.name : undefined,
+        issues,
+        pages: frozen,
+      });
+      // Summary only: the frozen bundles stay on disk, the browser gets the
+      // same shape the list returns.
+      res.json(summarizeDelivery(delivery));
+    } catch (error) {
+      fail(res, error);
+    }
+  });
+
+  app.post('/api/projects/:id/oneprd/export', async (req, res) => {
+    const projectId = String(req.params.id);
+    try {
+      const project = await projectFor(projectId);
+      if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
+      if (!await ctx.authorizeRead(req, res, projectId)) return;
+      const body = req.body ?? {};
+      const pagePath = typeof body.path === 'string' ? body.path.trim() : '';
+      const versionId = typeof body.versionId === 'string' ? body.versionId.trim() : '';
+      if (!pagePath || !versionId) {
+        return ctx.sendApiError(res, 400, 'BAD_INPUT', 'path 和 versionId 必填。');
+      }
+      const page = await frozenPage(projectId, project.metadata, { path: pagePath, versionId });
+      const zip = await buildStudioArchive(page.bundle);
+      const name = archiveFilename(page.bundle.title);
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${name.ascii}"; filename*=UTF-8''${encodeURIComponent(name.utf8)}`,
+      );
+      res.send(zip);
+    } catch (error) {
+      fail(res, error);
+    }
+  });
+
+  app.get('/api/projects/:id/oneprd/review.html', async (req, res) => {
+    const projectId = String(req.params.id);
+    try {
+      const project = await projectFor(projectId);
+      if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
+      if (!await ctx.authorizeRead(req, res, projectId)) return;
+      const pagePath = typeof req.query.path === 'string' ? req.query.path.trim() : '';
+      const versionId = typeof req.query.versionId === 'string' ? req.query.versionId.trim() : '';
+      if (!pagePath || !versionId) {
+        return ctx.sendApiError(res, 400, 'BAD_INPUT', 'path 和 versionId 必填。');
+      }
+      // Export current page: the saved version being viewed, no freeze needed.
+      const page = await frozenPage(projectId, project.metadata, { path: pagePath, versionId });
+      const html = deliveryReviewHtml({
+        id: `${page.path}@${page.versionId}`,
+        name: page.title,
+        createdAt: 0,
+        issues: [],
+        pages: [page],
+      });
+      res.setHeader('Content-Security-Policy', 'sandbox allow-scripts');
+      res.type('text/html').send(html);
+    } catch (error) {
+      fail(res, error);
+    }
+  });
+
+  app.post('/api/projects/:id/oneprd/deliveries/:deliveryId/publish', async (req, res) => {
+    const projectId = String(req.params.id);
+    try {
+      const project = await projectFor(projectId);
+      if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
+      if (!await ctx.authorizeWrite(req, res, projectId)) return;
+      const body = req.body ?? {};
+      const destination = typeof body.destination === 'string' ? body.destination.trim() : '';
+      if (!destination) return ctx.sendApiError(res, 400, 'BAD_INPUT', 'destination 必填。');
+      // Scope and destination were shown in the UI; publishing needs its
+      // second confirmation, never the destination alone.
+      if (body.confirm !== true) {
+        return ctx.sendApiError(res, 400, 'CONFIRM_REQUIRED', '发布前需要二次确认。');
+      }
+      const delivery = await readDelivery(project.dir, String(req.params.deliveryId));
+      const publish = ctx.publish ?? publishReviewHtml;
+      let url: string;
+      try {
+        url = await publish(destination, deliveryReviewHtml(delivery));
+      } catch {
+        // Presigned destinations carry the signature in the query string, so
+        // the upstream message is never echoed back or logged.
+        console.error('[oneprd] publish failed');
+        return ctx.sendApiError(
+          res,
+          502,
+          'PUBLISH_FAILED',
+          '发布失败：目标地址未接受写入或凭据已失效。',
+        );
+      }
+      res.json({ url });
+    } catch (error) {
+      fail(res, error);
+    }
+  });
+}

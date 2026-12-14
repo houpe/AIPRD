@@ -781,7 +781,7 @@ export type TestTouchpointMountProps = Readonly<{
 	onPresentedChange?: (presented: boolean) => void;
 }>;
 
-/** Mounts one immutable v2 placement in the real OpenDesign Shadow DOM host. */
+/** Mounts one immutable v2 placement in the real oneDesign Shadow DOM host. */
 export function TestTouchpointMount({
 	decision,
 	placementKey,
@@ -911,7 +911,7 @@ function validIso(value: unknown): value is string {
 	);
 }
 
-/** Real Electron Test harness for all enabled OpenDesign placements. */
+/** Real Electron Test harness for all enabled oneDesign placements. */
 export function TestCampaignModal({
 	authenticated,
 	sessionSubject,

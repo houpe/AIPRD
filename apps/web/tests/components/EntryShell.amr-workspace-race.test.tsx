@@ -672,8 +672,8 @@ describe('EntryShell AMR workspace precheck race', () => {
       </I18nProvider>,
     );
 
-    expect(await screen.findByTestId('entry-rail-account-sync-tip')).toBeTruthy();
-    expect(contextReads).toBe(1);
+    await waitFor(() => expect(contextReads).toBe(1));
+    expect(screen.queryByTestId('entry-rail-account-sync-tip')).toBeNull();
 
     await act(async () => {
       contextFailure.resolve(new Response(null, { status: 503 }));
@@ -682,7 +682,7 @@ describe('EntryShell AMR workspace precheck race', () => {
     });
 
     expect(screen.queryByTestId('entry-cloud-signin-tip')).toBeNull();
-    expect(screen.getByTestId('entry-rail-account-recovery-tip')).toBeTruthy();
+    expect(screen.queryByTestId('entry-rail-account-recovery-tip')).toBeNull();
   });
 
   it('returns a definitively expired Cloud session to the existing sign-in gate', async () => {

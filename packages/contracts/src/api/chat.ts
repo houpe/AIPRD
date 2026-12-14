@@ -12,6 +12,7 @@ import type { ResearchOptions } from './research';
 import type { RunContextSelection } from './context.js';
 import type { MediaExecutionPolicy, RunMediaTaskFailure } from './media.js';
 import type { AppliedPluginSnapshot } from '../plugins/apply.js';
+import type { PrdRun } from '../studio.js';
 import type { McpAuthMode, McpServerConfig, McpTransport } from './mcp';
 import type {
   AnalyticsAttributionQuality,
@@ -191,6 +192,11 @@ export interface ChatRequest {
   byokMediaDefaults?: ByokMediaDefaults;
   /** UI locale selected by the client, used by prompt composition for user-visible generated UI. */
   locale?: string;
+  /**
+   * Native onePRD turn. Present only when the user asked to generate or
+   * extract the requirement for a project file; ordinary turns omit it.
+   */
+  oneprd?: PrdRun;
   research?: ResearchOptions;
   context?: RunContextSelection;
   appliedPluginSnapshotId?: string | null;

@@ -54,7 +54,7 @@ interface Props {
    * passing the snapshot they gated on.
    */
   balanceUsd: string | null;
-  /** OpenDesign Cloud profile from the blocking snapshot; picks the console origin. */
+  /** oneDesign Cloud profile from the blocking snapshot; picks the console origin. */
   profile: string | null;
   /** Origin captured with the same authenticated runtime profile, when available. */
   consoleOrigin?: string | null;
@@ -100,7 +100,7 @@ interface Props {
 //     the current workspace's higher plans when available. A Max Owner has no
 //     higher plan and no automatic-recharge shortcut in this dialog (RUN-004).
 //
-//   signed_out — OpenDesign Cloud selected but no account session. The CTA
+//   signed_out — oneDesign Cloud selected but no account session. The CTA
 //     is the in-app sign-in (AmrLoginPill: spawns vela login, surfaces the
 //     activation link when the browser doesn't auto-open, polls until done);
 //     sending the user to the wallet website would be a dead end.
@@ -250,7 +250,7 @@ export function AmrBalanceDialog({
   const openUpgrade = () => {
     if (!upgradeUrl) return;
     setWatchingWallet(true);
-    // Same attribution handshake as the other OpenDesign Cloud handoffs
+    // Same attribution handshake as the other oneDesign Cloud handoffs
     // (ChatPane recharge, AvatarMenu upgrade): record the amr_entry, forward
     // the consent-gated device id, and open the console for the profile.
     const attribution = recordAmrEntry(analytics.track, entrySource, new Date(), {

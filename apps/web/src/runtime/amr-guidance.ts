@@ -13,7 +13,7 @@ import { byokApiKeyIsEditableInSettings } from '../utils/byokProvider';
 
 // AMR model-gateway console (account, balance, top-up, plans).
 // `source=open_design` tags the landing page_view so vela analytics can
-// attribute the visit to OpenDesign (per-product revenue/traffic attribution).
+// attribute the visit to oneDesign (per-product revenue/traffic attribution).
 //
 // The console's dashboard — not a wallet page — is the account surface every
 // entry here targets. A wallet route still answers on B's side, but it is no
@@ -882,7 +882,7 @@ export function daemonFailureVerdictFrom(
  * alongside.
  *
  * ⚠️ Reads the ladder ONLY. Since OPEND-2772 a BYOK / local-CLI card also
- * carries 〔switch to OpenDesign Cloud〕 in its primary slot (`cloudSwitchCta`),
+ * carries 〔switch to oneDesign Cloud〕 in its primary slot (`cloudSwitchCta`),
  * which IS a control that pushes the run forward — but that one is universal,
  * so folding it in here would make this predicate constantly true for every
  * non-Cloud run and destroy the distinction its callers are asking about.
@@ -1359,7 +1359,7 @@ const AGENT_AGNOSTIC_DETAIL_FAILURE_UI: Record<string, RunFailureUi> = {
   // The bundled agent binary needs a CPU instruction set (AVX2) this device
   // doesn't have, so it crashes on launch — retrying reproduces the crash and
   // switching hosted models doesn't help (the runtime binary is the problem).
-  // The fix is updating OpenDesign to a build that bundles a compatible
+  // The fix is updating oneDesign to a build that bundles a compatible
   // (baseline) runtime, so show guidance copy without a dead Retry button.
   // Ladder rung 4. §6.Z names this one explicitly under principle 4 ("quota
   // spent, account suspended, CPU unsupported — these three get no Retry").

@@ -42,6 +42,7 @@ import type {
   WorkspaceProjectSummary,
 } from '@open-design/contracts';
 import { DEFAULT_UNSELECTED_SCENARIO_PLUGIN_ID, workspaceContextHasWorkspaceIdentity } from '@open-design/contracts';
+import type { PrdRun } from '@open-design/contracts/studio';
 import { EntryView } from './components/EntryView';
 import type {
   OptimisticProjectCreationHandoff,
@@ -88,7 +89,6 @@ import {
   WorkspaceTabsBar,
 } from './components/WorkspaceTabsBar';
 import { WorkspaceTopRightAccountCluster } from './components/EntryNavRail';
-import { ProjectWorkspaceRecoveryTip } from './components/ProjectWorkspaceRecoveryTip';
 import {
   DesignSystemCreationFlow,
   DesignSystemDetailView,
@@ -299,6 +299,8 @@ type AppCreateProjectInput = Omit<CreateInput, 'metadata'> & {
   /** Official example card the user picked under the automatic route. */
   exampleReference?: CreateProjectExampleReference;
   initialRunContext?: RunContextSelection | null;
+  /** 原生 onePRD：首页这一发要带上的运行参数（落点文件进项目后再选）。 */
+  oneprd?: PrdRun;
   conversationMode?: ChatSessionMode;
   autoSendFirstMessage?: boolean;
   /** Exact workspace/member authority checked by the Home AMR preflight. */
@@ -1064,7 +1066,7 @@ function AppInner() {
   // Observability marker. `apps/web/src/observability/white-screen.ts`
   // keys its "app actually mounted" success condition on this attribute
   // because the dynamic-import loading shell (`<div class="od-loading-shell">
-  // Loading OpenDesign…</div>`) is itself >MIN_VISIBLE_TEXT and would
+  // Loading oneDesign…</div>`) is itself >MIN_VISIBLE_TEXT and would
   // otherwise be mistaken for a real mount. Survives subsequent render
   // crashes — once App has mounted at least once, it's no longer a white
   // screen (subsequent failures show up as `$exception`).
@@ -4020,6 +4022,16 @@ function AppInner() {
                 `od:auto-send-context:${result.project.id}`,
               );
             }
+            if (input.oneprd) {
+              window.sessionStorage.setItem(
+                `od:auto-send-oneprd:${result.project.id}`,
+                JSON.stringify(input.oneprd),
+              );
+            } else {
+              window.sessionStorage.removeItem(
+                `od:auto-send-oneprd:${result.project.id}`,
+              );
+            }
           } catch {
             /* sessionStorage may be unavailable (e.g. SSR / private mode); fall
                back to manual send. */
@@ -6330,11 +6342,6 @@ function AppInner() {
             metricsConsent={config.telemetry?.metrics === true}
             installationId={config.installationId}
           />
-        ) : null}
-        {route.kind === 'project'
-          && activeProjectWorkspaceContext
-          && projectRouteWorkspaceContext.failure === 'unavailable' ? (
-          <ProjectWorkspaceRecoveryTip />
         ) : null}
         <div className="workspace-shell__body">
           {appMain}

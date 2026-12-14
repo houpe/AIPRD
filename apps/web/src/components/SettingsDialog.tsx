@@ -891,7 +891,7 @@ function cleanAgentVersionLabel(
 }
 
 function displayAgentName(agent: Pick<AgentInfo, 'id' | 'name'>): string {
-  return agent.id === 'amr' ? 'OpenDesign' : agent.name;
+  return agent.id === 'amr' ? 'oneDesign' : agent.name;
 }
 
 const AGENT_CLI_ENV_FIELDS = [
@@ -1705,7 +1705,7 @@ export function SettingsDialog({
   const [amrCardStatus, setAmrCardStatus] = useState<VelaLoginStatus | null>(null);
   const [amrCardStatusReady, setAmrCardStatusReady] = useState(false);
   const amrCardSignedIn = isAmrSessionAuthenticated(amrCardStatus);
-  // Picking OpenDesign while signed out only selects it inside Settings:
+  // Picking oneDesign while signed out only selects it inside Settings:
   // writing `agentId: 'amr'` without a session trips App's "cloud identity
   // rejected" guard, which bounces the user to onboarding. The selected card
   // offers sign-in instead, and the choice is committed once a session
@@ -2393,7 +2393,7 @@ export function SettingsDialog({
       );
       if (!installed) throw new Error(t('settings.dshSetupRequired'));
       // This commits a CLI choice outside the card click handler, so drop any
-      // pending OpenDesign intent or a later sign-in would overwrite it.
+      // pending oneDesign intent or a later sign-in would overwrite it.
       setAmrPendingSelect(false);
       setCfg((current) => ({ ...current, agentId: installed.id, mode: 'daemon' }));
       setDshSetup(null);
@@ -4545,7 +4545,7 @@ export function SettingsDialog({
               </div>
               </div>
               {cfg.mode === 'daemon' && !amrCardSignedIn ? (
-                // Only prompt to sign into OpenDesign Cloud when NOT already
+                // Only prompt to sign into oneDesign Cloud when NOT already
                 // signed in — the AMR/vela session IS the cloud identity (one
                 // session drives both), so a logged-in user has nothing to do
                 // here and the callout was showing spuriously.
@@ -4559,7 +4559,7 @@ export function SettingsDialog({
                     </strong>
                     <p>{t('entry.cloudCreditsBody')}</p>
                   </div>
-                  {/* Same device-auth flow as the 授权 button on the OpenDesign
+                  {/* Same device-auth flow as the 授权 button on the oneDesign
                       agent card below — the AMR/vela session IS the cloud
                       identity, so signing in here is that one flow. This used to
                       navigate to onboarding, which walked the user through the
@@ -8240,7 +8240,7 @@ function MediaProvidersSection({
 // Important: every snippet uses absolute paths to the daemon's current
 // Node-compatible runtime and built cli.js, fetched at runtime. macOS
 // and Linux ship a system /usr/bin/od (octal-dump) that shadows any
-// `od` we might add to PATH, and most OpenDesign users run from
+// `od` we might add to PATH, and most oneDesign users run from
 // source where `od` is not installed globally. The installer panel
 // must NOT reference bare `od`.
 type McpClientId =

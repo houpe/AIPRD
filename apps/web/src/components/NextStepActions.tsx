@@ -219,7 +219,7 @@ interface Props {
   // MCP/plugins/connectors/files; this next-step flyout keeps the same shape
   // while using the resource data already owned by the chat pane.
   skills?: SkillSummary[];
-  // Contribute the artifact to the OpenDesign community gallery.
+  // Contribute the artifact to the oneDesign community gallery.
   onShareToOpenDesign?: () => void;
   shareToOpenDesignBusy?: boolean;
   /**

@@ -576,4 +576,161 @@ describe('project file version routes', () => {
     expect(rawResponse.status).toBe(200);
     expect(await rawResponse.text()).toBe(currentVersion.content);
   });
+
+  describe('oneprd routes', () => {
+    const rule = {
+      id: 'R-1',
+      number: 1,
+      title: '手机号必填',
+      detail: '提交前校验手机号为空',
+      acceptance: '手机号为空时阻止提交',
+      status: 'draft',
+      anchor: 'login-phone',
+    };
+    const prd = {
+      title: '登录页需求',
+      background: '旧页面没有校验',
+      goal: '补齐必填校验',
+      rules: [rule],
+      nodes: [],
+      edges: [],
+      pending: false,
+      runId: 'run-route-1',
+    };
+    const { runId: _routeRunId, ...prdPlain } = prd;
+
+    async function listPrdBase(projectId: string): Promise<{ versionId: string | null; digest: string }> {
+      const response = await fetch(`${baseUrl}/api/projects/${projectId}/files/brand.html/versions`);
+      expect(response.status).toBe(200);
+      const listed = (await response.json()) as { prdBase: { versionId: string | null; digest: string } };
+      return listed.prdBase;
+    }
+
+    async function postPrd(
+      projectId: string,
+      body: Record<string, unknown>,
+    ): Promise<Response> {
+      return fetch(`${baseUrl}/api/projects/${projectId}/files/brand.html/versions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    }
+
+    it('round-trips oneprd through list prdBase, create, detail and restore', async () => {
+      const projectId = await createProject();
+      await writeProjectFile(projectId, 'brand.html', '<html><body>v1</body></html>');
+
+      const base = await listPrdBase(projectId);
+      expect(base.versionId).toBeTruthy();
+
+      const createResponse = await postPrd(projectId, { source: 'manual', oneprd: prd, prdBase: base });
+      expect(createResponse.status).toBe(200);
+      const created = (await createResponse.json()) as {
+        version: { id: string; contentDigest: string };
+        oneprd: typeof prd;
+      };
+      // 人工写入的需求不带 AI runId。
+      expect(created.oneprd).toEqual(prdPlain);
+
+      const detailResponse = await fetch(
+        `${baseUrl}/api/projects/${projectId}/files/brand.html/versions/${created.version.id}`,
+      );
+      expect(detailResponse.status).toBe(200);
+      const detail = (await detailResponse.json()) as { oneprd: typeof prd };
+      expect(detail.oneprd).toEqual(prdPlain);
+
+      const relisted = await listPrdBase(projectId);
+      expect(relisted.versionId).toBe(created.version.id);
+
+      const plainWrite = await postPrd(projectId, { source: 'manual' });
+      expect(plainWrite.status).toBe(200);
+
+      const restoreResponse = await fetch(
+        `${baseUrl}/api/projects/${projectId}/files/brand.html/versions/${created.version.id}/restore`,
+        { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+      );
+      expect(restoreResponse.status).toBe(200);
+      const restored = (await restoreResponse.json()) as { oneprd: typeof prd };
+      expect(restored.oneprd).toEqual(prdPlain);
+    });
+
+    it('rejects an oneprd without prdBase and writes nothing', async () => {
+      const projectId = await createProject();
+      await writeProjectFile(projectId, 'brand.html', '<html><body>v1</body></html>');
+      await listPrdBase(projectId);
+
+      const response = await postPrd(projectId, { source: 'manual', oneprd: prd });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: 'BAD_REQUEST' } });
+
+      const versions = (await (await fetch(
+        `${baseUrl}/api/projects/${projectId}/files/brand.html/versions`,
+      )).json()) as { versions: unknown[] };
+      expect(versions.versions.length).toBe(1);
+    });
+
+    it('rejects a prdBase that no longer matches the working file even for source ai', async () => {
+      const projectId = await createProject();
+      await writeProjectFile(projectId, 'brand.html', '<html><body>v1</body></html>');
+      const base = await listPrdBase(projectId);
+
+      // 直接落盘模拟外部编辑器：不产生版本，基线版本与摘要都还停留在旧 HTML。
+      await fs.writeFile(path.join(projectsRoot(), projectId, 'brand.html'), '<html><body>edited</body></html>');
+      const response = await postPrd(projectId, { source: 'ai', oneprd: prd, prdBase: base });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { code: 'VERSION_CONFLICT' } });
+    });
+
+    it('lets only one of two concurrent posts on the same baseline win', async () => {
+      const projectId = await createProject();
+      await writeProjectFile(projectId, 'brand.html', '<html><body>v1</body></html>');
+      const base = await listPrdBase(projectId);
+
+      const [first, second] = await Promise.all([
+        postPrd(projectId, { source: 'manual', oneprd: prd, prdBase: base }),
+        postPrd(projectId, { source: 'manual', oneprd: { ...prdPlain, goal: '并发改写' }, prdBase: base }),
+      ]);
+      const statuses = [first.status, second.status].sort();
+      expect(statuses).toEqual([200, 409]);
+
+      const versions = (await (await fetch(
+        `${baseUrl}/api/projects/${projectId}/files/brand.html/versions`,
+      )).json()) as { versions: unknown[] };
+      expect(versions.versions.length).toBe(2);
+    });
+
+    it('drops oneprd when a deleted file is recreated through the routes', async () => {
+      const projectId = await createProject();
+      await writeProjectFile(projectId, 'brand.html', '<html><body>v1</body></html>');
+      const base = await listPrdBase(projectId);
+      const created = await postPrd(projectId, { source: 'manual', oneprd: prdPlain, prdBase: base });
+      expect(created.status).toBe(200);
+
+      const deleted = await fetch(`${baseUrl}/api/projects/${projectId}/raw/brand.html`, { method: 'DELETE' });
+      expect(deleted.status).toBe(200);
+      await writeProjectFile(projectId, 'brand.html', '<html><body>recreated</body></html>');
+
+      const recreated = await postPrd(projectId, { source: 'manual' });
+      expect(recreated.status).toBe(200);
+      const body = (await recreated.json()) as { version: { id: string }; oneprd?: unknown };
+      expect(body.oneprd).toBeUndefined();
+
+      const detail = await fetch(
+        `${baseUrl}/api/projects/${projectId}/files/brand.html/versions/${body.version.id}`,
+      );
+      expect(((await detail.json()) as { oneprd?: unknown }).oneprd).toBeUndefined();
+    });
+
+    it('rejects a stale prdBase with 409 instead of writing', async () => {
+      const projectId = await createProject();
+      await writeProjectFile(projectId, 'brand.html', '<html><body>v1</body></html>');
+      const staleBase = await listPrdBase(projectId);
+      const first = await postPrd(projectId, { source: 'manual', oneprd: prd, prdBase: staleBase });
+      expect(first.status).toBe(200);
+      const second = await postPrd(projectId, { source: 'manual', oneprd: prd, prdBase: staleBase });
+      expect(second.status).toBe(409);
+      expect(await second.json()).toMatchObject({ error: { code: 'VERSION_CONFLICT' } });
+    });
+  });
 });

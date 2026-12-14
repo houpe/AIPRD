@@ -3,6 +3,16 @@
 
 export const STUDIO_LIMITS = { id: 120, short: 300, text: 20_000, html: 4_000_000, items: 1000 };
 
+// 原生项目页把需求挂到项目文件版本上：HTML 归版本，这里只存规则和流程。
+export type PrdBase = { versionId: string | null; digest: string };
+
+export type PrdRun = {
+  mode: 'generate' | 'extract';
+  path?: string;
+  base?: PrdBase;
+  preset?: StudioPresetId;
+};
+
 export type RuleStatus = 'draft' | 'confirmed' | 'question';
 
 // anchor 是原型元素上的 data-aiprd 值；空串表示只进文档、不挂原型。
@@ -25,6 +35,13 @@ export type StudioBundle = {
   rules: StudioRule[];
   nodes: { id: string; label: string; ruleIds: string[] }[];
   edges: { from: string; to: string; label: string }[];
+};
+
+// 模型提案只能建议草稿：confirmed 由人工确认，runId 由 daemon 事后写入。
+export type ProjectPrd = Omit<StudioBundle, 'html'> & {
+  pending: boolean;
+  runId?: string;
+  suggestions?: StudioRule[];
 };
 
 export type StudioRevision = {
@@ -330,4 +347,98 @@ export function finalizeStudioBundle(
   });
 
   return { ...next, rules };
+}
+
+/** 提案里只能有需求；HTML 由调用方从当前文件提供，提案自带的 html 一律忽略。 */
+export function parseProjectPrd(raw: unknown, html: string): ProjectPrd {
+  const row = readRecord(raw, '需求');
+  const pending = row['pending'];
+  if (typeof pending !== 'boolean') fail('字段 pending 必须是布尔值。');
+
+  const { html: _html, ...rest } = parseStudioBundle({ ...row, html });
+
+  let suggestions: StudioRule[] | undefined;
+  if (row['suggestions'] !== undefined) {
+    const ids = new Set<string>();
+    const numbers = new Set<number>();
+    suggestions = readList(row['suggestions'], 'suggestions').map((item, index) =>
+      readRule(item, index, ids, numbers),
+    );
+  }
+
+  const runId = row['runId'];
+  return {
+    ...rest,
+    pending,
+    ...(runId === undefined || runId === null ? {} : { runId: readId(runId, 'runId') }),
+    ...(suggestions && suggestions.length > 0 ? { suggestions } : {}),
+  };
+}
+
+const CLAUSE_FIELDS = ['title', 'detail', 'acceptance'] as const;
+
+function sameClause(left: StudioRule, right: StudioRule): boolean {
+  return CLAUSE_FIELDS.every((key) => left[key] === right[key]);
+}
+
+/**
+ * 提案与已保存需求合并：确认过的条款只认人工结论，改写降为建议、遗漏的保留；
+ * 已有绑定（含未命中的 @ 手绑）不因模型措辞或 HTML 变化丢失，新规则不能占用它们。
+ */
+export function mergeProjectPrd(
+  next: ProjectPrd,
+  current: ProjectPrd | undefined,
+  html: string,
+): ProjectPrd {
+  const previous = new Map((current?.rules ?? []).map((rule) => [rule.id, rule]));
+  const reserved = new Set((current?.rules ?? []).map((rule) => rule.anchor).filter(Boolean));
+
+  // 沿用旧锚点的规则先置空，否则 finalize 会把它们的锚点占住，新规则白白失去同名锚点。
+  const prepared = next.rules.map((rule) =>
+    previous.get(rule.id)?.anchor ? { ...rule, anchor: '' } : rule,
+  );
+  const merged = finalizeStudioBundle(
+    { ...next, rules: prepared, html },
+    current ? { ...current, html } : null,
+  );
+
+  // 模型带来的 suggestions 一律不采信；只保留待用户处理的旧建议。
+  const suggestions = (current?.suggestions ?? []).map((item) =>
+    item.status === 'confirmed' ? { ...item, status: 'draft' as const } : item,
+  );
+  const rules: StudioRule[] = [];
+
+  for (const rule of merged.rules) {
+    const old = previous.get(rule.id);
+    if (!old) {
+      rules.push({ ...rule, anchor: reserved.has(rule.anchor) ? '' : rule.anchor });
+      continue;
+    }
+    const anchor = old.anchor || rule.anchor;
+    if (old.status === 'confirmed' && !sameClause(old, rule)) {
+      const suggestion = { ...rule, anchor, status: 'draft' as const };
+      const at = suggestions.findIndex((item) => item.id === rule.id);
+      if (at >= 0) suggestions[at] = suggestion;
+      else suggestions.push(suggestion);
+      rules.push({ ...old, anchor });
+      continue;
+    }
+    rules.push({ ...rule, anchor });
+  }
+  for (const old of previous.values()) {
+    if (!rules.some((rule) => rule.id === old.id)) rules.push(old);
+  }
+
+  const { html: _html, ...rest } = merged;
+  // 以入库校验收口：上限、引用和形状不合格的合并结果不返回，更不落盘。
+  return parseProjectPrd(
+    {
+      ...rest,
+      pending: next.pending,
+      ...(next.runId === undefined ? {} : { runId: next.runId }),
+      rules,
+      ...(suggestions.length > 0 ? { suggestions } : {}),
+    },
+    html,
+  );
 }

@@ -1,0 +1,316 @@
+// Frozen delivery: a delivery stores the version contents it was frozen from,
+// so renaming or deleting the project's files afterwards cannot change what a
+// reviewer sees. Freezing also never falls back to a newer version.
+import express from 'express';
+import type { AddressInfo } from 'node:net';
+import { mkdtempSync, rmSync, renameSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import JSZip from 'jszip';
+import type { ProjectPrd } from '@open-design/contracts/studio';
+import type { PrdRoutesContext } from '../src/routes/project/oneprd.js';
+import { registerPrdRoutes } from '../src/routes/project/oneprd.js';
+import { createProjectFileVersion } from '../src/project-file-versions.js';
+
+const PROJECT_ID = 'oneprd-fixture';
+const HTML_A_V1 =
+  '<!doctype html><html><body><h1>a-v1-marker</h1><img src="logo.svg"><p data-aiprd="anchor-a">表单</p></body></html>';
+const HTML_A_NEW = '<!doctype html><html><body><h1>a-new-marker</h1></body></html>';
+const HTML_B_V1 = '<!doctype html><html><body><h1>b-v1-marker</h1></body></html>';
+const HTML_B_V2 = '<!doctype html><html><body><h1>b-v2-marker</h1></body></html>';
+const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>';
+
+function prdFor(title: string, ruleTitle: string): ProjectPrd {
+  return {
+    title,
+    background: '背景',
+    goal: '目标',
+    rules: [
+      {
+        id: `${title}-r1`,
+        number: 1,
+        title: ruleTitle,
+        detail: '详情',
+        acceptance: '验收',
+        status: 'confirmed',
+        anchor: '',
+      },
+    ],
+    nodes: [{ id: 'n1', label: '首页', ruleIds: [`${title}-r1`] }],
+    edges: [],
+    pending: false,
+  };
+}
+
+describe('onePRD frozen delivery', () => {
+  let projectsRoot: string;
+  let server: ReturnType<express.Express['listen']>;
+  let baseUrl: string;
+  let aV1 = '';
+  let bV2 = '';
+  const published: { destination: string; html: string }[] = [];
+  let publishFailure: Error | null = null;
+  const allow = { read: true, write: true };
+
+  const ctx = (): PrdRoutesContext => ({
+    projectsRoot,
+    getProject: async (projectId) =>
+      projectId === PROJECT_ID ? { metadata: undefined } : null,
+    resolveProjectDir: (projectId) => path.join(projectsRoot, projectId),
+    authorizeRead: async (_req, res) => {
+      if (allow.read) return true;
+      res.status(403).json({ error: 'FORBIDDEN' });
+      return false;
+    },
+    authorizeWrite: async (_req, res) => {
+      if (allow.write) return true;
+      res.status(403).json({ error: 'FORBIDDEN' });
+      return false;
+    },
+    sendApiError: (res, status, code, message) => {
+      res.status(status).json({ error: code, message });
+    },
+    publish: async (destination, html) => {
+      if (publishFailure) throw publishFailure;
+      published.push({ destination, html });
+      return 'https://cdn.example.com/review.html';
+    },
+  });
+
+  const call = async (method: string, url: string, body?: unknown) => {
+    const init: RequestInit = { method };
+    if (body !== undefined) {
+      init.headers = { 'content-type': 'application/json' };
+      init.body = JSON.stringify(body);
+    }
+    return fetch(`${baseUrl}${url}`, init);
+  };
+
+  beforeAll(async () => {
+    projectsRoot = path.join(mkdtempSync(path.join(tmpdir(), 'od-oneprd-')), 'projects');
+    const projectDir = path.join(projectsRoot, PROJECT_ID);
+    await mkdir(projectDir, { recursive: true });
+    await writeFile(path.join(projectDir, 'a.html'), HTML_A_V1);
+    await writeFile(path.join(projectDir, 'b.html'), HTML_B_V2);
+    await writeFile(path.join(projectDir, 'logo.svg'), LOGO);
+
+    const digest = (text: string) => createHash('sha256').update(text).digest('hex');
+    const versionA = await createProjectFileVersion(
+      projectsRoot,
+      PROJECT_ID,
+      'a.html',
+      HTML_A_V1,
+      { oneprd: prdFor('A 页', '规则A'), prdBase: { versionId: null, digest: digest(HTML_A_V1) } },
+    );
+    aV1 = versionA.id;
+    const versionB1 = await createProjectFileVersion(projectsRoot, PROJECT_ID, 'b.html', HTML_B_V1, {
+      oneprd: prdFor('B 页', '规则B-旧'),
+      prdBase: { versionId: null, digest: digest(HTML_B_V1) },
+    });
+    const versionB2 = await createProjectFileVersion(
+      projectsRoot,
+      PROJECT_ID,
+      'b.html',
+      HTML_B_V2,
+      {
+        oneprd: prdFor('B 页', '规则B'),
+        prdBase: { versionId: versionB1.id, digest: digest(HTML_B_V1) },
+      },
+    );
+    bV2 = versionB2.id;
+
+    const app = express();
+    app.use(express.json());
+    registerPrdRoutes(app, ctx());
+    server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    rmSync(path.dirname(projectsRoot), { recursive: true, force: true });
+  });
+
+  it('freezes the chosen versions in order and keeps the review page after files change', async () => {
+    const frozen = await call('POST', `/api/projects/${PROJECT_ID}/oneprd/deliveries`, {
+      name: '迭代一',
+      issues: ['费率口径待确认'],
+      pages: [
+        { path: 'b.html', versionId: bV2 },
+        { path: 'a.html', versionId: aV1 },
+      ],
+    });
+    expect(frozen.status).toBe(200);
+    const delivery = (await frozen.json()) as {
+      id: string;
+      pageCount: number;
+      pages: { path: string; versionId: string; title: string; bundle?: unknown }[];
+    };
+    // The freeze response is the summary shape the list returns — frozen
+    // bundles stay on disk instead of being re-sent to the browser.
+    expect(delivery.pageCount).toBe(2);
+    expect(delivery.pages.map((page) => page.path)).toEqual(['b.html', 'a.html']);
+    expect(delivery.pages.map((page) => page.versionId)).toEqual([bV2, aV1]);
+    expect(delivery.pages.every((page) => page.bundle === undefined)).toBe(true);
+    expect(delivery.pages[0]!.title).toBeTruthy();
+
+    const review = await call('GET', `/api/projects/${PROJECT_ID}/oneprd/deliveries/${delivery.id}/review.html`);
+    expect(review.status).toBe(200);
+    const first = await review.text();
+    expect(first).toContain('b-v2-marker');
+    expect(first).toContain('a-v1-marker');
+    expect(first).toContain('规则B');
+    expect(first).toContain('规则A');
+    expect(first).toContain('费率口径待确认');
+
+    const projectDir = path.join(projectsRoot, PROJECT_ID);
+    await writeFile(path.join(projectDir, 'a.html'), HTML_A_NEW);
+    await writeFile(path.join(projectDir, 'b.html'), HTML_A_NEW);
+    await writeFile(path.join(projectDir, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    renameSync(path.join(projectDir, 'b.html'), path.join(projectDir, 'b-renamed.html'));
+
+    const again = await call('GET', `/api/projects/${PROJECT_ID}/oneprd/deliveries/${delivery.id}/review.html`);
+    expect(await again.text()).toBe(first);
+
+    const list = await call('GET', `/api/projects/${PROJECT_ID}/oneprd/deliveries`);
+    const listed = (await list.json()) as { deliveries: { id: string; pageCount: number }[] };
+    expect(listed.deliveries).toHaveLength(1);
+    expect(listed.deliveries[0]!.pageCount).toBe(2);
+  });
+
+  it('refuses to freeze when any chosen version cannot be read', async () => {
+    const response = await call('POST', `/api/projects/${PROJECT_ID}/oneprd/deliveries`, {
+      pages: [
+        { path: 'a.html', versionId: aV1 },
+        { path: 'b.html', versionId: 'version-missing' },
+      ],
+    });
+    expect(response.status).toBe(404);
+    const list = await call('GET', `/api/projects/${PROJECT_ID}/oneprd/deliveries`);
+    const listed = (await list.json()) as { deliveries: unknown[] };
+    expect(listed.deliveries).toHaveLength(1);
+  });
+
+  it('exports one frozen page as the six-file ZIP with the version content inlined', async () => {
+    const response = await call('POST', `/api/projects/${PROJECT_ID}/oneprd/export`, {
+      path: 'a.html',
+      versionId: aV1,
+    });
+    expect(response.status).toBe(200);
+    const zip = await JSZip.loadAsync(Buffer.from(await response.arrayBuffer()));
+    expect(Object.keys(zip.files).sort()).toEqual([
+      'PRD.md',
+      'bundle.json',
+      'flow.md',
+      'handoff.md',
+      'prototype.html',
+      'review.html',
+    ]);
+    expect(Object.keys(zip.files)).toHaveLength(6);
+    const prototype = await zip.file('prototype.html')!.async('string');
+    expect(prototype).toContain('a-v1-marker');
+    expect(prototype).toContain('data:image/svg+xml');
+    expect(await zip.file('PRD.md')!.async('string')).toContain('规则A');
+  });
+
+  it('publishes only with an explicit second confirmation', async () => {
+    const created = await call('POST', `/api/projects/${PROJECT_ID}/oneprd/deliveries`, {
+      name: '发布用',
+      pages: [{ path: 'a.html', versionId: aV1 }],
+    });
+    const { id } = (await created.json()) as { id: string };
+
+    const unconfirmed = await call(
+      'POST',
+      `/api/projects/${PROJECT_ID}/oneprd/deliveries/${id}/publish`,
+      { destination: 'https://cdn.example.com/review.html' },
+    );
+    expect(unconfirmed.status).toBe(400);
+    expect(((await unconfirmed.json()) as { error: string }).error).toBe('CONFIRM_REQUIRED');
+    expect(published).toHaveLength(0);
+
+    const confirmed = await call(
+      'POST',
+      `/api/projects/${PROJECT_ID}/oneprd/deliveries/${id}/publish`,
+      { destination: 'https://cdn.example.com/review.html', confirm: true },
+    );
+    expect(confirmed.status).toBe(200);
+    expect(((await confirmed.json()) as { url: string }).url).toBe(
+      'https://cdn.example.com/review.html',
+    );
+    expect(published).toHaveLength(1);
+    expect(published[0]!.html).toContain('a-v1-marker');
+  });
+
+  it('serves the offline review page for one saved version without freezing', async () => {
+    const query = new URLSearchParams({ path: 'a.html', versionId: aV1 });
+    const review = await call('GET', `/api/projects/${PROJECT_ID}/oneprd/review.html?${query}`);
+    expect(review.status).toBe(200);
+    expect(review.headers.get('content-security-policy')).toContain('sandbox allow-scripts');
+    const html = await review.text();
+    expect(html).toContain('a-v1-marker');
+    expect(html).toContain('规则A');
+    expect(html).toContain('data-aiprd');
+
+    const missing = await call('GET', `/api/projects/${PROJECT_ID}/oneprd/review.html?path=a.html`);
+    expect(missing.status).toBe(400);
+
+    const gone = await call(
+      'GET',
+      `/api/projects/${PROJECT_ID}/oneprd/review.html?path=a.html&versionId=version-missing`,
+    );
+    expect(gone.status).toBe(404);
+  });
+
+  it('reports a failed publish without echoing the signed destination', async () => {
+    const created = await call('POST', `/api/projects/${PROJECT_ID}/oneprd/deliveries`, {
+      name: '失败用',
+      pages: [{ path: 'a.html', versionId: aV1 }],
+    });
+    const { id } = (await created.json()) as { id: string };
+    const destination = 'https://cdn.example.com/review.html?X-Signature=SUPER-SECRET';
+    publishFailure = new Error(`PUT ${destination} failed: 403`);
+    const response = await call(
+      'POST',
+      `/api/projects/${PROJECT_ID}/oneprd/deliveries/${id}/publish`,
+      { destination, confirm: true },
+    );
+    publishFailure = null;
+    expect(response.status).toBe(502);
+    const body = (await response.json()) as { error: string; message: string };
+    expect(body.error).toBe('PUBLISH_FAILED');
+    expect(body.message).not.toContain('SUPER-SECRET');
+    expect(body.message).not.toContain('cdn.example.com');
+  });
+
+  it('enforces project permissions for reading and freezing', async () => {
+    allow.read = false;
+    const readDenied = await call('GET', `/api/projects/${PROJECT_ID}/oneprd/deliveries`);
+    expect(readDenied.status).toBe(403);
+    allow.read = true;
+
+    allow.write = false;
+    const writeDenied = await call('POST', `/api/projects/${PROJECT_ID}/oneprd/deliveries`, {
+      pages: [{ path: 'a.html', versionId: aV1 }],
+    });
+    expect(writeDenied.status).toBe(403);
+    allow.write = true;
+
+    const unknown = await call('GET', '/api/projects/other-project/oneprd/deliveries');
+    expect(unknown.status).toBe(404);
+  });
+
+  it('reports a corrupted delivery store instead of returning an empty list', async () => {
+    const store = path.join(projectsRoot, PROJECT_ID, '.oneprd', 'deliveries.json');
+    const backup = await readFile(store, 'utf8');
+    writeFileSync(store, '{not json');
+    const response = await call('GET', `/api/projects/${PROJECT_ID}/oneprd/deliveries`);
+    expect(response.status).toBe(500);
+    expect(((await response.json()) as { error: string }).error).toBe('DELIVERY_STORE_CORRUPT');
+    await writeFile(store, backup);
+  });
+});

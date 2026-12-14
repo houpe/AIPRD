@@ -30,6 +30,8 @@ import { validateHtmlArtifact } from '../artifacts/validate';
 import { recoverHtmlDocumentFromMarkdownFence, recoverStandaloneHtmlDocument, resolvePersistedArtifactHtml } from '../artifacts/recover';
 import { createArtifactParser } from '../artifacts/parser';
 import { useI18n } from '../i18n';
+import type { PrdRun } from '@open-design/contracts/studio';
+import { OneprdToggle, useOneprdComposer } from '../oneprd/composer';
 import {
   type DaemonAgentReconnectState,
   type DaemonAgentRetryState,
@@ -484,13 +486,15 @@ type ProjectChatSendMeta = ChatSendMeta & {
    *  can emit design_system_enrich_result + flag the DS as ai_refined on
    *  success (tracking spec C14/C15). Daemon mode only. */
   dsEnrichment?: boolean;
+  /** 原生 onePRD：这一发是生成还是提取，由输入区开关决定。 */
+  oneprd?: PrdRun;
   /** Marks a send replayed from the queued-sends drain. Its payload already
    *  lives in the queue item, so a pre-run block (e.g. the AMR balance gate)
    *  must NOT re-queue it — only pause further drains. */
   queueDrain?: boolean;
   systemSubmission?: boolean;
   queuedSubmissionId?: string;
-  /** The OpenDesign Cloud balance gate already ran for this exact send at
+  /** The oneDesign Cloud balance gate already ran for this exact send at
    *  the home submit (with any soft warning answered there); skip re-gating
    *  so the user is never double-prompted for one task. */
   amrGatePrechecked?: boolean;
@@ -1331,7 +1335,7 @@ function buildCreateDesignSystemFromProjectPrompt(input: {
       ]
     : ['- Active design system: (none)'];
   return [
-    'Create this project as a complete OpenDesign design system workspace.',
+    'Create this project as a complete oneDesign design system workspace.',
     '',
     'Autonomy requirement:',
     '- Do not ask setup or clarification questions during design-system generation.',
@@ -1420,7 +1424,7 @@ function historyWithWorkspaceContext(
     '',
     '',
     '<active-workspace-context>',
-    'OpenDesign selected or inferred these workspace contexts for this turn. Treat absolute paths as reference context unless the user explicitly asks to edit them.',
+    'oneDesign selected or inferred these workspace contexts for this turn. Treat absolute paths as reference context unless the user explicitly asks to edit them.',
     ...items.map((item, index) => {
       const details = [
         item.path ? `path: ${item.path}` : null,
@@ -1577,6 +1581,24 @@ function readAutoSendContext(projectId: string): RunContextSelection | null {
   }
 }
 
+function autoSendOneprdKey(projectId: string): string {
+  return `od:auto-send-oneprd:${projectId}`;
+}
+
+function readAutoSendOneprd(projectId: string): PrdRun | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(autoSendOneprdKey(projectId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const run = parsed as PrdRun;
+    return run.mode === 'generate' || run.mode === 'extract' ? run : null;
+  } catch {
+    return null;
+  }
+}
+
 function readAutoSendAmrGateWitness(
   projectId: string,
 ): AmrBalanceGateScope | undefined {
@@ -1600,6 +1622,7 @@ function clearAutoSendSession(projectId: string): void {
     window.sessionStorage.removeItem(autoSendPromptKey(projectId));
     window.sessionStorage.removeItem(autoSendAttachmentsKey(projectId));
     window.sessionStorage.removeItem(autoSendContextKey(projectId));
+    window.sessionStorage.removeItem(autoSendOneprdKey(projectId));
     window.sessionStorage.removeItem(autoSendAmrGateWitnessKey(projectId));
     window.sessionStorage.removeItem(legacyAutoSendAmrGateOkKey(projectId));
   } catch {
@@ -2432,7 +2455,7 @@ export function ProjectView({
   );
   const cloudModelSelected = config.mode === 'daemon' && config.agentId === 'amr';
   const projectRunRequiresWorkspaceScope = cloudModelSelected;
-  // An OpenDesign Cloud run needs a wallet, and the ONLY client-side veto is
+  // An oneDesign Cloud run needs a wallet, and the ONLY client-side veto is
   // "there is no billing principal at all". Either witness suffices: the
   // caller's own cloud identity, or a project scope that already names an
   // explicit personal/team principal.
@@ -9179,7 +9202,7 @@ export function ProjectView({
       /*
        * ── OPEND-2614 【不变量】本地数据画得出来的先画,要跟服务器说的话排后面 ──
        *
-       * 「点击发送 → 消息上屏」这一段里唯一的 await 是下面那道 OpenDesign Cloud
+       * 「点击发送 → 消息上屏」这一段里唯一的 await 是下面那道 oneDesign Cloud
        * 预检。它在有工作区身份的项目上是**两条 HTTP 往返**,其中
        * `/api/workspace/billing?…&freshness=authoritative` 会逼 daemon 向上游
        * Vela 取一次新读数(daemon 侧翻成 `requireFresh: true`)。上屏排在它后面,
@@ -10300,6 +10323,8 @@ export function ProjectView({
       let runReportedCanceled = false;
       abortRef.current = controller;
       cancelRef.current = cancelController;
+      // 显式 meta（首页自动发送）优先，否则按输入区当前开关构造。
+      const oneprdRun = meta?.oneprd ?? oneprdComposerRef.current.buildRun();
       const handlers = {
         onDelta: (delta: string) => {
           if (delta.trim()) { observedModelWork = true; retireHomeRejectionSource(); }
@@ -10492,6 +10517,13 @@ export function ProjectView({
             cancelController,
           );
           if (ownsCurrentRun) updateConversationLatestRun(finalRunStatus ?? 'succeeded', endedAt);
+          if (!runReportedCanceled && oneprdRun) {
+            oneprdComposerRef.current.finishRun({
+              mode: oneprdRun.mode,
+              runId: finalizingRunId ?? undefined,
+              path: oneprdRun.path,
+            });
+          }
           // Refetch the file list directly (rather than just bumping the
           // refresh signal) so we can diff against the pre-turn snapshot
           // and attach the new files to the assistant message as download
@@ -11174,6 +11206,7 @@ export function ProjectView({
           skillIds: Array.isArray(meta?.skillIds) ? meta.skillIds : [],
           context: runContext,
           designSystemId: runtimeDesignSystemId ?? null,
+          ...(oneprdRun ? { oneprd: oneprdRun } : {}),
           workspaceContext: projectRunWorkspaceContext,
           attachments: runAttachments.map((a) => a.path),
           commentAttachments: runCommentAttachments,
@@ -11430,6 +11463,7 @@ export function ProjectView({
           skillIds: Array.isArray(meta?.skillIds) ? meta.skillIds : [],
           context: runContext,
           designSystemId: runtimeDesignSystemId ?? null,
+          ...(oneprdRun ? { oneprd: oneprdRun } : {}),
           workspaceContext: projectRunWorkspaceContext,
           attachments: runAttachments.map((a) => a.path),
           commentAttachments: runCommentAttachments,
@@ -11709,7 +11743,7 @@ export function ProjectView({
        * (OPEND-2719)。以前这里是 `void handleSend(...)`:输入框立刻清空,
        * 于是「不代管就会丢正文」变成了硬约束,拦截档只能拿队列去接。
        *
-       * 这一等**只对 OpenDesign Cloud 有实际时长** —— 只有那一档在
+       * 这一等**只对 oneDesign Cloud 有实际时长** —— 只有那一档在
        * `POST /api/runs` 之前有一次预检往返;别的 agent 这条路上一个 await
        * 都没有,promise 在微任务里就落定,输入框和以前一样立刻清空。
        * 等待期间 `ChatComposer` 自己会把发送键换成「准备中」那枚不可点的
@@ -12627,7 +12661,7 @@ export function ProjectView({
     ],
   );
 
-  // "Share to OpenDesign" — kicks off the bundled `od-share-to-community`
+  // "Share to oneDesign" — kicks off the bundled `od-share-to-community`
   // scenario in the active conversation. We just inject the trigger prompt
   // through the standard chat-send path; the agent then loads SKILL.md and
   // drives the rest. Keep this preparing state alive for the resulting chat
@@ -13444,6 +13478,14 @@ export function ProjectView({
 
   // Signal that pushes a draft into the chat composer (the "Import repo" CTA).
   const [composerDraftSignal, setComposerDraftSignal] = useState<{ text: string; nonce: number }>();
+  // onePRD 开关与预设：只决定这一发带不带 oneprd；提取要 daemon 能硬性
+  // 只读，当前没有能力查询接口，先把提取入口关掉（见 task-4 报告）。
+  const oneprdComposer = useOneprdComposer({
+    projectId: project.id,
+    onFillInput: (text) => setComposerDraftSignal({ text, nonce: Date.now() }),
+  });
+  const oneprdComposerRef = useRef(oneprdComposer);
+  oneprdComposerRef.current = oneprdComposer;
   // One handler for both the review banner and the chat CTA. When GitHub is
   // not connected it opens Connectors; once connected it prefills the composer
   // with the import instruction so the user can review and send it.
@@ -14609,6 +14651,7 @@ export function ProjectView({
       ? freshAttachments
       : autoSendAttachmentsRef.current ?? [];
     const context = autoSendContextRef.current ?? readAutoSendContext(project.id);
+    const oneprdRun = readAutoSendOneprd(project.id);
     if (!seed && attachments.length === 0) {
       return;
     }
@@ -14630,6 +14673,7 @@ export function ProjectView({
     autoSendInFlightRef.current = true;
     void handleSend(seed, attachments, [], {
         ...(context ? { context } : {}),
+        ...(oneprdRun ? { oneprd: oneprdRun } : {}),
         ...homeAutoSendIdentity(project.id),
         initialHomeSend: true,
         homeHandoffStartedAt,
@@ -15179,14 +15223,24 @@ export function ProjectView({
               backLabel={t('project.backToProjects')}
               composerFooterAccessory={executionControls}
               designSystemPicker={(
-                <DesignSystemPicker
-                  variant="home"
-                  designSystems={designSystems}
-                  selectedId={projectDesignSystemId ?? null}
-                  workspaceContext={projectRunWorkspaceContext}
-                  disabled={projectMutationReadOnly}
-                  onChange={handleChangeDesignSystemId}
-                />
+                <span className="project-oneprd-controls">
+                  <OneprdToggle
+                    mode={oneprdComposer.mode}
+                    onModeChange={oneprdComposer.setMode}
+                    hasFile={false}
+                    disabled={projectMutationReadOnly}
+                  />
+                  <DesignSystemPicker
+                    variant="home"
+                    designSystems={designSystems}
+                    selectedId={projectDesignSystemId ?? null}
+                    selectedPresetId={oneprdComposer.preset}
+                    onPresetChange={oneprdComposer.setPreset}
+                    workspaceContext={projectRunWorkspaceContext}
+                    disabled={projectMutationReadOnly}
+                    onChange={handleChangeDesignSystemId}
+                  />
+                </span>
               )}
             />
           ) : (
@@ -16040,7 +16094,7 @@ function latestDesignSystemActivityEvents(messages: ChatMessage[]): AgentEvent[]
 }
 
 function pluginWorkflowTitle(action: PluginFolderAgentAction): string {
-  return action === 'publish' ? 'Publish repo' : 'OpenDesign PR';
+  return action === 'publish' ? 'Publish repo' : 'oneDesign PR';
 }
 
 function pluginWorkflowCliCommand(action: PluginFolderAgentAction, relativePath: string): string {
@@ -16059,7 +16113,7 @@ function pluginWorkflowPlannedSteps(action: PluginFolderAgentAction): string[] {
     ];
   }
   return [
-    'Ensure the OpenDesign fork exists',
+    'Ensure the oneDesign fork exists',
     'Clone the fork and prepare a branch',
     'Copy the plugin into plugins/community',
     'Push the branch and open the PR form',
@@ -16180,7 +16234,7 @@ export function resolveSucceededRunStatus(status: ChatMessage['runStatus']): Cha
 const DESIGN_RESULT_MISSING_DETAIL =
   'The design run finished without producing a deliverable project file.';
 const DESIGN_RESULT_DELIVERY_FAILED_DETAIL =
-  'The design result was generated, but OpenDesign could not save it to the project.';
+  'The design result was generated, but oneDesign could not save it to the project.';
 
 function applyDesignDeliveryOutcome(
   message: ChatMessage,

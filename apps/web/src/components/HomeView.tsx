@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dialog, DialogFooter, DialogTitle } from '@open-design/components';
+import type { StudioPresetId } from '@open-design/contracts/studio';
 import type {
   ApplyResult,
   ChatSessionMode,
@@ -263,9 +264,9 @@ interface PendingPluginUseHandoff {
 }
 
 const AUTHORING_DEFAULT_SCENARIO_INPUTS = {
-  artifactKind: 'OpenDesign plugin',
-  audience: 'OpenDesign plugin authors',
-  topic: 'packaging a reusable workflow as an OpenDesign plugin',
+  artifactKind: 'oneDesign plugin',
+  audience: 'oneDesign plugin authors',
+  topic: 'packaging a reusable workflow as an oneDesign plugin',
 };
 
 
@@ -704,6 +705,9 @@ export function HomeView({
         ? restoredDraft.designSystemCatalogScope
         : localCatalogScopeFromWorkspaceContext(workspaceContext),
     );
+  // onePRD：首页只决定「这一发要不要带 oneprd」，预设只影响生成样式。
+  const [oneprdEnabled, setOneprdEnabled] = useState(false);
+  const [oneprdPreset, setOneprdPreset] = useState<StudioPresetId | null>(null);
   // A restored pick counts as user-touched so the async default re-seed effect
   // below does not overwrite it once the catalogue resolves.
   const designSystemTouchedRef = useRef(restoredDraft.designSystemId != null);
@@ -3039,6 +3043,14 @@ export function HomeView({
         projectKind: submittedProjectKind,
         projectMetadata: submittedProjectMetadata,
         designSystemId: submittedDesignSystemId,
+        ...(oneprdEnabled
+          ? {
+              oneprd: {
+                mode: 'generate' as const,
+                ...(oneprdPreset ? { preset: oneprdPreset } : {}),
+              },
+            }
+          : {}),
         ...(submittedDesignSystemId && designSystemCatalogScope
           ? { designSystemCatalogScope }
           : submittedDesignSystemId && lastSettledLocalCatalogScopeRef.current
@@ -3205,6 +3217,10 @@ export function HomeView({
         designSystems={designSystemPickerSystems}
         selectedDesignSystemId={designSystemId}
         onDesignSystemChange={handleDesignSystemChange}
+        oneprdEnabled={oneprdEnabled}
+        onOneprdEnabledChange={setOneprdEnabled}
+        oneprdPreset={oneprdPreset}
+        onOneprdPresetChange={setOneprdPreset}
         stagedFiles={stagedFiles}
         onAddFiles={stageFiles}
         onRemoveFile={removeStagedFile}

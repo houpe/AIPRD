@@ -1,0 +1,270 @@
+// 文案跟宿主的语言走：英文为底稿，繁简中文单独校对，其他语言回退英文。
+import type { Locale } from '../i18n/types';
+
+export interface OneprdEditorText {
+  panelTitle: string;
+  tabRules: string;
+  tabDoc: string;
+  tabFlow: string;
+  tabHistory: string;
+  /** 预览区顶部文字入口（和面板内 tab 不是同一套措辞）。 */
+  barRules: string;
+  /** 「预览」这类模式入口也由本组件统一出文字。 */
+  barPreview: string;
+  barDoc: string;
+  barFlow: string;
+  barHistory: string;
+  close: string;
+  confirmDiscard: string;
+  save: string;
+  saving: string;
+  dirty: string;
+  sync: string;
+  empty: string;
+  emptyHint: string;
+  loadFailed: string;
+  saveFailed: string;
+  conflict: string;
+  corrupt: string;
+  saved: string;
+  restore: string;
+  restored: string;
+  restoreFailed: string;
+  readOnly: string;
+  current: string;
+  pick: string;
+  pickManual: string;
+  rebind: string;
+  locate: string;
+  remove: string;
+  anchor: string;
+  hidden: string;
+  duplicate: string;
+  missing: string;
+  document: string;
+  manual: string;
+  unlinked: string;
+  proposal: string;
+  title: string;
+  background: string;
+  goal: string;
+  acceptance: string;
+  statusDraft: string;
+  statusConfirmed: string;
+  statusQuestion: string;
+  nodeAdd: string;
+  nodeName: string;
+  nodeRemove: string;
+  edgeAdd: string;
+  edgeCondition: string;
+  edgeFrom: string;
+  edgeTo: string;
+  linkedRules: string;
+  versionsEmpty: string;
+  restoreBlocked: string;
+  suggestionsTitle: string;
+  adopt: string;
+  ignore: string;
+  ruleAdd: string;
+}
+
+const ZH_CN: OneprdEditorText = {
+  panelTitle: '需求',
+  tabRules: '清单',
+  tabDoc: '文档',
+  tabFlow: '流程',
+  tabHistory: '历史',
+  barRules: '需求标注',
+  barPreview: '预览',
+  barDoc: 'PRD 文档',
+  barFlow: '流程图',
+  barHistory: '版本历史',
+  close: '关闭',
+  confirmDiscard: '有未保存的修改，再点一次丢弃',
+  save: '保存',
+  saving: '保存中…',
+  dirty: '未保存',
+  sync: '同步到对话',
+  empty: '该文件还没有需求',
+  emptyHint: '在对话里打开「同时生成 PRD」，这里会出现清单。',
+  loadFailed: '读取需求失败',
+  saveFailed: '保存失败',
+  conflict: '版本已被其他人更新，请对比最新版本后再保存',
+  corrupt: '需求数据损坏，暂不展示清单',
+  saved: '已保存',
+  restore: '恢复此版本',
+  restored: '已恢复该版本',
+  restoreFailed: '恢复失败',
+  readOnly: '只读',
+  current: '当前',
+  pick: '点选元素',
+  pickManual: '该元素缺少 data-aiprd，请手绑选择器',
+  rebind: '重绑',
+  locate: '定位',
+  remove: '删除',
+  anchor: '锚点',
+  hidden: '当前不可见',
+  duplicate: '多个元素匹配，需要重绑',
+  missing: '未找到元素，需要重绑',
+  document: '文档规则，无角标',
+  manual: '需要手绑选择器',
+  unlinked: '已解除 {count} 个流程节点引用',
+  proposal: '收到新的需求建议，先保存或丢弃当前草稿',
+  title: '标题',
+  background: '背景',
+  goal: '目标',
+  acceptance: '验收标准',
+  statusDraft: '草稿',
+  statusConfirmed: '已确认',
+  statusQuestion: '待确认',
+  nodeAdd: '新增节点',
+  nodeName: '节点名称',
+  nodeRemove: '删除节点',
+  edgeAdd: '新增连线',
+  edgeCondition: '条件',
+  edgeFrom: '起点',
+  edgeTo: '终点',
+  linkedRules: '关联规则',
+  versionsEmpty: '还没有历史版本',
+  restoreBlocked: '有未保存的修改，先保存或丢弃再恢复',
+  suggestionsTitle: '建议修改',
+  adopt: '采用',
+  ignore: '忽略',
+  ruleAdd: '新增文档规则',
+};
+
+const ZH_TW: OneprdEditorText = {
+  ...ZH_CN,
+  panelTitle: '需求',
+  tabRules: '清單',
+  tabDoc: '文件',
+  tabFlow: '流程',
+  tabHistory: '歷史',
+  barRules: '需求標註',
+  barPreview: '預覽',
+  barDoc: 'PRD 文件',
+  barFlow: '流程圖',
+  barHistory: '版本歷史',
+  close: '關閉',
+  confirmDiscard: '有未儲存的修改，再點一次捨棄',
+  save: '儲存',
+  saving: '儲存中…',
+  dirty: '未儲存',
+  sync: '同步到對話',
+  empty: '該檔案還沒有需求',
+  emptyHint: '在對話裡開啟「同時產生 PRD」，這裡會出現清單。',
+  loadFailed: '讀取需求失敗',
+  saveFailed: '儲存失敗',
+  conflict: '版本已被其他人更新，請對比最新版本後再儲存',
+  corrupt: '需求資料損壞，暫不顯示清單',
+  saved: '已儲存',
+  restore: '恢復此版本',
+  restored: '已恢復該版本',
+  restoreFailed: '恢復失敗',
+  readOnly: '唯讀',
+  current: '目前',
+  pick: '點選元素',
+  rebind: '重綁',
+  locate: '定位',
+  remove: '刪除',
+  anchor: '錨點',
+  hidden: '目前不可見',
+  duplicate: '多個元素符合，需要重綁',
+  missing: '找不到元素，需要重綁',
+  document: '文件規則，無角標',
+  manual: '需要手綁選擇器',
+  unlinked: '已解除 {count} 個流程節點引用',
+  proposal: '收到新的需求建議，先儲存或捨棄目前草稿',
+  title: '標題',
+  background: '背景',
+  goal: '目標',
+  acceptance: '驗收標準',
+  statusDraft: '草稿',
+  statusConfirmed: '已確認',
+  statusQuestion: '待確認',
+  nodeAdd: '新增節點',
+  nodeName: '節點名稱',
+  nodeRemove: '刪除節點',
+  edgeAdd: '新增連線',
+  edgeCondition: '條件',
+  edgeFrom: '起點',
+  edgeTo: '終點',
+  linkedRules: '關聯規則',
+  versionsEmpty: '還沒有歷史版本',
+  restoreBlocked: '有未儲存的修改，先儲存或捨棄再恢復',
+  suggestionsTitle: '建議修改',
+  adopt: '採用',
+  ignore: '忽略',
+  ruleAdd: '新增文件規則',
+};
+
+const EN: OneprdEditorText = {
+  panelTitle: 'Requirements',
+  tabRules: 'Checklist',
+  tabDoc: 'Document',
+  tabFlow: 'Flow',
+  tabHistory: 'History',
+  barRules: 'Requirements',
+  barPreview: 'Preview',
+  barDoc: 'PRD doc',
+  barFlow: 'Flow',
+  barHistory: 'Versions',
+  close: 'Close',
+  confirmDiscard: 'Unsaved changes — click again to discard',
+  save: 'Save',
+  saving: 'Saving…',
+  dirty: 'Unsaved',
+  sync: 'Sync to chat',
+  empty: 'This file has no requirements yet',
+  emptyHint: 'Turn on "Generate PRD too" in the chat and the checklist lands here.',
+  loadFailed: 'Could not read requirements',
+  saveFailed: 'Save failed',
+  conflict: 'Someone updated this version. Compare with the latest before saving again',
+  corrupt: 'Requirement data is corrupt, checklist hidden',
+  saved: 'Saved',
+  restore: 'Restore this version',
+  restored: 'Version restored',
+  restoreFailed: 'Restore failed',
+  readOnly: 'Read only',
+  current: 'Current',
+  pick: 'Pick element',
+  pickManual: 'This element has no data-aiprd. Bind a selector manually',
+  rebind: 'Rebind',
+  locate: 'Locate',
+  remove: 'Delete',
+  anchor: 'Anchor',
+  hidden: 'Currently not visible',
+  duplicate: 'Several elements match, rebind needed',
+  missing: 'Element not found, rebind needed',
+  document: 'Document rule, no badge',
+  manual: 'Needs a manual selector',
+  unlinked: 'Unlinked {count} flow node(s)',
+  proposal: 'New requirement proposal arrived. Save or drop the current draft first',
+  title: 'Title',
+  background: 'Background',
+  goal: 'Goal',
+  acceptance: 'Acceptance',
+  statusDraft: 'Draft',
+  statusConfirmed: 'Confirmed',
+  statusQuestion: 'Question',
+  nodeAdd: 'Add node',
+  nodeName: 'Node name',
+  nodeRemove: 'Delete node',
+  edgeAdd: 'Add edge',
+  edgeCondition: 'Condition',
+  edgeFrom: 'From',
+  edgeTo: 'To',
+  linkedRules: 'Linked rules',
+  versionsEmpty: 'No versions yet',
+  restoreBlocked: 'Unsaved changes — save or discard before restoring',
+  suggestionsTitle: 'Suggested changes',
+  adopt: 'Adopt',
+  ignore: 'Dismiss',
+  ruleAdd: 'Add document rule',
+};
+
+export function oneprdEditorText(locale: Locale): OneprdEditorText {
+  if (locale === 'zh-CN') return ZH_CN;
+  if (locale === 'zh-TW') return ZH_TW;
+  return EN;
+}

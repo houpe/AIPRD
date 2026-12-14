@@ -1,4 +1,5 @@
 import type { OkResponse } from '../common.js';
+import type { PrdBase, ProjectPrd } from '../studio.js';
 import type { ArtifactKind, ArtifactManifest } from './artifacts.js';
 
 export type ProjectFileKind =
@@ -109,14 +110,18 @@ export interface ProjectFileVersion {
 export interface ProjectFileVersionsResponse {
   file: ProjectFile;
   versions: ProjectFileVersion[];
+  prdBase?: PrdBase;
 }
 
 export interface ProjectFileVersionResponse {
   version: ProjectFileVersion;
   content: string;
+  oneprd?: ProjectPrd;
 }
 
 export interface CreateProjectFileVersionRequest {
+  prdBase?: PrdBase;
+  oneprd?: ProjectPrd;
   prompt?: string | null;
   label?: string | null;
   source?: ProjectFileVersionSource;

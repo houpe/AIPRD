@@ -3784,6 +3784,33 @@
   flex: 0 1 auto;
   min-width: 0;
 }
+/* onePRD 开关：和设计系统选择器同一行的 pill，视觉保持一致。 */
+.project-oneprd-controls,
+.oneprd-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+button.oneprd-toggle__btn {
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button.oneprd-toggle__btn:hover:not(:disabled) {
+  background: var(--bg-panel-strong, var(--bg-panel));
+  border-color: var(--border-strong, var(--border));
+}
+button.oneprd-toggle__btn.is-active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel));
+}
 .project-ds-picker-trigger {
   display: inline-flex;
   align-items: center;

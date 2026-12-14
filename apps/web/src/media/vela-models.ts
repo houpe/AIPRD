@@ -103,7 +103,7 @@ function loadOnce(
 }
 
 /**
- * Subscribe to the live Vela (OpenDesign Cloud) image & video model lists.
+ * Subscribe to the live Vela (oneDesign Cloud) image & video model lists.
  * Returns `null` before the first successful fetch or whenever fetching fails,
  * so callers can fall back to the static `vela/*` seed list.
  */

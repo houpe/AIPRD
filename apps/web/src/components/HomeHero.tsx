@@ -98,6 +98,8 @@ import { LibraryPicker } from './LibraryPicker';
 import { assetTitle } from './LibraryAssetMeta';
 import { libraryAssetRawUrl } from '../providers/registry';
 import type { LibraryAsset } from '@open-design/contracts';
+import type { StudioPresetId } from '@open-design/contracts/studio';
+import { OneprdToggle } from '../oneprd/composer';
 import { WorkingDirPicker } from './WorkingDirPicker';
 import {
   ProjectReferenceModal,
@@ -210,6 +212,11 @@ interface Props {
   // available for every product kind. `null` = "No design system".
   selectedDesignSystemId?: string | null;
   onDesignSystemChange?: (id: string | null) => void;
+  /** 原生 onePRD：首页只有「同时生成 PRD」，预设只影响生成样式。 */
+  oneprdEnabled?: boolean;
+  onOneprdEnabledChange?: (enabled: boolean) => void;
+  oneprdPreset?: StudioPresetId | null;
+  onOneprdPresetChange?: (id: StudioPresetId | null) => void;
   stagedFiles?: File[];
   onAddFiles?: (files: File[]) => void;
   onRemoveFile?: (index: number) => void;
@@ -397,6 +404,10 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
     designSystems = EMPTY_DESIGN_SYSTEMS,
     selectedDesignSystemId = null,
     onDesignSystemChange,
+    oneprdEnabled = false,
+    onOneprdEnabledChange,
+    oneprdPreset = null,
+    onOneprdPresetChange,
     stagedFiles = EMPTY_STAGED_FILES,
     onAddFiles = () => undefined,
     onImportFigma,
@@ -2311,11 +2322,20 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
                 添加附件后面) — it no longer rides with the type pill, so it
                 is there before anything is picked. Styled as that disc's twin
                 (same 36px puck, same 16px glyph). */}
+            {onOneprdEnabledChange ? (
+              <OneprdToggle
+                mode={oneprdEnabled ? 'generate' : 'off'}
+                onModeChange={(mode) => onOneprdEnabledChange(mode === 'generate')}
+                hasFile={false}
+              />
+            ) : null}
             {onDesignSystemChange ? (
               <DesignSystemPicker
                 variant="home"
                 designSystems={designSystems}
                 selectedId={selectedDesignSystemId}
+                selectedPresetId={oneprdPreset}
+                onPresetChange={onOneprdPresetChange}
                 onChange={onDesignSystemChange}
               />
             ) : null}

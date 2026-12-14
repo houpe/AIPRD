@@ -29,6 +29,9 @@ export interface UrlLoadDecision {
   commentMode: boolean;
   /** Inspect mode is active — needs the srcdoc selection bridge for live tuning. */
   inspectMode?: boolean;
+  /** onePRD 点选/定位模式：桥只由 buildSrcdoc 注入，URL 载入路径没有。
+   *  注意：这是切换开关/文件时才会变的模式，不要挂在 presentationMode 这类高频属性上。 */
+  oneprdMode?: boolean;
   /** Direct text edit is active. Needs host-owned srcDoc injection for source-path round trips. */
   editMode?: boolean;
   /** The artifact has its own script that listens for edit postMessages while URL-loaded. */
@@ -108,6 +111,8 @@ export function shouldUrlLoadHtmlPreview(d: UrlLoadDecision): boolean {
   // Inspect needs the selection bridge injected via buildSrcdoc; a raw
   // URL-loaded iframe has no listener to apply per-element overrides.
   if (d.inspectMode) return false;
+  // onePRD 需要 srcDoc 路径上的点选/定位桥。
+  if (d.oneprdMode) return false;
   if (d.editMode) return false;
   // Palette tweaks need the srcDoc-side bridge — `<iframe src=URL>` has
   // no parent-injected listener to recolor against.

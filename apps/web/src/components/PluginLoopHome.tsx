@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PrdRun } from '@open-design/contracts/studio';
 import type {
   ApplyResult,
   ChatSessionMode,
@@ -32,6 +33,8 @@ import { useWorkspaceContext } from '../collab/useWorkspaceContext';
 
 export interface PluginLoopSubmit {
   prompt: string;
+  /** 原生 onePRD：首页只有生成，落点文件进项目后再选。 */
+  oneprd?: PrdRun;
   pluginId: string | null;
   pluginSelectionProvenance?: 'automatic-default';
   /** Exact product-owned OD Next route; absent for ordinary plugin routing. */

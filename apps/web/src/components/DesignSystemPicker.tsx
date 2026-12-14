@@ -13,7 +13,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { DesignSystemSummary, WorkspaceCollabContext } from '@open-design/contracts';
+import { STUDIO_PRESETS, type StudioPresetId } from '@open-design/contracts/studio';
 import { useI18n } from '../i18n';
+import { onePrdText } from '../oneprd/locale';
 import {
   localizeDesignSystemCategory,
   localizeDesignSystemSummary,
@@ -70,6 +72,9 @@ interface Props {
   showCreateAction?: boolean;
   /** Project-owned identity used for preview reads while shell context catches up. */
   workspaceContext?: WorkspaceCollabContext | null;
+  /** 中通冷链预设（与设计系统单选）；只在调用方接上 onPresetChange 时展示。 */
+  selectedPresetId?: StudioPresetId | null;
+  onPresetChange?: (id: StudioPresetId | null) => void;
 }
 
 export function DesignSystemPicker({
@@ -82,6 +87,8 @@ export function DesignSystemPicker({
   label,
   showCreateAction = true,
   workspaceContext,
+  selectedPresetId = null,
+  onPresetChange,
 }: Props) {
   const { locale, t } = useI18n();
   const triggerDisabled = Boolean(loading || disabled);
@@ -102,6 +109,12 @@ export function DesignSystemPicker({
     () => designSystems.find((d) => d.id === selectedId) ?? null,
     [designSystems, selectedId],
   );
+
+  const presetInfo = useMemo(
+    () => STUDIO_PRESETS.find((p) => p.id === selectedPresetId) ?? null,
+    [selectedPresetId],
+  );
+  const selectionLabel = selected?.title ?? presetInfo?.label ?? null;
 
   // Map each `user:<id>` design system to its backing brand so a selected /
   // hovered brand previews the rich Brand Kit card instead of the thin
@@ -221,7 +234,15 @@ export function DesignSystemPicker({
   }, [filtered]);
 
   const selectDesignSystem = (id: string | null) => {
+    // 预设与设计系统单选：选了设计系统就放开预设，避免两者同时生效。
+    if (id != null) onPresetChange?.(null);
     onChange(id);
+    setOpen(false);
+  };
+
+  const selectPreset = (id: StudioPresetId) => {
+    onPresetChange?.(id);
+    onChange(null);
     setOpen(false);
   };
 
@@ -356,6 +377,49 @@ export function DesignSystemPicker({
             </div>
             <div className="project-ds-picker-body">
               <div className="project-ds-picker-list" role="listbox">
+                {onPresetChange ? (
+                  <>
+                    <div
+                      className="project-ds-picker-group-label"
+                      role="presentation"
+                      data-testid="project-ds-picker-group-presets"
+                    >
+                      {onePrdText(locale).presets}
+                    </div>
+                    {STUDIO_PRESETS.map((preset) => {
+                      const active = preset.id === selectedPresetId;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          className={`project-ds-picker-option${active ? ' active' : ''}`}
+                          role="option"
+                          aria-selected={active}
+                          data-testid={`project-ds-picker-preset-${preset.id}`}
+                          onMouseDown={(event) => {
+                            event.preventDefault();
+                            selectPreset(preset.id);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key !== 'Enter' && event.key !== ' ') return;
+                            event.preventDefault();
+                            selectPreset(preset.id);
+                          }}
+                        >
+                          <div className="project-ds-picker-option-head">
+                            <span className="project-ds-picker-option-title">{preset.label}</span>
+                            {active ? (
+                              <span className="project-ds-picker-option-check">
+                                <Icon name="check" size={12} strokeWidth={2} />
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="project-ds-picker-option-summary">{preset.description}</span>
+                        </button>
+                      );
+                    })}
+                  </>
+                ) : null}
                 <button
                   type="button"
                   className={`project-ds-picker-option${selectedId == null ? ' active' : ''}`}
@@ -491,15 +555,15 @@ export function DesignSystemPicker({
           data-testid="composer-design-system-trigger"
           aria-haspopup="listbox"
           aria-expanded={open}
-          aria-label={selected?.title ?? t('designSystemPicker.noneTitle')}
-          data-tooltip={selected?.title ?? t('designSystemPicker.noneTitle')}
+          aria-label={selectionLabel ?? t('designSystemPicker.noneTitle')}
+          data-tooltip={selectionLabel ?? t('designSystemPicker.noneTitle')}
           disabled={loading}
-          title={selected?.title ?? t('designSystemPicker.noneTitle')}
+          title={selectionLabel ?? t('designSystemPicker.noneTitle')}
           onClick={() => setOpen((v) => !v)}
         >
           <ComposerPaletteIcon size={16} />
-          {selected ? (
-            <span className="composer-ds-icon-trigger-label">{selected.title}</span>
+          {selectionLabel ? (
+            <span className="composer-ds-icon-trigger-label">{selectionLabel}</span>
           ) : null}
         </button>
         {popover}
@@ -509,7 +573,7 @@ export function DesignSystemPicker({
   }
 
   if (variant === 'home') {
-    const triggerLabel = selected?.title ?? t('newproj.designSystem');
+    const triggerLabel = selectionLabel ?? t('newproj.designSystem');
     const clearLabel = selected ? `${t('common.clear')}: ${selected.title}` : undefined;
     return (
       <div
@@ -545,8 +609,8 @@ export function DesignSystemPicker({
           <span className="home-hero__ds-row-trigger-icon" aria-hidden>
             <Icon name="palette" size={16} className="home-hero__ds-row-trigger-icon-default" />
           </span>
-          {selected ? (
-            <span className="home-hero__ds-row-trigger-label">{selected.title}</span>
+          {selectionLabel ? (
+            <span className="home-hero__ds-row-trigger-label">{selectionLabel}</span>
           ) : null}
         </button>
         {selected ? (
@@ -597,7 +661,7 @@ export function DesignSystemPicker({
           <span className="home-hero__footer-select-label">
             {loading
               ? t('designSystemPicker.loading')
-              : selected?.title ?? t('designSystemPicker.noneTitle')}
+              : selectionLabel ?? t('designSystemPicker.noneTitle')}
           </span>
           <Icon name="chevron-down" size={14} aria-hidden />
         </button>
@@ -622,13 +686,13 @@ export function DesignSystemPicker({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         disabled={triggerDisabled}
-        title={selected?.title ?? t('designSystemPicker.select')}
+        title={selectionLabel ?? t('designSystemPicker.select')}
       >
         {triggerSwatches}
         <span className="project-ds-picker-label">
           {loading
             ? t('designSystemPicker.loading')
-            : selected?.title ?? t('designSystemPicker.select')}
+            : selectionLabel ?? t('designSystemPicker.select')}
         </span>
         <Icon name="chevron-down" size={11} />
       </button>

@@ -6,6 +6,8 @@ import type {
   ProjectFileVersionPromptSource,
   ProjectFileVersionSource,
 } from '@open-design/contracts';
+import type { PrdBase, ProjectPrd } from '@open-design/contracts/studio';
+import { parseProjectPrd } from '@open-design/contracts/studio';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -40,6 +42,8 @@ interface VersionEntry {
   contentDigest?: string;
   parentVersionId?: string;
   origin?: ArtifactOrigin;
+  /** 清单只记需求 JSON 的位置与摘要，列表不读正文。 */
+  prd?: { contentPath: string; digest: string };
 }
 
 interface VersionManifestState {
@@ -56,6 +60,10 @@ export interface CreateProjectFileVersionOptions {
   restoreFromVersionId?: string;
   parentVersionId?: string;
   origin?: ArtifactOrigin;
+  /** 与 HTML 同版本保存的需求 JSON；缺省时继承当前版本并标记待核对。 */
+  oneprd?: ProjectPrd;
+  /** 调用方据以编辑的基线；锁内校验版本与摘要，过期返回 ECONFLICT。 */
+  prdBase?: PrdBase;
 }
 
 export interface ProjectFileVersionLockContext {
@@ -205,6 +213,19 @@ function normalizeContentDigest(value: unknown): string | undefined {
   return typeof value === 'string' && CONTENT_DIGEST_RE.test(value) ? value : undefined;
 }
 
+const PRD_CONTENT_PATH_RE = /^[A-Za-z0-9._-]+\.prd\.json$/u;
+
+function normalizePrdRef(value: unknown): { contentPath: string; digest: string } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.contentPath !== 'string' || !PRD_CONTENT_PATH_RE.test(raw.contentPath) || raw.contentPath.includes('..')) {
+    return undefined;
+  }
+  const digest = normalizeContentDigest(raw.digest);
+  return digest ? { contentPath: raw.contentPath, digest } : undefined;
+}
+
+
 function normalizeOriginId(value: unknown): string | undefined {
   return typeof value === 'string' && ORIGIN_ID_RE.test(value) ? value : undefined;
 }
@@ -311,6 +332,8 @@ function normalizeManifestEntry(raw: Record<string, unknown>, fileName: string, 
   if (contentDigest) entry.contentDigest = contentDigest;
   if (parentVersionId) entry.parentVersionId = parentVersionId;
   if (origin) entry.origin = origin;
+  const prd = normalizePrdRef(raw.prd);
+  if (prd) entry.prd = prd;
   return entry;
 }
 
@@ -391,8 +414,97 @@ async function writeVersionManifest(
   if (typeof options.deletedAt === 'number' && Number.isFinite(options.deletedAt)) {
     manifest.deletedAt = options.deletedAt;
   }
-  await writeFile(path.join(root, VERSION_MANIFEST), JSON.stringify(manifest, null, 2));
+  // 正文先落盘，清单最后原子替换，失败不会留下半份版本。
+  const manifestPath = path.join(root, VERSION_MANIFEST);
+  const tempPath = `${manifestPath}.${randomUUID()}.tmp`;
+  await writeFile(tempPath, JSON.stringify(manifest, null, 2));
+  await rename(tempPath, manifestPath);
 }
+
+function prdContentPath(version: number, id: string): string {
+  return `${String(version).padStart(4, '0')}-${id}.prd.json`;
+}
+
+// 读写共用契约解析：剥掉客户端夹带的 html，校验条款编号、状态与流程引用。
+function parsePrdForStorage(value: unknown, html: string): ProjectPrd {
+  try {
+    return parseProjectPrd(value, html);
+  } catch (err) {
+    throw codedError(err instanceof Error ? err.message : 'invalid oneprd', 'EINVAL');
+  }
+}
+
+// 落盘前统一读写口径：契约解析 + 人工写入不带 runId。
+function prdForSnapshot(options: CreateProjectFileVersionOptions, html: string): ProjectPrd {
+  const prd = parsePrdForStorage(options.oneprd, html);
+  const source = inferVersionSource(options.source, options.promptSource, options.restoreFromVersionId);
+  if (source === 'manual' || source === 'sync') delete prd.runId;
+  return prd;
+}
+
+async function readPrdText(
+  root: string,
+  ref: { contentPath: string; digest: string },
+): Promise<string> {
+  let text: string;
+  try {
+    text = await readFile(path.join(root, ref.contentPath), 'utf8');
+  } catch (err) {
+    if (errorCode(err) === 'ENOENT') throw codedError('version oneprd data is missing', 'ECORRUPT');
+    throw err;
+  }
+  if (projectFileVersionContentDigest(text) !== ref.digest) {
+    throw codedError('version oneprd data is corrupt', 'ECORRUPT');
+  }
+  return text;
+}
+
+async function readPrdRef(
+  root: string,
+  ref: { contentPath: string; digest: string },
+  html: string,
+): Promise<ProjectPrd> {
+  const text = await readPrdText(root, ref);
+  try {
+    return parseProjectPrd(JSON.parse(text), html);
+  } catch {
+    throw codedError('version oneprd data is corrupt', 'ECORRUPT');
+  }
+}
+
+// 只与基线版本及锁内重读的工作文件比较，绝不拿新 HTML 去对旧摘要。
+function assertPrdBaseCurrent(
+  state: VersionManifestState,
+  source: VersionSource,
+  base: PrdBase | undefined,
+  content: string,
+): void {
+  if (base === undefined) return;
+  if (
+    !base || typeof base !== 'object'
+    || (base.versionId !== null && (typeof base.versionId !== 'string' || !VERSION_ID_RE.test(base.versionId)))
+    || typeof base.digest !== 'string' || !CONTENT_DIGEST_RE.test(base.digest)
+  ) {
+    throw codedError('invalid oneprd base', 'EINVAL');
+  }
+  if ((base.versionId ?? null) !== (state.currentVersionId ?? null)) {
+    throw codedError('oneprd base version is stale', 'ECONFLICT');
+  }
+  if (base.versionId) {
+    const entry = state.entries.find((candidate) => candidate.id === base.versionId);
+    if (!entry) throw codedError('oneprd base version is stale', 'ECONFLICT');
+    if (entry.contentDigest && entry.contentDigest !== base.digest) {
+      throw codedError('oneprd base content changed', 'ECONFLICT');
+    }
+  }
+  if (
+    (source === 'manual' || source === 'sync')
+    && projectFileVersionContentDigest(content) !== base.digest
+  ) {
+    throw codedError('file changed since oneprd base', 'ECONFLICT');
+  }
+}
+
 
 function publicVersion(entry: VersionEntry, currentId: string | null): ProjectFileVersion {
   const version: ProjectFileVersion = {
@@ -454,23 +566,28 @@ export async function readProjectFileVersion(
   fileName: string,
   versionId: string,
   metadata?: unknown,
-): Promise<{ version: ProjectFileVersion; content: string }> {
+): Promise<{ version: ProjectFileVersion; content: string; oneprd?: ProjectPrd }> {
   const safeName = validateUserFileName(fileName);
   const safeVersionId = String(versionId || '').trim();
   if (!safeVersionId || !VERSION_ID_RE.test(safeVersionId)) {
     throw codedError('version id required', 'EINVAL');
   }
   assertProjectAvailable(projectsRoot, projectId, metadata);
+  const root = versionRootFor(projectsRoot, projectId, safeName);
   const state = await readVersionManifestState(projectsRoot, projectId, safeName);
   const entry = state.entries.find((item) => item.id === safeVersionId);
   if (!entry) {
     throw codedError('version not found', 'ENOENT');
   }
-  const content = await readFile(path.join(versionRootFor(projectsRoot, projectId, safeName), entry.contentPath), 'utf8');
-  return {
+  const content = await readFile(path.join(root, entry.contentPath), 'utf8');
+  const result: { version: ProjectFileVersion; content: string; oneprd?: ProjectPrd } = {
     version: publicVersion(entry, state.currentVersionId),
     content,
   };
+  if (entry.prd) {
+    result.oneprd = await readPrdRef(root, entry.prd, content);
+  }
+  return result;
 }
 
 export async function createProjectFileVersion(
@@ -522,6 +639,28 @@ async function createProjectFileVersionUnlocked(
   const contentPath = `${String(version).padStart(4, '0')}-${id}.html`;
   const text = String(content ?? '');
   const source = inferVersionSource(options.source, options.promptSource, options.restoreFromVersionId);
+  if (options.oneprd !== undefined && options.prdBase === undefined && source !== 'restore') {
+    throw codedError('oneprd requires prdBase', 'EINVAL');
+  }
+  assertPrdBaseCurrent({ entries, currentVersionId: priorCurrentVersionId }, source, options.prdBase, text);
+  const currentBefore = priorCurrentVersionId
+    ? entries.find((entry) => entry.id === priorCurrentVersionId) ?? null
+    : null;
+  const inheritFrom = source === 'restore' ? restoredFrom : currentBefore;
+  let oneprd: ProjectPrd | undefined;
+  if (options.oneprd !== undefined) {
+    oneprd = prdForSnapshot(options, text);
+  } else if (inheritFrom?.prd) {
+    const inherited = JSON.parse(await readPrdText(root, inheritFrom.prd)) as ProjectPrd;
+    if (source === 'restore') {
+      oneprd = inherited;
+    } else {
+      // 源码变更沿用规则但清掉 runId，避免下一次 AI 运行按旧 runId 误判去重。
+      const carried: ProjectPrd = { ...inherited, pending: true };
+      delete carried.runId;
+      oneprd = carried;
+    }
+  }
   const entry: VersionEntry = {
     id,
     fileName: safeName,
@@ -551,6 +690,12 @@ async function createProjectFileVersionUnlocked(
   } else if (source === 'ai') {
     const origin = normalizeArtifactOrigin(options.origin);
     if (origin) entry.origin = origin;
+  }
+  if (oneprd) {
+    const prdText = JSON.stringify(oneprd);
+    const prdPath = prdContentPath(version, id);
+    await writeFile(path.join(root, prdPath), prdText);
+    entry.prd = { contentPath: prdPath, digest: projectFileVersionContentDigest(prdText) };
   }
   await writeFile(path.join(root, contentPath), text);
   const nextEntries = [...entries, entry];
@@ -641,6 +786,9 @@ export async function renameProjectFileVersionStore(
       if (existingIds.has(entry.id)) continue;
       try {
         await rename(path.join(oldRoot, entry.contentPath), path.join(newRoot, entry.contentPath));
+        if (entry.prd) {
+          await rename(path.join(oldRoot, entry.prd.contentPath), path.join(newRoot, entry.prd.contentPath));
+        }
       } catch (err) {
         if (errorCode(err) !== 'ENOENT' && errorCode(err) !== 'EEXIST') throw err;
       }
@@ -686,6 +834,9 @@ async function ensureCurrentProjectFileVersionUnlocked(
 ): Promise<ProjectFileVersion | null> {
   if (!/\.html?$/i.test(safeName)) return null;
   const text = String(content ?? '');
+  const nextPrdDigest = options.oneprd === undefined
+    ? null
+    : projectFileVersionContentDigest(JSON.stringify(prdForSnapshot(options, text)));
   const state = await readVersionManifestState(projectsRoot, projectId, safeName);
   if (!state.deletedAt) {
     const current = state.currentVersionId
@@ -701,11 +852,12 @@ async function ensureCurrentProjectFileVersionUnlocked(
             options.restoreFromVersionId,
           );
           if (
-            source !== 'ai'
-            || artifactOriginsEqual(
-              current.origin,
-              normalizeArtifactOrigin(options.origin),
-            )
+            (source !== 'ai'
+              || artifactOriginsEqual(
+                current.origin,
+                normalizeArtifactOrigin(options.origin),
+              ))
+            && (nextPrdDigest === null || nextPrdDigest === current.prd?.digest)
           ) {
             return publicVersion(current, state.currentVersionId);
           }
@@ -778,4 +930,35 @@ export async function getProjectFileVersionRootStats(
   const entries = await readdir(root).catch(() => []);
   const st = await stat(root).catch(() => null);
   return { root, entries, mtime: st?.mtimeMs ?? 0 };
+}
+
+export async function getProjectFilePrdBase(
+  projectsRoot: string,
+  projectId: string,
+  fileName: string,
+  workingContent: string | null,
+  metadata?: unknown,
+): Promise<PrdBase> {
+  const safeName = validateUserFileName(fileName);
+  assertProjectAvailable(projectsRoot, projectId, metadata);
+  return withVersionFileLock(projectsRoot, projectId, safeName, async () => {
+    const state = await readVersionManifestState(projectsRoot, projectId, safeName);
+    const entry = state.deletedAt || !state.currentVersionId
+      ? null
+      : state.entries.find((item) => item.id === state.currentVersionId) ?? null;
+    if (!entry) {
+      return {
+        versionId: null,
+        digest: projectFileVersionContentDigest(typeof workingContent === 'string' ? workingContent : ''),
+      };
+    }
+    if (entry.contentDigest) {
+      return { versionId: entry.id, digest: entry.contentDigest };
+    }
+    const content = await readFile(
+      path.join(versionRootFor(projectsRoot, projectId, safeName), entry.contentPath),
+      'utf8',
+    );
+    return { versionId: entry.id, digest: projectFileVersionContentDigest(content) };
+  });
 }

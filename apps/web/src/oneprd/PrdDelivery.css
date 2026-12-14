@@ -1,0 +1,130 @@
+.prd-delivery {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.prd-delivery__heading {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.prd-delivery__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.prd-delivery__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background: var(--bg-panel);
+}
+
+.prd-delivery__panel label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-muted);
+}
+
+.prd-delivery__panel input,
+.prd-delivery__panel textarea,
+.prd-delivery__panel select {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-medium);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.prd-delivery__panel textarea {
+  min-height: 56px;
+  resize: vertical;
+}
+
+.prd-delivery__page {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.prd-delivery__panel button,
+.prd-delivery__row button {
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-medium);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.prd-delivery__panel button:disabled,
+.prd-delivery__row button:disabled,
+.prd-delivery__item:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.prd-delivery__check {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 6px !important;
+}
+
+.prd-delivery__label {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.prd-delivery__hint {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.prd-delivery__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prd-delivery__item {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.prd-delivery__item[aria-current='true'] {
+  border-color: var(--border-selected);
+  background: var(--bg-subtle);
+  color: var(--text-strong);
+}
+
+.prd-delivery__alert {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--red-border);
+  border-radius: var(--radius-medium);
+  background: var(--red-bg);
+  color: var(--red);
+}

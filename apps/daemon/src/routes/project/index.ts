@@ -5,6 +5,8 @@ import { trackedCommentFilePaths } from '../../collab/local-comment-files.js';
 import { CommentPreparationError, prepareCommentIdentity } from '../../services/comment-preparation.js';
 import { ProjectPublicFileStopPendingError } from '../../collab/project-public-file-stop.js';
 import type { ProjectDeleteResponse } from '@open-design/contracts';
+import type { PrdBase, ProjectPrd } from '@open-design/contracts/studio';
+import { registerPrdRoutes } from './oneprd.js';
 import { publicFileMutationHandler } from '../public-file-mutation-handler.js';
 import { createPublicFileMutations, type PublicFileMutations } from '../../collab/public-file-mutations.js';
 import { rm } from 'node:fs/promises';
@@ -75,6 +77,7 @@ import { ArtifactPublicationBlockedError } from '../../artifacts/publication-gua
 import { ArtifactRegressionError } from '../../artifacts/stub-guard.js';
 import {
   ensureCurrentProjectFileVersion,
+  getProjectFilePrdBase,
   isProjectFileVersionPath,
   listProjectFileVersions,
   markProjectFileVersionStoreDeleted,
@@ -5999,6 +6002,16 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
   const { buildDocumentPreview } = ctx.documents;
   const { validateArtifactManifestInput } = ctx.artifacts;
   const { projectPreviewScopes } = ctx;
+  registerPrdRoutes(app, {
+    projectsRoot: PROJECTS_DIR,
+    getProject: async (id) => getProject(db, id),
+    resolveProjectDir: (id, metadata) => resolveProjectDir(PROJECTS_DIR, id, metadata),
+    authorizeRead: (req, res, id) => authorizeProjectRequest(req, res, id, { mode: 'read' }),
+    authorizeWrite: (req, res, id) => enforceWorkspaceProjectMutation(
+      req, res, sendApiError, getWorkspaceProject, getWorkspaceProjectByProjectId, db, id, 'writeFiles',
+    ),
+    sendApiError,
+  });
   const projectPreviewIframeSandbox = 'allow-scripts allow-forms';
   const HTML_POWERED_PREVIEW_HINT_SCAN_MAX_BYTES = 128 * 1024 * 1024;
   const projectPreviewCsp = [
@@ -7494,8 +7507,15 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       if (!file) {
         return sendApiError(res, 404, 'FILE_NOT_FOUND', 'file not found');
       }
+      const prdBase = await getProjectFilePrdBase(
+        PROJECTS_DIR,
+        project.id,
+        historyFileName,
+        workingFileContent,
+        project.metadata,
+      );
       /** @type {import('@open-design/contracts').ProjectFileVersionsResponse} */
-      const body = { file, versions };
+      const body = { file, versions, prdBase };
       res.setHeader('Cache-Control', 'no-store');
       res.json(body);
     } catch (err: any) {
@@ -7533,6 +7553,9 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       if (!/\.html?$/i.test(requestedFile.name)) {
         return sendApiError(res, 400, 'BAD_REQUEST', 'versions are only available for HTML files');
       }
+      if (req.body?.oneprd !== undefined && req.body?.prdBase === undefined) {
+        return sendApiError(res, 400, 'BAD_REQUEST', 'oneprd requires prdBase');
+      }
       const manualPrompt = typeof req.body?.prompt === 'string' && req.body.prompt.trim()
         ? req.body.prompt.trim()
         : null;
@@ -7544,11 +7567,15 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
         source: ProjectFileVersionSource;
         label?: string | null;
         parentVersionId?: string;
+        oneprd?: ProjectPrd;
+        prdBase?: PrdBase;
       } = {
         prompt: manualPrompt ?? fallbackPromptInfo?.prompt ?? null,
         source: requestedSource,
         label: typeof req.body?.label === 'string' ? req.body.label : null,
       };
+      if (req.body?.oneprd !== undefined) versionOptions.oneprd = req.body.oneprd;
+      if (req.body?.prdBase !== undefined) versionOptions.prdBase = req.body.prdBase;
       if (manualPrompt) {
         versionOptions.promptSource = 'manual';
       } else if (requestedSource === 'manual') {
@@ -7570,6 +7597,14 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
             requestedFile.name,
             project.metadata,
           );
+          // 基线摘要必须是锁内此刻的工作文件，客户端不能借 source:'ai' 跳过校验。
+          if (
+            versionOptions.oneprd !== undefined
+            && versionOptions.prdBase
+            && versionOptions.prdBase.digest !== createHash('sha256').update(currentFile.buffer).digest('hex')
+          ) {
+            throw Object.assign(new Error('file changed since oneprd base'), { code: 'ECONFLICT' });
+          }
           const parentVersionId = requestedSource === 'manual'
             ? await matchedHtmlParentVersionId(
               project,
@@ -7590,10 +7625,24 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       if (!version) {
         return sendApiError(res, 400, 'BAD_REQUEST', 'version could not be created');
       }
+      const created = await readProjectFileVersion(
+        PROJECTS_DIR,
+        project.id,
+        requestedFile.name,
+        version.id,
+        project.metadata,
+      );
       /** @type {import('@open-design/contracts').CreateProjectFileVersionResponse} */
-      const body = { version };
+      const body: { version: ProjectFileVersion; oneprd?: ProjectPrd } = { version };
+      if (created.oneprd) body.oneprd = created.oneprd;
       res.json(body);
     } catch (err: any) {
+      if (err && err.code === 'ECONFLICT') {
+        return sendApiError(res, 409, 'VERSION_CONFLICT', String(err?.message || err));
+      }
+      if (err && err.code === 'ECORRUPT') {
+        return sendApiError(res, 400, 'VERSION_CORRUPT', String(err?.message || err));
+      }
       const status = err && err.code === 'ENOENT' ? 404 : 400;
       sendApiError(
         res,
@@ -7701,7 +7750,12 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
         },
       );
       /** @type {import('@open-design/contracts').RestoreProjectFileVersionResponse} */
-      const body = { file, version, ...(versionWarning ? { versionWarning } : {}) };
+      const body = {
+        file,
+        version,
+        ...(versionWarning ? { versionWarning } : {}),
+        ...(version && restored.oneprd ? { oneprd: restored.oneprd } : {}),
+      };
       res.json(body);
     } catch (err: any) {
       const status = err && err.code === 'ENOENT' ? 404 : 400;

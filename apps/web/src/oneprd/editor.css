@@ -1,0 +1,367 @@
+/* onePRD 面板与角标：只用宿主既有 token，不引入新设计变量。 */
+.oneprd-badges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.oneprd-badge {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+}
+
+.oneprd-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  max-width: 100%;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.oneprd-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.oneprd-panel__title {
+  flex: 1;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.oneprd-icon {
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.oneprd-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.oneprd-tab {
+  padding: 4px 8px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.oneprd-tab.is-active {
+  border-bottom-color: var(--accent);
+  color: var(--text-strong);
+}
+
+.oneprd-panel__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 10px;
+}
+
+.oneprd-panel__foot {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.oneprd-button {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.oneprd-button--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.oneprd-button:disabled,
+.oneprd-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.oneprd-link {
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.oneprd-chip {
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.oneprd-chip--dirty,
+.oneprd-chip--question {
+  background: var(--accent-tint, var(--bg));
+  color: var(--accent-strong, var(--accent));
+}
+
+.oneprd-chip--confirmed {
+  color: var(--green, var(--text-muted));
+}
+
+.oneprd-message {
+  margin: 6px 10px 0;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text-muted);
+}
+
+.oneprd-message--error {
+  color: var(--red, var(--text));
+}
+
+.oneprd-hint {
+  color: var(--text-faint);
+  margin: 4px 0;
+}
+
+.oneprd-rules,
+.oneprd-nodes,
+.oneprd-edges,
+.oneprd-versions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.oneprd-rule,
+.oneprd-node,
+.oneprd-edge {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.oneprd-rule__head,
+.oneprd-rule__foot,
+.oneprd-node__rules,
+.oneprd-version__head,
+.oneprd-edge-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.oneprd-rule__no {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.oneprd-rule__anchor {
+  color: var(--text-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 45%;
+}
+
+.oneprd-rule__actions {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+
+.oneprd-rule__visibility {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.oneprd-rule__visibility--hidden,
+.oneprd-rule__visibility--missing,
+.oneprd-rule__visibility--duplicate {
+  color: var(--red, var(--text));
+}
+
+.oneprd-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.oneprd-input--area {
+  min-height: 44px;
+  resize: vertical;
+}
+
+.oneprd-input--select {
+  width: auto;
+  max-width: 100%;
+}
+
+.oneprd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 8px;
+  color: var(--text-muted);
+}
+
+.oneprd-node__rule {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.oneprd-version {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.oneprd-version__title {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.oneprd-delivery {
+  margin-top: 10px;
+}
+
+.oneprd-empty {
+  padding: 8px 0;
+}
+
+@media (max-width: 900px) {
+  .oneprd-panel {
+    width: 100%;
+  }
+}
+
+/* 预览区顶部六个文字入口：同一组横向滚动，窄屏整行另起，不藏文字、不挤右侧操作。 */
+.oneprd-tabbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.oneprd-tabbar::-webkit-scrollbar {
+  display: none;
+}
+
+.oneprd-tabbar__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.oneprd-tabbar__tab:hover:not(:disabled) {
+  color: var(--text-strong);
+  background: var(--bg-subtle, transparent);
+}
+
+.oneprd-tabbar__tab.is-active {
+  color: var(--accent);
+  background: var(--accent-tint, transparent);
+}
+
+.oneprd-tabbar__tab:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 计数用小圆形底，数字本身用等宽字形不跳动。 */
+.oneprd-tabbar__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent-tint, transparent);
+  color: var(--accent);
+  font-size: 10px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .viewer-toolbar-left:has(.oneprd-tabbar) {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .oneprd-tabbar {
+    flex: 1 0 100%;
+  }
+}

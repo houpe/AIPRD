@@ -7,7 +7,12 @@ import {
   artifactOriginForRun,
   snapshotAiHtmlVersionsForRun,
 } from '../src/run-html-version-snapshots.js';
-import { listProjectFileVersions } from '../src/project-file-versions.js';
+import {
+  createProjectFileVersion,
+  listProjectFileVersions,
+  projectFileVersionContentDigest,
+  readProjectFileVersion,
+} from '../src/project-file-versions.js';
 
 describe('AI HTML version snapshots', () => {
   const roots: string[] = [];
@@ -167,4 +172,187 @@ describe('AI HTML version snapshots', () => {
       origin: { runId: 'run-2' },
     });
   });
+
+  it('attaches only the pages this run actually produced', async () => {
+    const { projectsRoot, projectId, projectRoot } = await makeProject();
+    const aPath = path.join(projectRoot, 'a.html');
+    const bPath = path.join(projectRoot, 'b.html');
+    await fs.writeFile(aPath, '<html><body><button data-aiprd="submit">提交</button></body></html>');
+    await fs.writeFile(bPath, '<html><body><button data-aiprd="approve">审批</button></body></html>');
+
+    await snapshotAiHtmlVersionsForRun({
+      projectsRoot,
+      projectId,
+      projectRoot,
+      diff: { touchedPaths: [aPath, bPath] },
+      prompt: 'Make two pages',
+      promptSource: 'message',
+      oneprd: {
+        runId: 'run-1',
+        pages: [
+          { path: 'a.html', raw: prdPage('提交申请', 'submit') },
+          { path: 'b.html', raw: prdPage('审批通过', 'approve') },
+          { path: 'c.html', raw: prdPage('未产出', 'missing') },
+        ],
+      },
+    });
+
+    const aVersions = await listProjectFileVersions(projectsRoot, projectId, 'a.html');
+    const bVersions = await listProjectFileVersions(projectsRoot, projectId, 'b.html');
+    const cVersions = await listProjectFileVersions(projectsRoot, projectId, 'c.html');
+    expect(aVersions).toHaveLength(1);
+    expect(bVersions).toHaveLength(1);
+    expect(cVersions).toHaveLength(0);
+
+    const aDetail = await readProjectFileVersion(projectsRoot, projectId, 'a.html', aVersions[0]!.id);
+    expect(aDetail.oneprd).toMatchObject({
+      pending: true,
+      runId: 'run-1',
+      rules: [expect.objectContaining({ title: '提交申请', anchor: 'submit', status: 'draft' })],
+    });
+    const bDetail = await readProjectFileVersion(projectsRoot, projectId, 'b.html', bVersions[0]!.id);
+    expect(bDetail.oneprd?.rules[0]).toMatchObject({ anchor: 'approve' });
+  });
+
+  it('keeps a confirmed clause and records the rewritten one as a suggestion', async () => {
+    const { projectsRoot, projectId, projectRoot } = await makeProject();
+    const htmlPath = path.join(projectRoot, 'index.html');
+    await fs.writeFile(htmlPath, '<html><body><button data-aiprd="submit">提交</button></body></html>');
+    const confirmed = {
+      ...prdPage('提交申请', 'submit'),
+      pending: false,
+      rules: [{
+        id: 'r1', number: 7, title: '提交申请', detail: '人工确认的条款',
+        acceptance: '进入审批', status: 'confirmed', anchor: '@manual-submit',
+      }],
+    };
+    await createProjectFileVersion(projectsRoot, projectId, 'index.html', '<html></html>', {
+      source: 'manual',
+      oneprd: confirmed as never,
+      prdBase: manualBase,
+    });
+
+    await snapshotAiHtmlVersionsForRun({
+      projectsRoot,
+      projectId,
+      projectRoot,
+      diff: { touchedPaths: [htmlPath] },
+      prompt: 'Refine',
+      promptSource: 'message',
+      oneprd: { runId: 'run-2', pages: [{ path: 'index.html', raw: prdPage('提交请假申请', 'submit') }] },
+    });
+
+    const versions = await listProjectFileVersions(projectsRoot, projectId, 'index.html');
+    const detail = await readProjectFileVersion(
+      projectsRoot, projectId, 'index.html', versions[versions.length - 1]!.id,
+    );
+    expect(detail.oneprd?.rules).toEqual([
+      expect.objectContaining({ id: 'r1', number: 7, title: '提交申请', detail: '人工确认的条款', anchor: '@manual-submit' }),
+    ]);
+    expect(detail.oneprd?.suggestions).toEqual([
+      expect.objectContaining({ title: '提交请假申请', status: 'draft' }),
+    ]);
+  });
+
+  it('does not attach a proposal built on a stale base', async () => {
+    const { projectsRoot, projectId, projectRoot } = await makeProject();
+    const htmlPath = path.join(projectRoot, 'index.html');
+    await fs.writeFile(htmlPath, '<html><body><button data-aiprd="submit">提交</button></body></html>');
+    await createProjectFileVersion(projectsRoot, projectId, 'index.html', '<html></html>', {
+      source: 'manual',
+      oneprd: prdPage('提交申请', 'submit') as never,
+      prdBase: manualBase,
+    });
+
+    await expect(snapshotAiHtmlVersionsForRun({
+      projectsRoot,
+      projectId,
+      projectRoot,
+      diff: { touchedPaths: [htmlPath] },
+      prompt: 'Refine',
+      promptSource: 'message',
+      oneprd: {
+        runId: 'run-2',
+        path: 'index.html',
+        base: { versionId: 'stale-version', digest: 'a'.repeat(64) },
+        pages: [{ path: 'index.html', raw: prdPage('提交请假申请', 'submit') }],
+      },
+    })).rejects.toMatchObject({ code: 'HTML_VERSION_SNAPSHOT_FAILED' });
+  });
+
+  it('applies a request base only to the page it names', async () => {
+    const { projectsRoot, projectId, projectRoot } = await makeProject();
+    const aPath = path.join(projectRoot, 'a.html');
+    const bPath = path.join(projectRoot, 'b.html');
+    await fs.writeFile(aPath, '<html><body><button data-aiprd="submit">提交</button></body></html>');
+    await fs.writeFile(bPath, '<html><body><button data-aiprd="approve">审批</button></body></html>');
+
+    await expect(snapshotAiHtmlVersionsForRun({
+      projectsRoot,
+      projectId,
+      projectRoot,
+      diff: { touchedPaths: [aPath, bPath] },
+      prompt: 'Refine',
+      promptSource: 'message',
+      oneprd: {
+        runId: 'run-2',
+        path: 'a.html',
+        base: { versionId: 'stale-version', digest: 'a'.repeat(64) },
+        pages: [
+          { path: 'a.html', raw: prdPage('提交申请', 'submit') },
+          { path: 'b.html', raw: prdPage('审批通过', 'approve') },
+        ],
+      },
+    })).rejects.toMatchObject({ code: 'HTML_VERSION_SNAPSHOT_FAILED' });
+
+    // 过期基线只坏它自己那一页，另一页照常落盘。
+    expect(await listProjectFileVersions(projectsRoot, projectId, 'a.html')).toHaveLength(0);
+    expect(await listProjectFileVersions(projectsRoot, projectId, 'b.html')).toHaveLength(1);
+  });
+
+  it('takes the preset from the request, not from the model', async () => {
+    const { projectsRoot, projectId, projectRoot } = await makeProject();
+    const htmlPath = path.join(projectRoot, 'index.html');
+    await fs.writeFile(htmlPath, '<html><body><button data-aiprd="submit">提交</button></body></html>');
+
+    await snapshotAiHtmlVersionsForRun({
+      projectsRoot,
+      projectId,
+      projectRoot,
+      diff: { touchedPaths: [htmlPath] },
+      prompt: 'Refine',
+      promptSource: 'message',
+      oneprd: {
+        runId: 'run-3',
+        preset: 'ztocc-web',
+        pages: [{ path: 'index.html', raw: { ...prdPage('提交申请', 'submit'), preset: 'ztocc-jt' } }],
+      },
+    });
+
+    const versions = await listProjectFileVersions(projectsRoot, projectId, 'index.html');
+    const detail = await readProjectFileVersion(projectsRoot, projectId, 'index.html', versions[0]!.id);
+    expect(detail.oneprd?.preset).toBe('ztocc-web');
+  });
 });
+
+const manualBase = { versionId: null, digest: projectFileVersionContentDigest('<html></html>') };
+
+function prdPage(title: string, anchor: string) {
+  return {
+    pending: true,
+    title: '员工请假申请',
+    background: '',
+    goal: '',
+    rules: [{
+      id: 'r1',
+      number: 1,
+      title,
+      detail: '填写请假类型与时间',
+      acceptance: '提交后进入审批',
+      status: 'draft',
+      anchor,
+    }],
+    nodes: [],
+    edges: [],
+  };
+}

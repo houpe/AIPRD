@@ -7,8 +7,16 @@ import type {
   ProjectFileVersionPromptSource,
 } from '@open-design/contracts';
 
-import { ensureCurrentProjectFileVersion } from './project-file-versions.js';
+import { mergeProjectPrd, parseProjectPrd } from '@open-design/contracts/studio';
+import type { PrdBase, ProjectPrd, StudioPresetId } from '@open-design/contracts/studio';
+
+import {
+  ensureCurrentProjectFileVersion,
+  getProjectFilePrdBase,
+  readProjectFileVersion,
+} from './project-file-versions.js';
 import { OPEN_DESIGN_PLUGIN_ID } from './mcp-observability.js';
+import type { OneprdPage } from './oneprd-run.js';
 import type { RunArtifactDiff } from './run-artifact-fs.js';
 
 export interface AiHtmlVersionSnapshotInput {
@@ -20,6 +28,16 @@ export interface AiHtmlVersionSnapshotInput {
   promptSource?: ProjectFileVersionPromptSource;
   origin?: ArtifactOrigin;
   metadata?: unknown;
+  /** 本轮从最终回复解析出的 onePRD 提案；未覆盖的页面不写需求记录。 */
+  oneprd?: {
+    runId: string;
+    /** 请求指定的页面；`base` 只属于它，其它页面各用自己的运行前版本。 */
+    path?: string;
+    base?: PrdBase;
+    /** 预设由请求决定，模型提案里的 preset 被覆盖。 */
+    preset?: StudioPresetId;
+    pages: readonly OneprdPage[];
+  };
 }
 
 export interface AiHtmlVersionSnapshotFailure {
@@ -79,8 +97,37 @@ function failureMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
-export async function snapshotAiHtmlVersionsForRun(
+type PrdOptions = { oneprd?: ProjectPrd; prdBase?: PrdBase };
+
+/**
+ * 只有当本轮提案里点名了这个页面才写需求记录。
+ * base 用客户端的草稿基线（拿不到就用运行前的版本），让版本库自己判过期。
+ */
+async function resolveOneprdOptions(
   input: AiHtmlVersionSnapshotInput,
+  projectRelPath: string,
+  content: string,
+): Promise<PrdOptions> {
+  const page = input.oneprd?.pages.find((candidate) => candidate.path === projectRelPath);
+  if (!input.oneprd || !page) return {};
+  const requestOwnedBase = input.oneprd.path === projectRelPath ? input.oneprd.base : undefined;
+  const base = requestOwnedBase
+    ?? await getProjectFilePrdBase(input.projectsRoot, input.projectId, projectRelPath, content, input.metadata);
+  // 基线版本可能已被删除：读不到当前记录就不合并，交给版本库报 base 过期。
+  const current = base.versionId
+    ? await readProjectFileVersion(input.projectsRoot, input.projectId, projectRelPath, base.versionId, input.metadata)
+      .then((detail) => detail.oneprd)
+      .catch(() => undefined)
+    : undefined;
+  // 预设只认请求：模型在提案里写的 preset 在这里被覆盖或丢掉。
+  const raw = { ...(page.raw as Record<string, unknown>) };
+  if (input.oneprd.preset) raw['preset'] = input.oneprd.preset;
+  else delete raw['preset'];
+  const next: ProjectPrd = { ...parseProjectPrd(raw, content), runId: input.oneprd.runId };
+  return { oneprd: mergeProjectPrd(next, current, content), prdBase: base };
+}
+
+export async function snapshotAiHtmlVersionsForRun(  input: AiHtmlVersionSnapshotInput,
 ): Promise<AiHtmlVersionSnapshotResult> {
   if (!input.projectId || input.diff.touchedPaths.length === 0) {
     return { snapshots: [] };
@@ -99,6 +146,7 @@ export async function snapshotAiHtmlVersionsForRun(
 
   const results = await Promise.allSettled(work.map(async ({ filePath, projectRelPath }) => {
     const content = await fs.promises.readFile(filePath, 'utf8');
+    const prd = await resolveOneprdOptions(input, projectRelPath, content);
     const version = await ensureCurrentProjectFileVersion(
       input.projectsRoot,
       input.projectId,
@@ -109,6 +157,7 @@ export async function snapshotAiHtmlVersionsForRun(
         prompt: input.prompt,
         ...(input.promptSource ? { promptSource: input.promptSource } : {}),
         ...(input.origin ? { origin: input.origin } : {}),
+        ...prd,
       },
       input.metadata,
     );

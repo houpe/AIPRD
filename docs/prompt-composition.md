@@ -99,6 +99,7 @@ to the **host**, not to either strategy — if a strategy is retired, these stay
 | Shared motion source player | Composition-only preview controls and persisted playback; suppressed during frame capture | ✅ motion source | ✅ motion source |
 | Motion `data-poster-time` | Agent-selected seconds; daemon validates the linked MP4 and freezes its frame with the composition dimensions | ✅ selected motion skill | ✅ motion task profile |
 | `.od-frames/` device shells | prototype device frames | ❌ | ✅ OD Next only |
+| `oneprd-json` reply block | `renderOneprdRequirementDirective` (`packages/contracts/src/prompts/oneprd-contract.ts`) feeds `apps/daemon/src/oneprd-run.ts`, which parses only the final reply segment of a successful run and writes the requirement record next to the HTML version. Extraction is refused: no runtime can be held read-only | ✅ appended by `startChatRun` after composition | ✅ appended to the OD Next initial bundle in `apps/daemon/src/routes/runs.ts` |
 
 Two things to read off this table.
 
