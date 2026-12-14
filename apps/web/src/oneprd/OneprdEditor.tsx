@@ -827,6 +827,17 @@ export function OneprdEditor({
           edges={draft.edges}
           activeNode={activeNode}
           onSelectNode={setActiveNode}
+          onRenameNode={(nodeId, label) => patchNode(nodeId, { label })}
+          onRenameEdge={(from, to, label) => {
+            setDraft({
+              ...draft,
+              edges: draft.edges.map((edge) => (edge.from === from && edge.to === to ? { ...edge, label } : edge)),
+            });
+          }}
+          onAddEdge={(from, to) => {
+            if (from === to || draft.edges.some((edge) => edge.from === from && edge.to === to)) return;
+            setDraft({ ...draft, edges: [...draft.edges, { from, to, label: '' }] });
+          }}
         />
       </div>
       {activeNodeData ? (

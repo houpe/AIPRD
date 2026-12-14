@@ -1109,16 +1109,17 @@
 
 /* 流程图：上图下编辑，画布有固定高度让「适应」缩放生效。 */
 .oneprd-flow {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-width: 960px;
+  max-width: 100%;
   padding-bottom: 24px;
 }
 
 .oneprd-flow__stage {
-  height: clamp(300px, 52vh, 480px);
-  min-height: 300px;
+  height: clamp(360px, 58vh, 620px);
+  min-height: 360px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--bg-panel);
@@ -1127,13 +1128,21 @@
 }
 
 .oneprd-flow__card {
+  position: absolute;
+  top: 44px;
+  right: 12px;
+  z-index: 5;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  width: 260px;
+  max-height: calc(100% - 64px);
+  overflow: auto;
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
   border-radius: 10px;
   background: var(--bg-panel);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
 }
 
 .oneprd-flow__edges {

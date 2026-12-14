@@ -85,6 +85,8 @@ export interface OneprdEditorText {
   zoomIn: string;
   zoomOut: string;
   fitView: string;
+  flowHint: string;
+  layoutReset: string;
 }
 
 const ZH_CN: OneprdEditorText = {
@@ -168,6 +170,8 @@ const ZH_CN: OneprdEditorText = {
   zoomIn: '放大',
   zoomOut: '缩小',
   fitView: '适应',
+  flowHint: '拖空白处平移 · 拖动节点摆位置 · 双击节点或连线标签改名 · 从节点底部圆点拖到另一节点连线',
+  layoutReset: '重排',
 };
 
 const ZH_TW: OneprdEditorText = {
@@ -248,6 +252,8 @@ const ZH_TW: OneprdEditorText = {
   zoomIn: '放大',
   zoomOut: '縮小',
   fitView: '適應',
+  flowHint: '拖空白處平移 · 拖動節點擺位置 · 雙擊節點或連線標籤改名 · 從節點底部圓點拖到另一節點連線',
+  layoutReset: '重排',
 };
 
 const EN: OneprdEditorText = {
@@ -331,6 +337,8 @@ const EN: OneprdEditorText = {
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
   fitView: 'Fit',
+  flowHint: 'Drag the canvas to pan · drag nodes to move · double-click a node or edge label to rename · drag the dot at a node bottom onto another node to connect',
+  layoutReset: 'Relayout',
 };
 
 export function oneprdEditorText(locale: Locale): OneprdEditorText {

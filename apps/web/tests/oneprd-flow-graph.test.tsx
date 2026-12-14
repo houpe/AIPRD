@@ -54,14 +54,33 @@ function overlaps(a: Box, b: Box): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
-function mount(over: { activeNode?: string | null; onSelectNode?: (id: string) => void } = {}) {
+function mount(
+  over: {
+    activeNode?: string | null;
+    onSelectNode?: (id: string) => void;
+    onRenameNode?: (id: string, label: string) => void;
+    onRenameEdge?: (from: string, to: string, label: string) => void;
+    onAddEdge?: (from: string, to: string) => void;
+  } = {},
+) {
   const onSelectNode = over.onSelectNode ?? vi.fn();
+  const onRenameNode = over.onRenameNode ?? vi.fn();
+  const onRenameEdge = over.onRenameEdge ?? vi.fn();
+  const onAddEdge = over.onAddEdge ?? vi.fn();
   const view = render(
     <I18nProvider initial="zh-CN">
-      <FlowGraph nodes={nodes} edges={edges} activeNode={over.activeNode ?? null} onSelectNode={onSelectNode} />
+      <FlowGraph
+        nodes={nodes}
+        edges={edges}
+        activeNode={over.activeNode ?? null}
+        onSelectNode={onSelectNode}
+        onRenameNode={onRenameNode}
+        onRenameEdge={onRenameEdge}
+        onAddEdge={onAddEdge}
+      />
     </I18nProvider>,
   );
-  return { onSelectNode, view };
+  return { onSelectNode, onRenameNode, onRenameEdge, onAddEdge, view };
 }
 
 afterEach(cleanup);
@@ -126,10 +145,10 @@ describe('流程图布局', () => {
     expect(document.querySelector('[data-node="n2"]')?.getAttribute('data-active')).toBe('true');
   });
 
-  it('默认适应，缩放按钮改动比例、适应可回来', () => {
+  it('默认 1:1 保证看得清，缩放按钮改动比例、适应可回来', () => {
     const { view } = mount();
     const root = view.container.querySelector('[data-scale]') as HTMLElement;
-    expect(root.dataset.fit).toBe('true');
+    expect(root.dataset.fit).toBe('false');
     expect(Number(root.dataset.scale)).toBe(1);
 
     fireEvent.click(screen.getByRole('button', { name: '放大' }));
@@ -143,5 +162,56 @@ describe('流程图布局', () => {
     fireEvent.click(screen.getByRole('button', { name: '适应' }));
     expect(root.dataset.fit).toBe('true');
     expect(Number(root.dataset.scale)).toBe(1);
+  });
+
+  it('双击节点就地改名，回车提交', () => {
+    const onRenameNode = vi.fn();
+    mount({ onRenameNode });
+    fireEvent.doubleClick(screen.getByRole('button', { name: /提交退款/ }));
+    const input = screen.getByLabelText('节点名称') as HTMLInputElement;
+    expect(input.value).toBe('提交退款');
+    fireEvent.change(input, { target: { value: '提交审核' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onRenameNode).toHaveBeenCalledWith('n2', '提交审核');
+    expect(screen.queryByLabelText('节点名称')).toBeNull();
+  });
+
+  it('双击连线标签就地改条件', () => {
+    const onRenameEdge = vi.fn();
+    mount({ onRenameEdge });
+    fireEvent.doubleClick(screen.getByText('提交'));
+    const input = screen.getByLabelText('条件') as HTMLInputElement;
+    expect(input.value).toBe('提交');
+    fireEvent.change(input, { target: { value: '已提交' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onRenameEdge).toHaveBeenCalledWith('n1', 'n2', '已提交');
+    expect(screen.queryByLabelText('条件')).toBeNull();
+  });
+
+  it('从节点底部圆点拖到另一节点建连线', () => {
+    const onAddEdge = vi.fn();
+    const { view } = mount({ onAddEdge });
+    const handle = view.container.querySelector('[data-handle="n1"]') as HTMLElement;
+    const target = view.container.querySelector('[data-node="n4"]') as HTMLElement;
+    const cx = Number.parseFloat(target.style.left) + Number.parseFloat(target.style.width) / 2;
+    const cy = Number.parseFloat(target.style.top) + Number.parseFloat(target.style.height) / 2;
+    fireEvent.pointerDown(handle, { clientX: 10, clientY: 10, button: 0 });
+    fireEvent.pointerMove(window, { clientX: cx, clientY: cy });
+    fireEvent.pointerUp(window, { clientX: cx, clientY: cy });
+    expect(onAddEdge).toHaveBeenCalledWith('n1', 'n4');
+  });
+
+  it('拖动节点挪位置，重排恢复自动布局', () => {
+    const { view } = mount();
+    const node = view.container.querySelector('[data-node="n2"]') as HTMLElement;
+    const before = Number.parseFloat(node.style.left);
+    fireEvent.pointerDown(node, { clientX: 10, clientY: 10, button: 0 });
+    fireEvent.pointerMove(window, { clientX: 110, clientY: 10 });
+    fireEvent.pointerUp(window, { clientX: 110, clientY: 10 });
+    const moved = view.container.querySelector('[data-node="n2"]') as HTMLElement;
+    expect(Number.parseFloat(moved.style.left)).toBeGreaterThan(before + 50);
+    fireEvent.click(screen.getByRole('button', { name: '重排' }));
+    const restored = view.container.querySelector('[data-node="n2"]') as HTMLElement;
+    expect(Number.parseFloat(restored.style.left)).toBeCloseTo(before, 1);
   });
 });

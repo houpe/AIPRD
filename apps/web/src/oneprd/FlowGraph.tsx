@@ -1,5 +1,6 @@
-// 流程图：节点是绝对定位按钮，边是 cubic Bézier；标签带不透明底色并做确定性的去重叠。
-import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
+// 流程图（类 draw.io 画布）：默认 1:1 可平移缩放；节点可拖动、双击改名，
+// 从节点底部圆点拖到另一节点连线，双击连线或标签改条件。
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 
 import { useI18n } from '../i18n';
 import { oneprdEditorText } from './editor-i18n';
@@ -11,24 +12,31 @@ export interface FlowGraphProps {
   edges: readonly FlowEdge[];
   activeNode: string | null;
   onSelectNode: (nodeId: string) => void;
+  onRenameNode?: (nodeId: string, label: string) => void;
+  onRenameEdge?: (from: string, to: string, label: string) => void;
+  onAddEdge?: (from: string, to: string) => void;
 }
 
 const PAD = 24;
 const SIDE_GAP = 30;
 const LANE_GAP = 16;
-const MIN_SCALE = 0.5;
-const MAX_SCALE = 1.6;
+const MIN_SCALE = 0.3;
+const MAX_SCALE = 2;
+const DRAG_THRESHOLD = 4;
 
 interface Point {
   x: number;
   y: number;
 }
 
-interface LabelBox {
+interface Box {
   x: number;
   y: number;
   width: number;
   height: number;
+}
+
+interface LabelBox extends Box {
   text: string;
 }
 
@@ -52,8 +60,12 @@ function clamp(value: number, min: number, max: number): number {
 
 function textWidth(text: string): number {
   let width = 0;
-  for (const ch of text) width += ch.charCodeAt(0) > 0xff ? 11 : 6.2;
-  return Math.ceil(width) + 14;
+  for (const ch of text) width += ch.charCodeAt(0) > 0xff ? 12 : 6.7;
+  return Math.ceil(width) + 16;
+}
+
+function overlaps(a: Box, b: Box): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
 function tally(edges: readonly FlowEdge[], pick: (edge: FlowEdge) => string): Map<string, number> {
@@ -63,13 +75,13 @@ function tally(edges: readonly FlowEdge[], pick: (edge: FlowEdge) => string): Ma
 }
 
 // 同一个源的出边在底边上均分、同一个目标的入边在顶边上均分，多条箭头不再扎堆同一处。
-// 边标签不跟着曲线中点乱放：落在 graphLayout 分好的层间通道里，通道内一行一个。
+// 边标签先落 graphLayout 分好的层间通道里，通道内一行一个；用户拖过节点后再做一次避让。
 function shapeEdges(
   nodes: readonly PositionedNode[],
   edges: readonly (FlowEdge & { corridor?: number | null })[],
+  rows: readonly number[],
 ): EdgeShape[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const rows = [...new Set(nodes.map((node) => node.y))].sort((a, b) => a - b);
   const corridorTop = (corridor: number) => (rows[corridor] ?? rows[rows.length - 1] ?? 0) + NODE_SIZE.height;
   const laneSeen = new Map<number, number>();
   const sideSeen = new Map<'left' | 'right', number>();
@@ -88,7 +100,7 @@ function shapeEdges(
     const inIndex = inSeen.get(edge.to) ?? 0;
     inSeen.set(edge.to, inIndex + 1);
     let points: [Point, Point, Point, Point];
-    if (to.y > from.y && to.layer - from.layer > 1) {
+    if (to.y > from.y + height && to.layer - from.layer > 1) {
       // 跨层边不能直穿中间节点：从源侧边出、目标侧边进，向外鼓一条弧。
       const right = (outIndex + inIndex) % 2 === 0;
       const side = right ? 'right' : 'left';
@@ -99,13 +111,13 @@ function shapeEdges(
       const end = { x: right ? to.x + width : to.x, y: to.y + (height * (inIndex + 1)) / ((inTotal.get(edge.to) ?? 1) + 1) };
       const dy = (end.y - start.y) / 3;
       points = [start, { x: start.x + bulge, y: start.y + dy }, { x: end.x + bulge, y: end.y - dy }, end];
-    } else if (to.y > from.y) {
+    } else if (to.y > from.y + height) {
       const start = { x: from.x + (width * (outIndex + 1)) / ((outTotal.get(edge.from) ?? 1) + 1), y: from.y + height };
       const end = { x: to.x + (width * (inIndex + 1)) / ((inTotal.get(edge.to) ?? 1) + 1), y: to.y };
       const drop = (end.y - start.y) / 2;
       points = [start, { x: start.x, y: start.y + drop }, { x: end.x, y: end.y - drop }, end];
     } else {
-      // 同层或反向：走侧边弧线，lane 把几条边错开，不贴节点底边穿过。
+      // 同层、反向或用户拖到同一高度：走侧边弧线，lane 把几条边错开，不贴节点底边穿过。
       const right = to.x + to.y >= from.x + from.y;
       const lane = (outIndex + inIndex) % 3;
       const bulge = (SIDE_GAP + lane * LANE_GAP) * (right ? 1 : -1);
@@ -132,11 +144,37 @@ function shapeEdges(
   return shapes;
 }
 
-function buildGraph(nodes: readonly FlowNode[], edges: readonly FlowEdge[]): GraphGeometry {
+function buildGraph(
+  nodes: readonly FlowNode[],
+  edges: readonly FlowEdge[],
+  offsets: Readonly<Record<string, Point>>,
+): GraphGeometry {
   const laid = graphLayout(nodes, edges);
-  const placed = laid.nodes;
-  const shapes = shapeEdges(placed, laid.edges);
-  // 通道内的标签可能被曲线推到画布左边，整体右移让它们进画布。
+  // 通道行号按自动布局的行算，拖节点不会让标签跳通道。
+  const rows = [...new Set(laid.nodes.map((node) => node.y))].sort((a, b) => a - b);
+  const placed = laid.nodes.map((node) => {
+    const offset = offsets[node.id];
+    return offset ? { ...node, x: node.x + offset.x, y: node.y + offset.y } : node;
+  });
+  const shapes = shapeEdges(placed, laid.edges, rows);
+  // 手动拖动后标签可能落到节点或别的标签上，逐行上下挪开。
+  const nodeBoxes: Box[] = placed.map((node) => ({ x: node.x, y: node.y, width: NODE_SIZE.width, height: NODE_SIZE.height }));
+  const settled: LabelBox[] = [];
+  for (const shape of shapes) {
+    const label = shape.label;
+    if (!label) continue;
+    let chosen = label;
+    for (let attempt = 0; attempt < 24; attempt += 1) {
+      const shift = Math.ceil(attempt / 2) * LABEL_ROW * (attempt % 2 === 0 ? 1 : -1);
+      const candidate = { ...label, y: label.y + shift };
+      if (!settled.some((other) => overlaps(candidate, other)) && !nodeBoxes.some((box) => overlaps(candidate, box))) {
+        chosen = candidate;
+        break;
+      }
+    }
+    shape.label = chosen;
+    settled.push(chosen);
+  }
   const labels = shapes.map((shape) => shape.label).filter((label): label is LabelBox => label !== null);
   const minX = Math.min(
     PAD,
@@ -144,11 +182,27 @@ function buildGraph(nodes: readonly FlowNode[], edges: readonly FlowEdge[]): Gra
     ...labels.map((label) => label.x),
     ...shapes.flatMap((shape) => shape.points.map((point) => point.x)),
   );
+  const minY = Math.min(
+    PAD,
+    ...placed.map((node) => node.y),
+    ...labels.map((label) => label.y),
+    ...shapes.flatMap((shape) => shape.points.map((point) => point.y)),
+  );
   const dx = minX < PAD ? PAD - minX : 0;
-  if (dx > 0) {
-    for (const node of placed) node.x += dx;
-    for (const shape of shapes) for (const point of shape.points) point.x += dx;
-    for (const label of labels) label.x += dx;
+  const dy = minY < PAD ? PAD - minY : 0;
+  if (dx > 0 || dy > 0) {
+    for (const node of placed) {
+      node.x += dx;
+      node.y += dy;
+    }
+    for (const shape of shapes) for (const point of shape.points) {
+      point.x += dx;
+      point.y += dy;
+    }
+    for (const label of labels) {
+      label.x += dx;
+      label.y += dy;
+    }
   }
   const width = Math.max(
     PAD * 2,
@@ -165,13 +219,39 @@ function buildGraph(nodes: readonly FlowNode[], edges: readonly FlowEdge[]): Gra
   return { nodes: placed, shapes, width, height };
 }
 
-export function FlowGraph({ nodes, edges, activeNode, onSelectNode }: FlowGraphProps): ReactElement {
+function curveMiddle(points: [Point, Point, Point, Point]): Point {
+  const [p0, p1, p2, p3] = points;
+  return {
+    x: (p0.x + 3 * p1.x + 3 * p2.x + p3.x) / 8,
+    y: (p0.y + 3 * p1.y + 3 * p2.y + p3.y) / 8,
+  };
+}
+
+export function FlowGraph({
+  nodes,
+  edges,
+  activeNode,
+  onSelectNode,
+  onRenameNode,
+  onRenameEdge,
+  onAddEdge,
+}: FlowGraphProps): ReactElement {
   const text = oneprdEditorText(useI18n().locale);
-  const geometry = useMemo(() => buildGraph(nodes, edges), [nodes, edges]);
-  const [manual, setManual] = useState(1);
-  const [fitted, setFitted] = useState(true);
+  const [offsets, setOffsets] = useState<Record<string, Point>>({});
+  const geometry = useMemo(() => buildGraph(nodes, edges, offsets), [nodes, edges, offsets]);
+  const autoNodes = useMemo(() => graphLayout(nodes, edges).nodes, [nodes, edges]);
+  const [manualScale, setManualScale] = useState(1);
+  const [fitted, setFitted] = useState(false);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [linkingFrom, setLinkingFrom] = useState<string | null>(null);
+  const [linkPoint, setLinkPoint] = useState<Point | null>(null);
+  const [editNode, setEditNode] = useState<{ id: string; value: string } | null>(null);
+  const [editEdge, setEditEdge] = useState<{ from: string; to: string; value: string; x: number; y: number; width: number } | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{ id: string; startX: number; startY: number; base: Point; moved: boolean } | null>(null);
+  const suppressClickRef = useRef<string | null>(null);
   const arrowId = `flow-arrow-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
   useEffect(() => {
@@ -185,7 +265,7 @@ export function FlowGraph({ nodes, edges, activeNode, onSelectNode }: FlowGraphP
     return () => observer.disconnect();
   }, []);
 
-  // 默认「适应」：量到容器就按容器放宽，没量到（如 jsdom）就按 1 画，绝不横向溢出。
+  // 默认 1:1 不缩字；「适应」才按容器放宽。
   const fitScale =
     viewport.width > 0
       ? clamp(
@@ -194,33 +274,208 @@ export function FlowGraph({ nodes, edges, activeNode, onSelectNode }: FlowGraphP
           1,
         )
       : 1;
-  const scale = fitted ? fitScale : manual;
+  const scale = fitted ? fitScale : manualScale;
   const zoom = (next: number) => {
     setFitted(false);
-    setManual(clamp(next, MIN_SCALE, MAX_SCALE));
+    setManualScale(clamp(next, MIN_SCALE, MAX_SCALE));
   };
+
+  useEffect(() => {
+    if (!draggingId) return;
+    const move = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || drag.id !== draggingId) return;
+      const dx = event.clientX - drag.startX;
+      const dy = event.clientY - drag.startY;
+      if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      drag.moved = true;
+      const origin = autoNodes.find((node) => node.id === drag.id);
+      const minX = origin ? PAD - origin.x : 0;
+      const minY = origin ? PAD - origin.y : 0;
+      setOffsets((previous) => ({
+        ...previous,
+        [drag.id]: { x: Math.max(minX, drag.base.x + dx / scale), y: Math.max(minY, drag.base.y + dy / scale) },
+      }));
+    };
+    const up = () => {
+      const drag = dragRef.current;
+      if (drag?.moved) suppressClickRef.current = drag.id;
+      dragRef.current = null;
+      setDraggingId(null);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+  }, [draggingId, scale, autoNodes]);
+
+  const toCanvas = (clientX: number, clientY: number): Point => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return { x: clientX / scale, y: clientY / scale };
+    return { x: (clientX - rect.left) / scale, y: (clientY - rect.top) / scale };
+  };
+
+  useEffect(() => {
+    if (!linkingFrom) return;
+    const move = (event: PointerEvent) => setLinkPoint(toCanvas(event.clientX, event.clientY));
+    const up = (event: PointerEvent) => {
+      const point = toCanvas(event.clientX, event.clientY);
+      const target = geometry.nodes.find(
+        (node) =>
+          node.id !== linkingFrom &&
+          point.x >= node.x &&
+          point.x <= node.x + NODE_SIZE.width &&
+          point.y >= node.y &&
+          point.y <= node.y + NODE_SIZE.height,
+      );
+      if (target) onAddEdge?.(linkingFrom, target.id);
+      setLinkingFrom(null);
+      setLinkPoint(null);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- toCanvas 跟随 scale 变化，scale 已在依赖里
+  }, [linkingFrom, geometry, scale, onAddEdge]);
+
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (!element) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const next = clamp(scale * (event.deltaY < 0 ? 1.1 : 1 / 1.1), MIN_SCALE, MAX_SCALE);
+      const rect = element.getBoundingClientRect();
+      const offsetX = event.clientX - rect.left;
+      const offsetY = event.clientY - rect.top;
+      const contentX = (element.scrollLeft + offsetX) / scale;
+      const contentY = (element.scrollTop + offsetY) / scale;
+      setFitted(false);
+      setManualScale(next);
+      const apply = () => {
+        element.scrollLeft = contentX * next - offsetX;
+        element.scrollTop = contentY * next - offsetY;
+      };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(apply);
+      else setTimeout(apply, 0);
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => element.removeEventListener('wheel', onWheel);
+  }, [scale]);
+
+  const startPan = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 && event.button !== undefined) return;
+    const target = event.target as Element;
+    if (target.closest('[data-node],[data-edge-label],[data-handle],button,input,select,textarea')) return;
+    const element = viewportRef.current;
+    if (!element) return;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const left = element.scrollLeft;
+    const top = element.scrollTop;
+    const move = (moveEvent: PointerEvent) => {
+      element.scrollLeft = left - (moveEvent.clientX - startX);
+      element.scrollTop = top - (moveEvent.clientY - startY);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const startNodeDrag = (event: ReactPointerEvent<HTMLButtonElement>, node: PositionedNode) => {
+    if (event.button !== 0 && event.button !== undefined) return;
+    dragRef.current = {
+      id: node.id,
+      startX: event.clientX,
+      startY: event.clientY,
+      base: offsets[node.id] ?? { x: 0, y: 0 },
+      moved: false,
+    };
+    setDraggingId(node.id);
+  };
+
+  const startLink = (event: ReactPointerEvent<HTMLButtonElement>, node: PositionedNode) => {
+    if (event.button !== 0 && event.button !== undefined) return;
+    event.stopPropagation();
+    event.preventDefault();
+    setLinkingFrom(node.id);
+    setLinkPoint({ x: node.x + NODE_SIZE.width / 2, y: node.y + NODE_SIZE.height });
+  };
+
+  const openEdgeEdit = (shape: EdgeShape) => {
+    const middle = curveMiddle(shape.points);
+    const box = shape.label;
+    const width = Math.max(box?.width ?? 90, 90);
+    setEditEdge({
+      from: shape.edge.from,
+      to: shape.edge.to,
+      value: shape.edge.label,
+      x: box ? box.x : middle.x - width / 2,
+      y: box ? box.y : middle.y - LABEL_HEIGHT / 2,
+      width,
+    });
+  };
+
+  const commitNodeEdit = () => {
+    if (!editNode) return;
+    const value = editNode.value.trim();
+    const node = geometry.nodes.find((item) => item.id === editNode.id);
+    if (value && node && value !== node.label) onRenameNode?.(editNode.id, value);
+    setEditNode(null);
+  };
+
+  const commitEdgeEdit = () => {
+    if (!editEdge) return;
+    const edge = geometry.shapes.find((shape) => shape.edge.from === editEdge.from && shape.edge.to === editEdge.to);
+    if (edge && editEdge.value !== edge.edge.label) onRenameEdge?.(editEdge.from, editEdge.to, editEdge.value);
+    setEditEdge(null);
+  };
+
   const kindClass = { start: styles.nodeStart, end: styles.nodeEnd, normal: styles.nodeNormal };
+  const editingNodeBox = editNode ? geometry.nodes.find((node) => node.id === editNode.id) : null;
+  const linkingNode = linkingFrom ? geometry.nodes.find((node) => node.id === linkingFrom) : null;
 
   return (
     <div className={styles.root} data-scale={scale.toFixed(3)} data-fit={fitted ? 'true' : 'false'}>
       <div className={styles.toolbar}>
-        <div className={styles.zoom} role="group" aria-label={text.tabFlow}>
-          <button type="button" className={styles.zoomButton} aria-label={text.zoomOut} onClick={() => zoom(scale / 1.2)}>
-            −
+        <span className={styles.hint}>{text.flowHint}</span>
+        <div className={styles.controls}>
+          <button
+            type="button"
+            className={styles.zoomButton}
+            disabled={Object.keys(offsets).length === 0}
+            onClick={() => setOffsets({})}
+          >
+            {text.layoutReset}
           </button>
-          <button type="button" className={styles.zoomButton} aria-label={text.zoomIn} onClick={() => zoom(scale * 1.2)}>
-            +
-          </button>
-          <button type="button" className={styles.zoomButton} aria-label={text.fitView} onClick={() => setFitted(true)}>
-            {text.fitView}
-          </button>
+          <div className={styles.zoom} role="group" aria-label={text.tabFlow}>
+            <button type="button" className={styles.zoomButton} aria-label={text.zoomOut} onClick={() => zoom(scale / 1.2)}>
+              −
+            </button>
+            <button type="button" className={styles.zoomButton} aria-label={text.zoomIn} onClick={() => zoom(scale * 1.2)}>
+              +
+            </button>
+            <button type="button" className={styles.zoomButton} aria-label={text.fitView} onClick={() => setFitted(true)}>
+              {text.fitView}
+            </button>
+            <span className={styles.zoomValue}>{Math.round(scale * 100)}%</span>
+          </div>
         </div>
       </div>
-      <div className={styles.viewport} ref={viewportRef}>
+      <div className={styles.viewport} ref={viewportRef} onPointerDown={startPan}>
         <div className={styles.spacer} style={{ width: geometry.width * scale, height: geometry.height * scale }}>
           <div
             className={styles.canvas}
             data-canvas
+            ref={canvasRef}
             style={{ width: geometry.width, height: geometry.height, transform: `scale(${scale})` }}
           >
             <svg className={styles.edges} width={geometry.width} height={geometry.height} role="group" aria-label={text.tabFlow}>
@@ -238,16 +493,37 @@ export function FlowGraph({ nodes, edges, activeNode, onSelectNode }: FlowGraphP
                       className={`${styles.edge}${active ? ` ${styles.edgeActive}` : ''}`}
                       d={`M${p0.x},${p0.y} C${p1.x},${p1.y} ${p2.x},${p2.y} ${p3.x},${p3.y}`}
                       markerEnd={`url(#${arrowId})`}
+                      onDoubleClick={(event) => {
+                        event.stopPropagation();
+                        openEdgeEdit(shape);
+                      }}
                     >
                       <title>{`${shape.edge.from} → ${shape.edge.to}${shape.edge.label ? `：${shape.edge.label}` : ''}`}</title>
                     </path>
                   </g>
                 );
               })}
+              {linkingNode && linkPoint ? (
+                <line
+                  className={styles.linkGhost}
+                  x1={linkingNode.x + NODE_SIZE.width / 2}
+                  y1={linkingNode.y + NODE_SIZE.height}
+                  x2={linkPoint.x}
+                  y2={linkPoint.y}
+                />
+              ) : null}
               {/* 标签统一后画：不透明底色盖住所有经过的线，线不会压在字上。 */}
               {geometry.shapes.map((shape) =>
                 shape.label ? (
-                  <g key={`label-${shape.key}`} data-edge-label>
+                  <g
+                    key={`label-${shape.key}`}
+                    className={styles.labelGroup}
+                    data-edge-label
+                    onDoubleClick={(event) => {
+                      event.stopPropagation();
+                      openEdgeEdit(shape);
+                    }}
+                  >
                     <rect
                       className={styles.labelBox}
                       x={shape.label.x}
@@ -278,16 +554,70 @@ export function FlowGraph({ nodes, edges, activeNode, onSelectNode }: FlowGraphP
                   data-node={node.id}
                   data-kind={node.kind}
                   data-active={active ? 'true' : 'false'}
-                  className={`${styles.node} ${kindClass[node.kind]}${active ? ` ${styles.nodeActive}` : ''}`}
+                  className={`${styles.node} ${kindClass[node.kind]}${active ? ` ${styles.nodeActive}` : ''}${draggingId === node.id ? ` ${styles.nodeDragging}` : ''}`}
                   style={{ left: node.x, top: node.y, width: NODE_SIZE.width, height: NODE_SIZE.height }}
                   aria-pressed={active}
-                  onClick={() => onSelectNode(node.id)}
+                  onClick={() => {
+                    if (suppressClickRef.current === node.id) {
+                      suppressClickRef.current = null;
+                      return;
+                    }
+                    onSelectNode(node.id);
+                  }}
+                  onPointerDown={(event) => startNodeDrag(event, node)}
+                  onDoubleClick={(event) => {
+                    event.stopPropagation();
+                    setEditNode({ id: node.id, value: node.label });
+                  }}
                 >
                   <strong>{node.label || text.nodeName}</strong>
                   <span>{node.ruleIds.length > 0 ? `${node.ruleIds.length} ${text.linkedRules}` : text.document}</span>
                 </button>
               );
             })}
+            {geometry.nodes.map((node) => (
+              <button
+                key={`handle-${node.id}`}
+                type="button"
+                className={styles.handle}
+                data-handle={node.id}
+                aria-label={text.edgeAdd}
+                style={{ left: node.x + NODE_SIZE.width / 2 - 7, top: node.y + NODE_SIZE.height - 7 }}
+                onPointerDown={(event) => startLink(event, node)}
+              />
+            ))}
+            {editNode && editingNodeBox ? (
+              <input
+                className={styles.nodeInput}
+                aria-label={text.nodeName}
+                autoFocus
+                value={editNode.value}
+                style={{ left: editingNodeBox.x, top: editingNodeBox.y, width: NODE_SIZE.width, height: NODE_SIZE.height }}
+                onChange={(event) => setEditNode({ id: editNode.id, value: event.target.value })}
+                onBlur={commitNodeEdit}
+                onPointerDown={(event) => event.stopPropagation()}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') commitNodeEdit();
+                  else if (event.key === 'Escape') setEditNode(null);
+                }}
+              />
+            ) : null}
+            {editEdge ? (
+              <input
+                className={styles.labelInput}
+                aria-label={text.edgeCondition}
+                autoFocus
+                value={editEdge.value}
+                style={{ left: editEdge.x, top: editEdge.y, width: editEdge.width, height: LABEL_HEIGHT + 6 }}
+                onChange={(event) => setEditEdge({ ...editEdge, value: event.target.value })}
+                onBlur={commitEdgeEdit}
+                onPointerDown={(event) => event.stopPropagation()}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') commitEdgeEdit();
+                  else if (event.key === 'Escape') setEditEdge(null);
+                }}
+              />
+            ) : null}
           </div>
         </div>
       </div>

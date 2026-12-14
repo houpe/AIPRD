@@ -12,9 +12,27 @@
 
 .toolbar {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
+}
+
+.hint {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.controls {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
 }
 
 .zoom {
@@ -39,9 +57,24 @@
   border-left: 1px solid var(--border);
 }
 
-.zoomButton:hover,
+.zoomButton:hover:not(:disabled),
 .zoomButton:focus-visible {
   color: var(--text-strong);
+}
+
+.zoomButton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.zoomValue {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-left: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .viewport {
@@ -49,6 +82,11 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  cursor: grab;
+}
+
+.viewport:active {
+  cursor: grabbing;
 }
 
 .spacer {
@@ -92,9 +130,20 @@
   stroke-width: 1;
 }
 
+.labelGroup {
+  cursor: text;
+}
+
 .labelText {
   fill: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
+}
+
+.linkGhost {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+  pointer-events: none;
 }
 
 .node {
@@ -113,14 +162,20 @@
   color: var(--text);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: grab;
+}
+
+.nodeDragging {
+  z-index: 3;
+  cursor: grabbing;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
 }
 
 .node strong {
   max-width: 100%;
   overflow: hidden;
   color: var(--text-strong);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -129,6 +184,49 @@
 .node span {
   color: var(--text-muted);
   font-size: 11px;
+}
+
+/* 节点底部圆点：按住拖到另一节点即建连线。 */
+.handle {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg-panel);
+  cursor: crosshair;
+  z-index: 2;
+  opacity: 0.55;
+}
+
+.handle:hover,
+.handle:focus-visible {
+  opacity: 1;
+}
+
+.nodeInput,
+.labelInput {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+  z-index: 4;
+}
+
+.labelInput {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  text-align: center;
 }
 
 /* 无入边＝开始（accent 淡底），无出边＝结束（绿色实边），其余＝普通。 */
