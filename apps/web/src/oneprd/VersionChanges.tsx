@@ -226,8 +226,8 @@ export function VersionChanges({ selected, previous, current, saved, path, send,
   ) : null;
 
   return (
-    <div className="oneprd-version" data-testid="version-changes">
-      <header className="oneprd-version__head">
+    <div className="oneprd-changes" data-testid="version-changes">
+      <header className="oneprd-changes__head">
         <h4 className="oneprd-version__title">{words.title}</h4>
         <span className="oneprd-chip">{words.selectedVersion}</span>
         <span>{selected.label || `v${selected.version}`}</span>

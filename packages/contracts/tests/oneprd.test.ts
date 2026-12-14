@@ -107,6 +107,24 @@ describe('mergeProjectPrd', () => {
     expect(merged.rules[1]!.status).toBe('draft');
   });
 
+  it('keeps anchors for script-rendered single-file apps where the markup lives inside scripts', () => {
+    const scriptHtml =
+      '<div id="app"></div><script>const t = \'<button data-aiprd="submit">提交</button>\';' +
+      'const anchor = r.status === "director" ? "director-approve" : "finance-approve";' +
+      'el.innerHTML = `<button data-aiprd="${anchor}">通过</button>`;</script>';
+    const next = prd({
+      rules: [
+        rule({ anchor: 'submit' }),
+        rule({ id: 'r2', number: 2, anchor: 'director-approve' }),
+        rule({ id: 'r3', number: 3, anchor: 'submit' }),
+      ],
+    });
+
+    const merged = mergeProjectPrd(next, undefined, scriptHtml);
+
+    expect(merged.rules.map((item) => item.anchor)).toEqual(['submit', 'director-approve', '']);
+  });
+
   it('does not invent a run id for the daemon to stamp', () => {
     const merged = mergeProjectPrd(prd({ rules: [rule()] }), undefined, HTML);
     expect(merged.runId).toBeUndefined();

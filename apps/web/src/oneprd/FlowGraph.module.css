@@ -1,0 +1,164 @@
+/* 流程图：只用宿主 token，画布带点阵底纹；缩放只改画布 transform。 */
+.root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
+  overflow: hidden;
+  background: var(--bg-panel);
+}
+
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.zoom {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.zoomButton {
+  min-width: 26px;
+  padding: 2px 8px;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.zoomButton + .zoomButton {
+  border-left: 1px solid var(--border);
+}
+
+.zoomButton:hover,
+.zoomButton:focus-visible {
+  color: var(--text-strong);
+}
+
+.viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.spacer {
+  margin: 0 auto;
+}
+
+.canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  background-image: radial-gradient(circle, var(--border) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  color: var(--border-strong);
+}
+
+.edge {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+
+.edgeActive {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.arrow {
+  fill: var(--border-strong);
+}
+
+.labelBox {
+  fill: var(--bg-panel);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.labelText {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+
+.node {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.node strong {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.node span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* 无入边＝开始（accent 淡底），无出边＝结束（绿色实边），其余＝普通。 */
+.nodeStart {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--bg));
+}
+
+.nodeEnd {
+  border-color: color-mix(in srgb, var(--green) 60%, var(--border));
+  background: color-mix(in srgb, var(--green) 12%, var(--bg));
+}
+
+.nodeActive {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.node:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 560px) {
+  .toolbar {
+    padding: 4px 6px;
+  }
+
+  .zoomButton {
+    min-width: 22px;
+    padding: 1px 6px;
+  }
+}

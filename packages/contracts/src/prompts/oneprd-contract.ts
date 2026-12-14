@@ -35,7 +35,7 @@ export function renderOneprdRequirementDirective(preset?: string): string {
     '  ```',
     '',
     '  `status` may only be `draft` or `question` — confirming a rule belongs to the user. `anchor` is the `data-aiprd` value this rule governs, or `""` when it has none.',
-    '- Every rule that points at the page uses its own anchor: tag the element with `data-aiprd="<value>"`, give each value to exactly one element on that page, and never give two rules the same value. A value that is missing from the HTML is dropped.',
+    '- Every rule that points at the page uses its own anchor: tag the element with `data-aiprd="<value>"`, give each value to exactly one element on that page, and never give two rules the same value. If the page builds its markup in JavaScript, still use the same `data-aiprd` values in the rendered output; the host checks anchors against the running prototype and asks the user to rebind any it cannot find.',
     '- `nodes[]` and `edges[]` sketch the page\'s flow; both may be empty when it has no multi-step journey:',
     '',
     '  ```json',

@@ -1,16 +1,12 @@
 /* onePRD 面板与角标：只用宿主既有 token，不引入新设计变量。 */
+/* PRD 文档 / 流程图 / 版本历史整页打开：铺满预览区，不做右侧窄栏。 */
 .oneprd-panel {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   z-index: 3;
   display: flex;
   flex-direction: column;
-  width: 340px;
-  max-width: 100%;
   background: var(--bg-panel);
-  border-left: 1px solid var(--border);
   color: var(--text);
   font-size: 12px;
 }
@@ -38,6 +34,12 @@
 
 .oneprd-panel--canvas .oneprd-message {
   margin: 0;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent-tint, var(--bg));
+  color: var(--accent-strong, var(--accent));
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 .oneprd-panel__spacer {
@@ -59,12 +61,34 @@
 }
 
 .oneprd-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   border: none;
+  border-radius: 7px;
   background: none;
   color: var(--text-muted);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
+  transition: background 140ms cubic-bezier(0.23, 1, 0.32, 1), color 140ms;
+}
+
+.oneprd-icon:hover {
+  background: var(--bg-subtle, var(--bg));
+  color: var(--text-strong);
+}
+
+/* 整页视图的关闭按钮浮在右上角，不占标题行。 */
+.oneprd-sheet-close {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  z-index: 1;
+  padding: 2px 4px;
 }
 
 .oneprd-tabs {
@@ -92,7 +116,16 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 8px 10px;
+  padding: 18px 44px 18px 24px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+.oneprd-doc,
+.oneprd-rules {
+  max-width: 860px;
 }
 
 .oneprd-panel__foot {
@@ -104,24 +137,66 @@
 
 .oneprd-button {
   flex: 1;
-  padding: 5px 8px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
+  transition: background 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms, color 140ms, box-shadow 140ms;
+}
+
+.oneprd-button:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle, var(--bg));
+}
+
+.oneprd-button:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.oneprd-button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 1px;
 }
 
 .oneprd-button--primary {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+.oneprd-button--primary:hover:not(:disabled) {
+  border-color: var(--accent-strong, var(--accent));
+  background: var(--accent-strong, var(--accent));
 }
 
 .oneprd-button:disabled,
 .oneprd-link:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
+}
+
+/* 画布工具条的点选是主操作：用品牌色描边，与右侧保存按钮区分开。 */
+.oneprd-panel--canvas > .oneprd-button:first-child:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel));
+  color: var(--accent-strong, var(--accent));
+}
+
+.oneprd-panel--canvas > .oneprd-button:first-child:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-panel));
 }
 
 .oneprd-link {
@@ -336,29 +411,299 @@
   font-size: 11px;
 }
 
-.oneprd-version {
-  margin-top: 8px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.oneprd-version__title {
-  color: var(--text-strong);
+.oneprd-chip--current {
+  padding: 2px 8px;
+  background: color-mix(in srgb, var(--green) 14%, transparent);
+  color: var(--green);
   font-weight: 600;
 }
 
+/* 版本历史：版本行 → 所选版本摘要 + 变化 → 冻结交付，三段一列。 */
+.oneprd-history {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 860px;
+}
+
+.oneprd-section__head,
+.oneprd-version__head,
+.oneprd-changes__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.oneprd-section__head {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.oneprd-section__title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.oneprd-history .oneprd-versions {
+  gap: 6px;
+}
+
+.oneprd-history .oneprd-versions li {
+  list-style: none;
+}
+
+.oneprd-version__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms cubic-bezier(0.23, 1, 0.32, 1), background 140ms, box-shadow 140ms;
+}
+
+.oneprd-version__row:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle, var(--bg));
+}
+
+.oneprd-versions li.is-selected .oneprd-version__row {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-panel));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.oneprd-version__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--bg-subtle, var(--bg));
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.oneprd-versions li.is-selected .oneprd-version__num {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-strong, var(--accent));
+}
+
+.oneprd-version__info {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.oneprd-version__name {
+  color: var(--text-strong);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.oneprd-version__meta {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oneprd-version {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-panel);
+}
+
+.oneprd-version__head {
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.oneprd-version__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.oneprd-version__title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.oneprd-version .oneprd-button {
+  flex: 0 0 auto;
+}
+
+.oneprd-version__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.oneprd-version__doc {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.oneprd-version__body p {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.oneprd-version__body p > span {
+  display: inline-block;
+  margin-right: 8px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.oneprd-version__rules {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oneprd-version__rules li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--bg-subtle, var(--bg));
+  font-size: 12.5px;
+}
+
+.oneprd-version__no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-strong, var(--accent));
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+/* 版本变化区嵌在所选版本卡片内，用分隔线而不是第二层卡片。 */
+.oneprd-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.oneprd-changes__head {
+  row-gap: 4px;
+}
+
+.oneprd-changes__head .oneprd-version__title {
+  font-size: 13.5px;
+}
+
+.oneprd-changes section h4 {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.oneprd-changes .oneprd-rules {
+  gap: 4px;
+}
+
+.oneprd-changes .oneprd-rules li {
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--bg-subtle, var(--bg));
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.oneprd-changes form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.oneprd-field {
+  display: flex;
+  flex: 1;
+  min-width: 180px;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.oneprd-input {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  outline: none;
+}
+
+.oneprd-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
 .oneprd-delivery {
-  margin-top: 10px;
+  margin-top: 0;
 }
 
 .oneprd-empty {
   padding: 8px 0;
 }
 
-@media (max-width: 900px) {
-  .oneprd-panel {
-    width: 100%;
+@media (max-width: 720px) {
+  .oneprd-panel__body {
+    padding: 12px 40px 12px 12px;
   }
 }
 
@@ -433,4 +778,392 @@
   .oneprd-tabbar {
     flex: 1 0 100%;
   }
+}
+
+/* 需求清单停靠在画布右侧：预览让出同样宽度，而不是被侧栏盖住。 */
+.comment-preview-canvas {
+  --oneprd-dock: clamp(240px, 30%, 320px);
+}
+
+.comment-preview-canvas:has(> [data-oneprd-dock]) > .comment-frame-clip {
+  right: var(--oneprd-dock);
+  transition: right 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (max-width: 720px) {
+  .comment-preview-canvas {
+    --oneprd-dock: min(260px, 62%);
+  }
+}
+
+/* PRD 文档：像文档一样有层级、能直接改，而不是一排排裸输入框。 */
+.oneprd-doc {
+  padding-bottom: 24px;
+}
+
+.oneprd-doc__hero {
+  margin: 0 0 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.oneprd-doc__title {
+  width: calc(100% + 12px);
+  margin-left: -6px;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.oneprd-doc__title:hover {
+  border-color: var(--border);
+  background: var(--bg);
+}
+
+.oneprd-doc__title:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+  outline: none;
+}
+
+.oneprd-doc__prose {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.oneprd-doc__block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.oneprd-doc__label {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.oneprd-doc__text {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--bg-subtle, var(--bg));
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.65;
+  resize: vertical;
+}
+
+.oneprd-doc__text:hover {
+  border-color: var(--border);
+}
+
+.oneprd-doc__text:focus {
+  border-color: var(--accent);
+  background: var(--bg-panel);
+  outline: none;
+}
+
+.oneprd-doc__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.oneprd-doc__heading h2 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.oneprd-doc .oneprd-rules {
+  gap: 10px;
+}
+
+.oneprd-doc .oneprd-rule {
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-xs, none);
+}
+
+.oneprd-doc .oneprd-rule[data-status="confirmed"] {
+  border-left-color: var(--green, var(--accent));
+}
+
+.oneprd-doc .oneprd-rule[data-status="question"] {
+  border-left-color: var(--amber, var(--accent));
+}
+
+.oneprd-rule__no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent-tint, var(--bg-subtle, var(--bg)));
+  color: var(--accent-strong, var(--accent));
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.oneprd-rule__title {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  padding: 3px 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-strong);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.oneprd-rule__title:hover {
+  border-color: var(--border);
+  background: var(--bg);
+}
+
+.oneprd-rule__title:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+  outline: none;
+}
+
+.oneprd-rule__status {
+  border-radius: var(--radius-pill, 999px);
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.oneprd-rule__status.oneprd-chip--confirmed {
+  border-color: color-mix(in srgb, var(--green, var(--accent)) 45%, transparent);
+  color: var(--green, var(--text-muted));
+}
+
+.oneprd-rule__status.oneprd-chip--question {
+  border-color: color-mix(in srgb, var(--amber, var(--accent)) 45%, transparent);
+  color: var(--amber, var(--accent));
+}
+
+.oneprd-rule__status.oneprd-chip--draft {
+  background: var(--bg);
+  color: var(--text-muted);
+}
+
+.oneprd-rule__detail {
+  width: calc(100% + 12px);
+  margin-left: -6px;
+  min-height: 0;
+  padding: 4px 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.oneprd-rule__detail:hover {
+  border-color: var(--border);
+  background: var(--bg);
+}
+
+.oneprd-rule__detail:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+  outline: none;
+}
+
+.oneprd-rule__accept {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-subtle, var(--bg));
+}
+
+.oneprd-rule__accept > span {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.oneprd-rule__accept-input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.oneprd-rule__accept-input:hover {
+  border-color: var(--border);
+  background: var(--bg);
+}
+
+.oneprd-rule__accept-input:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+  outline: none;
+}
+
+.oneprd-rule__foot {
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.oneprd-rule__actions {
+  gap: 2px;
+}
+
+.oneprd-rule__actions .oneprd-link {
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+
+.oneprd-rule__actions .oneprd-link:hover:not(:disabled) {
+  background: var(--bg-subtle, var(--bg));
+}
+
+.oneprd-link--danger {
+  color: var(--red, var(--text-muted));
+}
+
+.oneprd-add-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.oneprd-add-rule:hover {
+  border-color: var(--accent);
+  background: var(--accent-tint, var(--bg-subtle, var(--bg)));
+}
+
+.oneprd-suggestions {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--amber, var(--accent)) 40%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--amber, var(--accent)) 6%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.oneprd-suggestions__title {
+  color: var(--amber, var(--text-strong));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.oneprd-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 流程图：上图下编辑，画布有固定高度让「适应」缩放生效。 */
+.oneprd-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 960px;
+  padding-bottom: 24px;
+}
+
+.oneprd-flow__stage {
+  height: clamp(300px, 52vh, 480px);
+  min-height: 300px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  overflow: hidden;
+  box-shadow: var(--shadow-xs, none);
+}
+
+.oneprd-flow__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: 10px;
+  background: var(--bg-panel);
+}
+
+.oneprd-flow__edges {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  padding: 8px 12px;
+}
+
+.oneprd-flow__edges > summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  user-select: none;
+}
+
+.oneprd-flow__edges[open] > summary {
+  margin-bottom: 8px;
+  color: var(--text-strong);
+}
+
+.oneprd-flow__edges .oneprd-edge {
+  background: var(--bg-subtle, var(--bg));
+}
+
+.oneprd-flow > .oneprd-link {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  font-size: 12px;
 }

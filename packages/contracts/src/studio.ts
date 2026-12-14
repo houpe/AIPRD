@@ -297,27 +297,10 @@ export function extractStudioJson(text: string): unknown {
   }
 }
 
-const ANCHOR_PATTERN = /data-aiprd\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
-const TAG_PATTERN = /<[^>]*>/g;
-
-/** 只认真实标签上的 data-aiprd；脚本、样式、注释和正文里出现的字样不算锚点。 */
-export function studioAnchorsInHtml(html: string): Set<string> {
-  const markup = html
-    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
-    .replace(/<style\b[\s\S]*?<\/style>/gi, '')
-    .replace(/<!--[\s\S]*?-->/g, '');
-  const found = new Set<string>();
-  for (const tag of markup.match(TAG_PATTERN) ?? []) {
-    const match = ANCHOR_PATTERN.exec(tag);
-    const value = (match?.[1] ?? match?.[2] ?? match?.[3] ?? '').trim();
-    if (value.length > 0) found.add(value);
-  }
-  return found;
-}
-
 /**
  * 生成结果是候选：模型不能自己确认需求，已确认规则沿用人工结论；
- * 旧规则编号保持不变，新规则接在最大编号之后；原型里找不到的锚点降级为纯文档规则。
+ * 旧规则编号保持不变，新规则接在最大编号之后；锚点是否命中交给运行时原型校验，
+ * 找不到时由标注层提示重绑（单文件脚本渲染的页面无法静态扫描 data-aiprd）。
  */
 export function finalizeStudioBundle(
   next: StudioBundle,
@@ -326,7 +309,6 @@ export function finalizeStudioBundle(
   const previous = new Map<string, StudioRule>();
   for (const rule of current?.rules ?? []) previous.set(rule.id, rule);
 
-  const anchors = studioAnchorsInHtml(next.html);
   const usedNumbers = new Set<number>();
   const usedAnchors = new Set<string>();
   let nextNumber = Math.max(0, ...(current?.rules ?? []).map((rule) => rule.number)) + 1;
@@ -338,7 +320,7 @@ export function finalizeStudioBundle(
     usedNumbers.add(number);
 
     let anchor = rule.anchor;
-    if (anchor.length > 0 && (!anchors.has(anchor) || usedAnchors.has(anchor))) anchor = '';
+    if (anchor.length > 0 && usedAnchors.has(anchor)) anchor = '';
     if (anchor.length > 0) usedAnchors.add(anchor);
 
     // 人工确认过的规则沿用原状态；模型自己写的 confirmed 一律降为草稿。

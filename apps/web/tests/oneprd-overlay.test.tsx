@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StudioRule } from '@open-design/contracts/studio';
 
 import { I18nProvider } from '../src/i18n';
-import { AnnotationOverlay } from '../src/oneprd/AnnotationOverlay';
+import { AnnotationOverlay, RuleDock } from '../src/oneprd/AnnotationOverlay';
 
 const rule = (over: Partial<StudioRule> & Pick<StudioRule, 'id' | 'number'>): StudioRule => ({
   title: '',
@@ -38,9 +38,27 @@ function mount(over: Partial<ComponentProps<typeof AnnotationOverlay>> = {}) {
     onRebind: vi.fn(),
     ...over,
   };
+  // 清单只在选中时由宿主挂载：角标层与停靠清单一起渲染，和真实宿主一致。
   const view = render(
     <I18nProvider initial="zh-CN">
-      <AnnotationOverlay {...props} />
+      <AnnotationOverlay
+        badges={props.badges}
+        missing={props.missing}
+        selected={props.selected}
+        onSelect={props.onSelect}
+        onRebind={props.onRebind}
+      />
+      {props.selected ? (
+        <RuleDock
+          rules={props.rules}
+          selected={props.selected}
+          onSelect={props.onSelect}
+          onLocate={props.onLocate}
+          onDoc={props.onDoc}
+          onFlow={props.onFlow}
+          onRebind={props.onRebind}
+        />
+      ) : null}
     </I18nProvider>,
   );
   return { ...props, view };
@@ -152,10 +170,9 @@ describe('标注层', () => {
   it('英文宿主下文案跟着换，不落中文', () => {
     render(
       <I18nProvider initial="en">
-        <AnnotationOverlay
+        <AnnotationOverlay badges={badges} missing={[]} selected="r1" onSelect={vi.fn()} onRebind={vi.fn()} />
+        <RuleDock
           rules={rules}
-          badges={badges}
-          missing={[]}
           selected="r1"
           onSelect={vi.fn()}
           onLocate={vi.fn()}

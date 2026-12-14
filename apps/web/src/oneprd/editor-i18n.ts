@@ -70,12 +70,21 @@ export interface OneprdEditorText {
   edgeFrom: string;
   edgeTo: string;
   linkedRules: string;
+  versionsTitle: string;
   versionsEmpty: string;
+  versionAi: string;
+  versionManual: string;
+  versionRestore: string;
+  versionSync: string;
   restoreBlocked: string;
   suggestionsTitle: string;
   adopt: string;
   ignore: string;
   ruleAdd: string;
+  edgesTitle: string;
+  zoomIn: string;
+  zoomOut: string;
+  fitView: string;
 }
 
 const ZH_CN: OneprdEditorText = {
@@ -97,7 +106,7 @@ const ZH_CN: OneprdEditorText = {
   dirty: '未保存',
   sync: '同步到对话',
   empty: '该文件还没有需求',
-  emptyHint: '在对话里打开「同时生成 PRD」，这里会出现清单。',
+  emptyHint: '在对话里打开「同时生成 PRD」，生成后这里会出现 PRD 文档、流程图与需求标注。',
   loadFailed: '读取需求失败',
   saveFailed: '保存失败',
   conflict: '版本已被其他人更新，请对比最新版本后再保存',
@@ -144,12 +153,21 @@ const ZH_CN: OneprdEditorText = {
   edgeFrom: '起点',
   edgeTo: '终点',
   linkedRules: '关联规则',
+  versionsTitle: '版本历史',
   versionsEmpty: '还没有历史版本',
+  versionAi: 'AI 生成',
+  versionManual: '手动保存',
+  versionRestore: '恢复版本',
+  versionSync: '同步保存',
   restoreBlocked: '有未保存的修改，先保存或丢弃再恢复',
   suggestionsTitle: '建议修改',
   adopt: '采用',
   ignore: '忽略',
   ruleAdd: '新增文档规则',
+  edgesTitle: '连线',
+  zoomIn: '放大',
+  zoomOut: '缩小',
+  fitView: '适应',
 };
 
 const ZH_TW: OneprdEditorText = {
@@ -172,7 +190,7 @@ const ZH_TW: OneprdEditorText = {
   dirty: '未儲存',
   sync: '同步到對話',
   empty: '該檔案還沒有需求',
-  emptyHint: '在對話裡開啟「同時產生 PRD」，這裡會出現清單。',
+  emptyHint: '在對話裡開啟「同時產生 PRD」，生成後這裡會出現 PRD 文件、流程圖與需求標註。',
   loadFailed: '讀取需求失敗',
   saveFailed: '儲存失敗',
   conflict: '版本已被其他人更新，請對比最新版本後再儲存',
@@ -215,12 +233,21 @@ const ZH_TW: OneprdEditorText = {
   edgeFrom: '起點',
   edgeTo: '終點',
   linkedRules: '關聯規則',
+  versionsTitle: '版本歷史',
   versionsEmpty: '還沒有歷史版本',
+  versionAi: 'AI 生成',
+  versionManual: '手動儲存',
+  versionRestore: '恢復版本',
+  versionSync: '同步儲存',
   restoreBlocked: '有未儲存的修改，先儲存或捨棄再恢復',
   suggestionsTitle: '建議修改',
   adopt: '採用',
   ignore: '忽略',
   ruleAdd: '新增文件規則',
+  edgesTitle: '連線',
+  zoomIn: '放大',
+  zoomOut: '縮小',
+  fitView: '適應',
 };
 
 const EN: OneprdEditorText = {
@@ -242,7 +269,7 @@ const EN: OneprdEditorText = {
   dirty: 'Unsaved',
   sync: 'Sync to chat',
   empty: 'This file has no requirements yet',
-  emptyHint: 'Turn on "Generate PRD too" in the chat and the checklist lands here.',
+  emptyHint: 'Turn on "Generate PRD too" in the chat; the PRD document, flow chart and annotations land here.',
   loadFailed: 'Could not read requirements',
   saveFailed: 'Save failed',
   conflict: 'Someone updated this version. Compare with the latest before saving again',
@@ -289,12 +316,21 @@ const EN: OneprdEditorText = {
   edgeFrom: 'From',
   edgeTo: 'To',
   linkedRules: 'Linked rules',
+  versionsTitle: 'Version history',
   versionsEmpty: 'No versions yet',
+  versionAi: 'AI generated',
+  versionManual: 'Manual save',
+  versionRestore: 'Restored',
+  versionSync: 'Sync save',
   restoreBlocked: 'Unsaved changes — save or discard before restoring',
   suggestionsTitle: 'Suggested changes',
   adopt: 'Adopt',
   ignore: 'Dismiss',
   ruleAdd: 'Add document rule',
+  edgesTitle: 'Connections',
+  zoomIn: 'Zoom in',
+  zoomOut: 'Zoom out',
+  fitView: 'Fit',
 };
 
 export function oneprdEditorText(locale: Locale): OneprdEditorText {

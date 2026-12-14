@@ -1,4 +1,4 @@
-// 标注层：角标、未命中重绑提示、点角标才开的右侧需求清单。数据与联动全在宿主。
+// 标注层：角标与未命中重绑提示叠在原型上；需求清单是停靠侧栏，和原型并排而不是盖住它。
 import { AlertTriangle, X } from 'lucide-react';
 import { useEffect, useRef, type ReactElement } from 'react';
 import type { StudioRule } from '@open-design/contracts/studio';
@@ -9,10 +9,16 @@ import type { RuleBadge } from './editor-model';
 import styles from './AnnotationOverlay.module.css';
 
 export interface AnnotationOverlayProps {
-  rules: StudioRule[];
   badges: RuleBadge[];
   missing: StudioRule[];
   selected: string | null;
+  onSelect: (id: string | null) => void;
+  onRebind: (rule: StudioRule) => void;
+}
+
+export interface RuleDockProps {
+  rules: StudioRule[];
+  selected: string;
   onSelect: (id: string | null) => void;
   onLocate: (rule: StudioRule) => void;
   onDoc: (rule: StudioRule) => void;
@@ -114,53 +120,25 @@ function fill(template: string, value: number): string {
   return template.replace('{count}', String(value)).replace('{number}', String(value));
 }
 
+function focusBadge(ruleId: string) {
+  document.querySelector<HTMLButtonElement>(`[data-oneprd-badge="${ruleId}"]`)?.focus();
+}
+
 export function AnnotationOverlay({
-  rules,
   badges,
   missing,
   selected,
   onSelect,
-  onLocate,
-  onDoc,
-  onFlow,
   onRebind,
 }: AnnotationOverlayProps): ReactElement {
   const text = overlayText(useI18n().locale);
-  const badgeRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const active = selected ? rules.find((rule) => rule.id === selected) : undefined;
-
-  useEffect(() => {
-    if (!selected) return;
-    document.getElementById(`oneprd-overlay-${selected}`)?.scrollIntoView?.({ block: 'nearest' });
-  }, [selected]);
-
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || !selected) return;
-      // 先记下当前选中，收起后把焦点还给它的角标。
-      const focusId = selected;
-      onSelect(null);
-      badgeRefs.current[focusId]?.focus();
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [selected, onSelect]);
-
-  function closeList() {
-    const focusId = selected;
-    onSelect(null);
-    if (focusId) badgeRefs.current[focusId]?.focus();
-  }
-
   return (
     <div className={styles.overlay}>
       {badges.map((badge) => (
         <button
           key={badge.ruleId}
           type="button"
-          ref={(el) => {
-            badgeRefs.current[badge.ruleId] = el;
-          }}
+          data-oneprd-badge={badge.ruleId}
           className={badge.ruleId === selected ? `${styles.badge} ${styles.badgeOn}` : styles.badge}
           style={{ left: badge.x, top: badge.y }}
           aria-label={fill(text.ruleBadge, badge.number)}
@@ -184,92 +162,140 @@ export function AnnotationOverlay({
           ))}
         </div>
       ) : null}
-      {active ? (
-        <aside className={styles.panel} aria-label={text.listTitle}>
-          <header className={styles.panelHead}>
-            <strong>{text.listTitle}</strong>
-            <span className={styles.chip}>{fill(text.count, rules.length)}</span>
-            <button
-              type="button"
-              className={styles.icon}
-              aria-label={text.closeList}
-              onClick={closeList}
-            >
-              <X size={12} />
-            </button>
-          </header>
-          <div className={styles.panelList}>
-            {rules.map((rule) => (
-              <article
-                key={rule.id}
-                id={`oneprd-overlay-${rule.id}`}
-                className={rule.id === active.id ? `${styles.req} ${styles.reqOn}` : styles.req}
-                data-selected={rule.id === active.id ? 'true' : undefined}
-                onClick={() => onSelect(rule.id)}
-              >
-                <header>
-                  <span className={styles.num}>{rule.number}</span>
-                  <strong>{rule.title || text.unnamed}</strong>
-                  <span className={`${styles.status} ${styles[rule.status]}`}>
-                    {rule.status === 'confirmed'
-                      ? text.statusConfirmed
-                      : rule.status === 'question'
-                        ? text.statusQuestion
-                        : text.statusDraft}
-                  </span>
-                </header>
-                <p>{rule.detail || text.noDetail}</p>
-                <p className={styles.muted}>
-                  {text.acceptance}
-                  {rule.acceptance || text.pendingAcceptance}
-                </p>
-                <footer>
-                  {rule.anchor ? (
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onLocate(rule);
-                      }}
-                    >
-                      {text.locate}
-                    </button>
-                  ) : (
-                    <span className={styles.chip}>{text.unbound}</span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onDoc(rule);
-                    }}
-                  >
-                    {text.doc}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onFlow(rule);
-                    }}
-                  >
-                    {text.flow}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onRebind(rule);
-                    }}
-                  >
-                    {text.rebind}
-                  </button>
-                </footer>
-              </article>
-            ))}
-          </div>
-        </aside>
-      ) : null}
     </div>
+  );
+}
+
+export function RuleDock({
+  rules,
+  selected,
+  onSelect,
+  onLocate,
+  onDoc,
+  onFlow,
+  onRebind,
+}: RuleDockProps): ReactElement | null {
+  const text = overlayText(useI18n().locale);
+  const active = rules.find((rule) => rule.id === selected);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+
+  useEffect(() => {
+    document.getElementById(`oneprd-overlay-${selected}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [selected]);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      const focusId = selectedRef.current;
+      onSelect(null);
+      focusBadge(focusId);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onSelect]);
+
+  if (!active) return null;
+
+  function closeList() {
+    const focusId = selected;
+    onSelect(null);
+    focusBadge(focusId);
+  }
+
+  return (
+    <aside className={styles.panel} data-oneprd-dock="" aria-label={text.listTitle}>
+      <header className={styles.panelHead}>
+        <strong>{text.listTitle}</strong>
+        <span className={styles.chip}>{fill(text.count, rules.length)}</span>
+        <button
+          type="button"
+          className={styles.icon}
+          aria-label={text.closeList}
+          onClick={closeList}
+        >
+          <X size={14} />
+        </button>
+      </header>
+      <div className={styles.panelList}>
+        {rules.map((rule) => (
+          <article
+            key={rule.id}
+            id={`oneprd-overlay-${rule.id}`}
+            className={rule.id === active.id ? `${styles.req} ${styles.reqOn}` : styles.req}
+            data-selected={rule.id === active.id ? 'true' : undefined}
+            onClick={() => onSelect(rule.id)}
+          >
+            <header>
+              <span className={styles.num}>{rule.number}</span>
+              <strong>{rule.title || text.unnamed}</strong>
+              <span
+              className={`${styles.status} ${
+                rule.status === 'confirmed'
+                  ? styles.confirmed
+                  : rule.status === 'question'
+                    ? styles.question
+                    : styles.draft
+              }`}
+            >
+                {rule.status === 'confirmed'
+                  ? text.statusConfirmed
+                  : rule.status === 'question'
+                    ? text.statusQuestion
+                    : text.statusDraft}
+              </span>
+            </header>
+            <p>{rule.detail || text.noDetail}</p>
+            <p className={styles.muted}>
+              {text.acceptance}
+              {rule.acceptance || text.pendingAcceptance}
+            </p>
+            {rule.anchor ? <code className={styles.anchor}>{rule.anchor}</code> : null}
+            <footer>
+              {rule.anchor ? (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onLocate(rule);
+                  }}
+                >
+                  {text.locate}
+                </button>
+              ) : (
+                <span className={styles.chip}>{text.unbound}</span>
+              )}
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onDoc(rule);
+                }}
+              >
+                {text.doc}
+              </button>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onFlow(rule);
+                }}
+              >
+                {text.flow}
+              </button>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onRebind(rule);
+                }}
+              >
+                {text.rebind}
+              </button>
+            </footer>
+          </article>
+        ))}
+      </div>
+    </aside>
   );
 }

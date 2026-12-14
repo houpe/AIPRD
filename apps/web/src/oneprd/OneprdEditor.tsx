@@ -32,8 +32,9 @@ import {
   ruleVisibility,
 } from './editor-model';
 import { oneprdEditorText } from './editor-i18n';
-import { NODE_SIZE, anchorFits, buildSyncPrompt, changedRuleIds, graphLayout } from './flow-model';
-import { AnnotationOverlay } from './AnnotationOverlay';
+import { anchorFits, buildSyncPrompt, changedRuleIds } from './flow-model';
+import { FlowGraph } from './FlowGraph';
+import { AnnotationOverlay, RuleDock } from './AnnotationOverlay';
 import type { OneprdTab } from './OneprdTabs';
 import { PrdDelivery } from './PrdDelivery';
 import { VersionChanges } from './VersionChanges';
@@ -339,9 +340,9 @@ export function OneprdEditor({
         }
         setDraft(prd);
         setMessage({ tone: 'info', text: `#${rule.number}` });
-        // 新建成功后直接进文档聚焦这条规则，接着补说明。
-        setTab('doc');
-        setFocusRule(rule.id);
+        // 新建成功后留在画布并打开需求清单，不抢走页面上下文。
+        setOverlaySelected(rule.id);
+        return;
       } else {
         const before = current.rules.find((item) => item.id === target);
         const next = rebindRule(current, target, anchor);
@@ -357,8 +358,9 @@ export function OneprdEditor({
           return;
         }
         setDraft(next);
+        setOverlaySelected(target);
+        return;
       }
-      setOverlaySelected(null);
     },
     [path, text],
   );
@@ -683,185 +685,149 @@ export function OneprdEditor({
           ))}
         </ul>
       ) : null}
-    <ul className="oneprd-rules">
-      {draft.rules.map((rule) => {
-        const visibility = ruleVisibility(rule, rects);
-        return (
-          <li className="oneprd-rule" key={rule.id} data-rule-id={rule.id}>
-            <div className="oneprd-rule__head">
-              <span className="oneprd-rule__no">{rule.number}</span>
-              <input
-                className="oneprd-input"
-                aria-label={`${text.title} ${rule.number}`}
-                value={rule.title}
-                onChange={(event) => patchRule(rule.id, { title: event.target.value })}
+      <ul className="oneprd-rules">
+        {draft.rules.map((rule) => {
+          const visibility = ruleVisibility(rule, rects);
+          return (
+            <li className="oneprd-rule" key={rule.id} data-rule-id={rule.id} data-status={rule.status}>
+              <div className="oneprd-rule__head">
+                <span className="oneprd-rule__no">{rule.number}</span>
+                <input
+                  className="oneprd-input oneprd-rule__title"
+                  aria-label={`${text.title} ${rule.number}`}
+                  placeholder={text.title}
+                  value={rule.title}
+                  onChange={(event) => patchRule(rule.id, { title: event.target.value })}
+                />
+                <select
+                  className={`oneprd-input oneprd-input--select oneprd-chip oneprd-chip--${rule.status} oneprd-rule__status`}
+                  aria-label={`${text.status} ${rule.number}`}
+                  value={rule.status}
+                  onChange={(event) => patchRule(rule.id, { status: event.target.value as StudioRule['status'] })}
+                >
+                  <option value="draft">{text.statusDraft}</option>
+                  <option value="confirmed">{text.statusConfirmed}</option>
+                  <option value="question">{text.statusQuestion}</option>
+                </select>
+              </div>
+              <textarea
+                className="oneprd-input oneprd-input--area oneprd-rule__detail"
+                aria-label={`${text.tabDoc} ${rule.number}`}
+                placeholder={text.tabDoc}
+                rows={2}
+                value={rule.detail}
+                onChange={(event) => patchRule(rule.id, { detail: event.target.value })}
               />
-              <select
-                className={`oneprd-input oneprd-input--select oneprd-chip oneprd-chip--${rule.status}`}
-                aria-label={`${text.status} ${rule.number}`}
-                value={rule.status}
-                onChange={(event) => patchRule(rule.id, { status: event.target.value as StudioRule['status'] })}
-              >
-                <option value="draft">{text.statusDraft}</option>
-                <option value="confirmed">{text.statusConfirmed}</option>
-                <option value="question">{text.statusQuestion}</option>
-              </select>
-            </div>
-            <textarea
-              className="oneprd-input oneprd-input--area"
-              aria-label={`${text.tabDoc} ${rule.number}`}
-              placeholder={text.tabDoc}
-              value={rule.detail}
-              onChange={(event) => patchRule(rule.id, { detail: event.target.value })}
-            />
-            <input
-              className="oneprd-input"
-              aria-label={`${text.acceptance} ${rule.number}`}
-              placeholder={text.acceptance}
-              value={rule.acceptance}
-              onChange={(event) => patchRule(rule.id, { acceptance: event.target.value })}
-            />
-            <div className="oneprd-rule__foot">
-              <code className="oneprd-rule__anchor">{rule.anchor || '—'}</code>
-              {visibility === 'ok' ? null : (
-                <span className={`oneprd-rule__visibility oneprd-rule__visibility--${visibility}`}>
-                  {visibilityText(rule)}
+              <label className="oneprd-rule__accept">
+                <span>{text.acceptance}</span>
+                <input
+                  className="oneprd-input oneprd-rule__accept-input"
+                  aria-label={`${text.acceptance} ${rule.number}`}
+                  placeholder={text.acceptance}
+                  value={rule.acceptance}
+                  onChange={(event) => patchRule(rule.id, { acceptance: event.target.value })}
+                />
+              </label>
+              <div className="oneprd-rule__foot">
+                <code className="oneprd-rule__anchor">{rule.anchor || '—'}</code>
+                {visibility === 'ok' ? null : (
+                  <span className={`oneprd-rule__visibility oneprd-rule__visibility--${visibility}`}>
+                    {visibilityText(rule)}
+                  </span>
+                )}
+                <span className="oneprd-rule__actions">
+                  <button type="button" className="oneprd-link" disabled={!rule.anchor} onClick={() => locate(rule.anchor)}>
+                    {text.locate}
+                  </button>
+                  <button
+                    type="button"
+                    className="oneprd-link"
+                    onClick={() => {
+                      setTab('flow');
+                      setFocusRule(rule.id);
+                    }}
+                  >
+                    {text.tabFlow}
+                  </button>
+                  <button
+                    type="button"
+                    className="oneprd-link"
+                    onClick={() => {
+                      setTab('rules');
+                      setPickTarget(rule.id);
+                    }}
+                  >
+                    {text.rebind}
+                  </button>
+                  <button type="button" className="oneprd-link oneprd-link--danger" onClick={() => dropRule(rule.id)}>
+                    {text.remove}
+                  </button>
                 </span>
-              )}
-              <span className="oneprd-rule__actions">
-                <button type="button" className="oneprd-link" disabled={!rule.anchor} onClick={() => locate(rule.anchor)}>
-                  {text.locate}
-                </button>
-                <button
-                  type="button"
-                  className="oneprd-link"
-                  onClick={() => {
-                    setTab('flow');
-                    setFocusRule(rule.id);
-                  }}
-                >
-                  {text.tabFlow}
-                </button>
-                <button
-                  type="button"
-                  className="oneprd-link"
-                  onClick={() => {
-                    setTab('rules');
-                    setPickTarget(rule.id);
-                  }}
-                >
-                  {text.rebind}
-                </button>
-                <button type="button" className="oneprd-link" onClick={() => dropRule(rule.id)}>
-                  {text.remove}
-                </button>
-              </span>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
-      <button type="button" className="oneprd-link" onClick={addDocumentRule}>
-        {text.ruleAdd}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <button type="button" className="oneprd-add-rule" onClick={addDocumentRule}>
+        + {text.ruleAdd}
       </button>
     </>
   ) : null;
 
   const docPanel = draft ? (
     <div className="oneprd-doc">
-      <label className="oneprd-field">
-        <span>{text.title}</span>
+      <header className="oneprd-doc__hero">
         <input
-          className="oneprd-input"
+          className="oneprd-doc__title"
           aria-label={text.title}
+          placeholder={text.title}
           value={draft.title}
           onChange={(event) => setDraft({ ...draft, title: event.target.value })}
         />
-      </label>
-      <label className="oneprd-field">
-        <span>{text.background}</span>
-        <textarea
-          className="oneprd-input oneprd-input--area"
-          aria-label={text.background}
-          value={draft.background}
-          onChange={(event) => setDraft({ ...draft, background: event.target.value })}
-        />
-      </label>
-      <label className="oneprd-field">
-        <span>{text.goal}</span>
-        <textarea
-          className="oneprd-input oneprd-input--area"
-          aria-label={text.goal}
-          value={draft.goal}
-          onChange={(event) => setDraft({ ...draft, goal: event.target.value })}
-        />
-      </label>
+      </header>
+      <section className="oneprd-doc__prose">
+        <label className="oneprd-doc__block">
+          <span className="oneprd-doc__label">{text.background}</span>
+          <textarea
+            className="oneprd-doc__text"
+            aria-label={text.background}
+            placeholder={text.background}
+            rows={2}
+            value={draft.background}
+            onChange={(event) => setDraft({ ...draft, background: event.target.value })}
+          />
+        </label>
+        <label className="oneprd-doc__block">
+          <span className="oneprd-doc__label">{text.goal}</span>
+          <textarea
+            className="oneprd-doc__text"
+            aria-label={text.goal}
+            placeholder={text.goal}
+            rows={2}
+            value={draft.goal}
+            onChange={(event) => setDraft({ ...draft, goal: event.target.value })}
+          />
+        </label>
+      </section>
+      <div className="oneprd-doc__heading">
+        <h2>{text.tabRules}</h2>
+        <span className="oneprd-chip">{draft.rules.length}</span>
+      </div>
+      {ruleList}
     </div>
   ) : null;
 
-  const flowGraph = draft ? graphLayout(draft.nodes, draft.edges) : null;
   const activeNodeData = draft?.nodes.find((node) => node.id === activeNode) ?? null;
 
-  const flowPanel = draft && flowGraph ? (
+  const flowPanel = draft ? (
     <div className="oneprd-flow">
-      <div
-        className="oneprd-graph"
-        style={{
-          width: flowGraph.nodes.reduce((max, node) => Math.max(max, node.x + NODE_SIZE.width), 320) + 24,
-          height: flowGraph.nodes.reduce((max, node) => Math.max(max, node.y + NODE_SIZE.height), 180) + 24,
-        }}
-      >
-        <svg className="oneprd-graph__edges" width="100%" height="100%" aria-hidden>
-          <defs>
-            <marker
-              id="oneprd-arrow"
-              viewBox="0 0 8 8"
-              refX="7"
-              refY="4"
-              markerWidth="7"
-              markerHeight="7"
-              orient="auto"
-            >
-              <path d="M0,0 L8,4 L0,8 Z" fill="currentColor" />
-            </marker>
-          </defs>
-          {flowGraph.edges.map((edge, index) => {
-            const from = flowGraph.nodes.find((node) => node.id === edge.from);
-            const to = flowGraph.nodes.find((node) => node.id === edge.to);
-            if (!from || !to) return null;
-            const up = to.y < from.y;
-            const x1 = from.x + NODE_SIZE.width / 2;
-            const y1 = up ? from.y : from.y + NODE_SIZE.height;
-            const x2 = to.x + NODE_SIZE.width / 2;
-            const y2 = up ? to.y + NODE_SIZE.height : to.y;
-            const bend = (up ? -1 : 1) * Math.max(20, Math.abs(y2 - y1) / 2);
-            return (
-              <g key={`${edge.from}-${edge.to}-${index}`}>
-                <path
-                  d={`M${x1},${y1} C${x1},${y1 + bend} ${x2},${y2 - bend} ${x2},${y2}`}
-                  markerEnd="url(#oneprd-arrow)"
-                />
-                {edge.label ? (
-                  <text x={(x1 + x2) / 2} y={(y1 + y2) / 2} textAnchor="middle" dominantBaseline="middle">
-                    {edge.label}
-                  </text>
-                ) : null}
-              </g>
-            );
-          })}
-        </svg>
-        {flowGraph.nodes.map((node) => (
-          <button
-            key={node.id}
-            type="button"
-            className={`oneprd-graph__node${node.id === activeNode ? ' is-active' : ''}`}
-            style={{ left: node.x, top: node.y, width: NODE_SIZE.width, height: NODE_SIZE.height }}
-            onClick={() => setActiveNode(node.id)}
-          >
-            <strong>{node.label || text.nodeName}</strong>
-            <span>{node.ruleIds.length > 0 ? `${node.ruleIds.length} ${text.linkedRules}` : text.document}</span>
-          </button>
-        ))}
+      <div className="oneprd-flow__stage">
+        <FlowGraph
+          nodes={draft.nodes}
+          edges={draft.edges}
+          activeNode={activeNode}
+          onSelectNode={setActiveNode}
+        />
       </div>
       {activeNodeData ? (
         <div className="oneprd-flow__card">
@@ -929,6 +895,8 @@ export function OneprdEditor({
       >
         {text.nodeAdd}
       </button>
+      <details className="oneprd-flow__edges">
+        <summary>{`${text.edgesTitle} · ${draft.edges.length}`}</summary>
       <ul className="oneprd-edges">
         {draft.edges.map((edge, index) => (
           <li className="oneprd-edge" key={`${edge.from}-${edge.to}-${index}`}>
@@ -1009,42 +977,88 @@ export function OneprdEditor({
           {text.edgeAdd}
         </button>
       </div>
+      </details>
     </div>
   ) : null;
 
+  const versionSource = (source: ProjectFileVersion['source']) =>
+    source === 'ai'
+      ? text.versionAi
+      : source === 'restore'
+        ? text.versionRestore
+        : source === 'sync'
+          ? text.versionSync
+          : text.versionManual;
+  const versionName = (version: ProjectFileVersion) => version.label || `v${version.version}`;
   const historyPanel = (
     <div className="oneprd-history">
-      {!draft && !historyView ? <p className="oneprd-hint">{text.empty}</p> : null}
-      {versions.length === 0 ? <p className="oneprd-hint">{text.versionsEmpty}</p> : null}
-      <ul className="oneprd-versions">
-        {versions.map((version) => (
-          <li key={version.id}>
-            <button type="button" className="oneprd-link" onClick={() => void openVersion(version.id)}>
-              {version.label || `v${version.version}`}
-            </button>
-            {version.current ? <span className="oneprd-chip oneprd-chip--current">{text.current}</span> : null}
-          </li>
-        ))}
-      </ul>
+      <section className="oneprd-history__section">
+        <header className="oneprd-section__head">
+          <h3 className="oneprd-section__title">{text.versionsTitle}</h3>
+          <span className="oneprd-chip">{versions.length}</span>
+        </header>
+        {!draft && !historyView ? <p className="oneprd-hint">{text.empty}</p> : null}
+        {versions.length === 0 ? <p className="oneprd-hint">{text.versionsEmpty}</p> : null}
+        <ul className="oneprd-versions">
+          {versions.map((version) => {
+            const active = historyView?.version.id === version.id;
+            return (
+              <li key={version.id} className={active ? 'is-selected' : undefined}>
+                <button
+                  type="button"
+                  className="oneprd-version__row"
+                  aria-label={versionName(version)}
+                  aria-pressed={active}
+                  onClick={() => void openVersion(version.id)}
+                >
+                  <span className="oneprd-version__num">{version.version}</span>
+                  <span className="oneprd-version__info">
+                    <span className="oneprd-version__name">{versionName(version)}</span>
+                    <span className="oneprd-version__meta">
+                      {versionSource(version.source)} · {new Date(version.createdAt).toLocaleString()}
+                    </span>
+                  </span>
+                  {version.current ? <span className="oneprd-chip oneprd-chip--current">{text.current}</span> : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
       {historyView ? (
-        <div className="oneprd-version">
-          <div className="oneprd-version__head">
-            <span className="oneprd-chip">{text.readOnly}</span>
-            <span>{historyView.version.label || `v${historyView.version.version}`}</span>
-          </div>
+        <section className="oneprd-version">
+          <header className="oneprd-version__head">
+            <div className="oneprd-version__heading">
+              <h3 className="oneprd-version__title">{versionName(historyView.version)}</h3>
+              <span className="oneprd-chip">{text.readOnly}</span>
+            </div>
+            <button
+              type="button"
+              className="oneprd-button"
+              disabled={busy}
+              onClick={() => void restore(historyView.version.id)}
+            >
+              {text.restore}
+            </button>
+          </header>
           {historyView.oneprd ? (
-            <>
-              <p className="oneprd-version__title">{historyView.oneprd.title}</p>
-              <p>{historyView.oneprd.background}</p>
-              <p>{historyView.oneprd.goal}</p>
-              <ol className="oneprd-version__rules">
-                {historyView.oneprd.rules.map((rule) => (
-                  <li key={rule.id}>
-                    #{rule.number} {rule.title}
-                  </li>
-                ))}
-              </ol>
-            </>
+            <div className="oneprd-version__body">
+              {historyView.oneprd.title ? <h4 className="oneprd-version__doc">{historyView.oneprd.title}</h4> : null}
+              {historyView.oneprd.background ? (
+                <p><span>{text.background}</span>{historyView.oneprd.background}</p>
+              ) : null}
+              {historyView.oneprd.goal ? <p><span>{text.goal}</span>{historyView.oneprd.goal}</p> : null}
+              {historyView.oneprd.rules.length > 0 ? (
+                <ol className="oneprd-version__rules">
+                  {historyView.oneprd.rules.map((rule) => (
+                    <li key={rule.id}>
+                      <span className="oneprd-version__no">{rule.number}</span>
+                      <span>{rule.title || rule.detail || `#${rule.number}`}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+            </div>
           ) : (
             <p className="oneprd-hint">{text.empty}</p>
           )}
@@ -1058,23 +1072,15 @@ export function OneprdEditor({
             send={init => send(`${versionsUrl(projectId, path)}/${encodeURIComponent(historyView.version.id)}/copy`, init)}
             onCopied={() => { void onFileSaved?.(); }}
           />
-          <button
-            type="button"
-            className="oneprd-button"
-            disabled={busy}
-            onClick={() => void restore(historyView.version.id)}
-          >
-            {text.restore}
-          </button>
-        </div>
+        </section>
       ) : null}
-      <div className="oneprd-delivery">
+      <section className="oneprd-delivery">
         <PrdDelivery
           projectId={projectId}
           path={path}
           versionId={historyView ? historyView.version.id : base?.versionId ?? null}
         />
-      </div>
+      </section>
     </div>
   );
 
@@ -1085,10 +1091,7 @@ export function OneprdEditor({
         <p className="oneprd-hint">{text.emptyHint}</p>
       </div>
     ) : tab === 'doc' ? (
-      <>
-        {docPanel}
-        {ruleList}
-      </>
+      docPanel
     ) : tab === 'flow' ? (
       flowPanel
     ) : (
@@ -1166,15 +1169,28 @@ export function OneprdEditor({
       {host
         ? createPortal(
             <AnnotationOverlay
-              rules={draft?.rules ?? []}
               badges={badges}
               missing={missing}
               selected={overlaySelected}
               onSelect={setOverlaySelected}
-              onLocate={(rule) => {
+              onRebind={(rule) => {
+                setOverlaySelected(null);
                 setTab('rules');
-                locate(rule.anchor);
+                setPickTarget(rule.id);
               }}
+            />,
+            host,
+          )
+        : null}
+      {tab === 'rules' ? (
+        <>
+          {toolbar}
+          {draft && overlaySelected ? (
+            <RuleDock
+              rules={draft.rules}
+              selected={overlaySelected}
+              onSelect={setOverlaySelected}
+              onLocate={(rule) => locate(rule.anchor)}
               onDoc={(rule) => {
                 setOverlaySelected(null);
                 setTab('doc');
@@ -1187,15 +1203,11 @@ export function OneprdEditor({
               }}
               onRebind={(rule) => {
                 setOverlaySelected(null);
-                setTab('rules');
                 setPickTarget(rule.id);
               }}
-            />,
-            host,
-          )
-        : null}
-      {tab === 'rules' ? (
-        toolbar
+            />
+          ) : null}
+        </>
       ) : (
         <aside
           ref={panelRef}
@@ -1203,35 +1215,18 @@ export function OneprdEditor({
           aria-label={text.panelTitle}
           data-testid="oneprd-panel"
         >
-          <header className="oneprd-panel__head">
-            <span className="oneprd-panel__title">{text.panelTitle}</span>
-            {dirty ? <span className="oneprd-chip oneprd-chip--dirty">{text.dirty}</span> : null}
-            <button
-              type="button"
-              className="oneprd-icon"
-              aria-label={confirmClose ? text.confirmDiscard : text.close}
-              onClick={handleClose}
-            >
-              ×
-            </button>
-          </header>
-          <nav className="oneprd-tabs" role="tablist">
-            {(['rules', 'doc', 'flow', 'history'] as const).map((item) => (
-              <button
-                key={item}
-                type="button"
-                role="tab"
-                aria-selected={tab === item}
-                className={`oneprd-tab${tab === item ? ' is-active' : ''}`}
-                onClick={() => setTab(item)}
-              >
-                {item === 'rules' ? text.tabRules : item === 'doc' ? text.tabDoc : item === 'flow' ? text.tabFlow : text.tabHistory}
-              </button>
-            ))}
-          </nav>
+          <button
+            type="button"
+            className="oneprd-icon oneprd-sheet-close"
+            aria-label={confirmClose ? text.confirmDiscard : text.close}
+            onClick={handleClose}
+          >
+            ×
+          </button>
           {messages}
           <div className="oneprd-panel__body">{body}</div>
           <footer className="oneprd-panel__foot">
+            {dirty ? <span className="oneprd-chip oneprd-chip--dirty">{text.dirty}</span> : null}
             <button
               type="button"
               className="oneprd-button"

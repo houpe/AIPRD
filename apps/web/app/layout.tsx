@@ -16,6 +16,7 @@ import '../src/oneprd/editor.css';
 import '../src/oneprd/AnnotationOverlay.module.css';
 import '../src/oneprd/OneprdPages.css';
 import '../src/oneprd/PrdDelivery.css';
+import '../src/oneprd/FlowGraph.module.css';
 
 export const metadata: Metadata = {
   title: 'oneDesign',
