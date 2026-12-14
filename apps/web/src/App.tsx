@@ -53,6 +53,7 @@ import {
 } from './components/HomeAmrBalanceGateDialogs';
 import type { IntegrationTab } from './components/IntegrationsView';
 import { MarketplaceView } from './components/MarketplaceView';
+import { StudioView } from './studio/StudioView';
 import { PluginDetailView } from './components/PluginDetailView';
 import type { CreateInput, ImportClaudeDesignOutcome } from './components/NewProjectPanel';
 import {
@@ -384,6 +385,7 @@ export function shouldRouteToFirstRunOnboarding(
     pathname.startsWith('/projects/')
     || pathname.startsWith('/collab-demo')
     || pathname.startsWith('/community')
+    || pathname.startsWith('/studio')
   ) {
     return false;
   }
@@ -5823,6 +5825,14 @@ function AppInner() {
       <PluginDetailView
         pluginId={route.pluginId}
         workspaceContextState={workspaceContextState}
+      />
+    );
+  } else if (route.kind === 'studio') {
+    appMain = (
+      <StudioView
+        config={config}
+        onSettings={() => setSettingsOpen(true)}
+        onClassic={() => navigate({ kind: 'home', view: 'home' })}
       />
     );
   } else if (route.kind === 'collab-demo') {

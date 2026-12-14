@@ -98,6 +98,10 @@
       "types": "./dist/critique.d.ts",
       "default": "./dist/critique.mjs"
     },
+    "./studio": {
+      "types": "./dist/studio.d.ts",
+      "default": "./dist/studio.mjs"
+    },
     "./analytics": {
       "types": "./dist/analytics/index.d.ts",
       "default": "./dist/analytics/index.mjs"

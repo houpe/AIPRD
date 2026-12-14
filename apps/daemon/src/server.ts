@@ -917,6 +917,7 @@ import { registerHandoffRoutes } from './routes/handoff.js';
 import { TranscriptExportLockedError } from './transcript-export.js';
 import { registerChatRoutes } from './routes/chat.js';
 import { registerRunRoutes } from './routes/runs.js';
+import { registerStudioRoutes } from './routes/studio.js';
 import { composeRunTerminalHooks, createRunNoticeLog } from './runtimes/run-notices.js';
 import { registerStrategyRolloutRoutes } from './routes/strategy-rollout.js';
 import { registerTerminalRoutes } from './routes/terminal.js';
@@ -3303,6 +3304,9 @@ export async function startServer({
   // exactly the incidents it was built for, and silently: the uploader reports
   // `res.ok` and the export continues without the evidence.
   app.use(CHAT_SCROLL_FORENSICS_PATH, chatScrollForensicsBodyParser);
+  // A Studio save carries the whole prototype html inside one revision, and a
+  // 4MB-capped prototype escapes past the global JSON ceiling.
+  app.use('/api/studio', express.json({ limit: '16mb' }));
   app.use(express.json({ limit: '4mb', verify: captureJsonBodySize }));
   const projectPreviewScopes = createProjectPreviewScopeRegistry();
 
@@ -18762,6 +18766,8 @@ export async function startServer({
   // dropped during the reconcile merge. Deleted to fix the BYOK crash.
   // Restore the plugin-runs-must-go-through-daemon gate by adding it
   // to chat-routes.ts if needed.
+
+  registerStudioRoutes(app, { paths: pathDeps, http: httpDeps });
 
   registerChatRoutes(app, {
     db,

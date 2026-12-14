@@ -1,0 +1,333 @@
+// Studio（onePRD 移植）的共享契约：一份设计 = 原型 HTML + 需求规则 + 流程图。
+// 规则同时驱动 PRD、流程图和画布角标，因此三者必须写在同一个 Bundle 里。
+
+export const STUDIO_LIMITS = { id: 120, short: 300, text: 20_000, html: 4_000_000, items: 1000 };
+
+export type RuleStatus = 'draft' | 'confirmed' | 'question';
+
+// anchor 是原型元素上的 data-aiprd 值；空串表示只进文档、不挂原型。
+export type StudioRule = {
+  id: string;
+  number: number;
+  title: string;
+  detail: string;
+  acceptance: string;
+  status: RuleStatus;
+  anchor: string;
+};
+
+export type StudioBundle = {
+  preset?: StudioPresetId;
+  title: string;
+  background: string;
+  goal: string;
+  html: string;
+  rules: StudioRule[];
+  nodes: { id: string; label: string; ruleIds: string[] }[];
+  edges: { from: string; to: string; label: string }[];
+};
+
+export type StudioRevision = {
+  at: number;
+  prompt: string;
+  summary: string;
+  pending: boolean;
+  bundle: StudioBundle;
+};
+
+export type StudioDesign = { id: string; versions: StudioRevision[] };
+export type StudioDesignItem = { id: string; title: string; at: number; count: number };
+export type StudioSaveInput = {
+  id: string | null; // null 新建，expected = 0
+  expected: number; // versions.length
+  revision: StudioRevision;
+};
+export type StudioReviewInput = { title: string; pages: StudioBundle[]; issues: string[] };
+
+export const STUDIO_PRESETS = [
+  { id: 'ztocc-jt', label: '中通冷链 · 鲸天后台', description: '深青侧栏 · 业务表格与录单' },
+  { id: 'ztocc-portal', label: '中通冷链 · 客户门户', description: '白色侧栏 · 客户自助服务' },
+  { id: 'ztocc-web', label: '中通冷链 · 官网', description: '品牌导航 · 产品与行业展示' },
+  { id: 'ztocc-mini', label: '中通冷链 · 小程序', description: '手机单列 · 小程序与 H5' },
+] as const;
+
+export type StudioPresetId = (typeof STUDIO_PRESETS)[number]['id'];
+
+export function isStudioPreset(value: unknown): value is StudioPresetId {
+  return STUDIO_PRESETS.some(({ id }) => id === value);
+}
+
+const LAYOUT: Record<StudioPresetId, string> = {
+  'ztocc-jt':
+    '品牌青顶栏 56px，深青侧栏 220px，内容内边距 16px。表头 #FAFAFA、居中加粗，表头和数据行均高 40px；窄屏横滚不隐藏列。',
+  'ztocc-portal':
+    '顶栏 68px，白色侧栏 210px，选中底色 #E4EEF6。表头白底、居中、字重 700、高 39px。',
+  'ztocc-web':
+    '品牌青横向导航高 68px，无后台侧栏。首页采用全幅主视觉，产品和行业分区清晰。只用已有真实素材，不虚构图片地址、业绩和承诺。',
+  'ztocc-mini':
+    '研发使用 uni-app + uni-ui。以 750rpx 为设计宽度，375px 视口下 2rpx = 1px；HTML 换算为响应式 CSS。单列、触屏操作、底部安全区，不套桌面导航和表格。',
+};
+
+export function studioPresetPrompt(id: StudioPresetId): string {
+  const preset = STUDIO_PRESETS.find((item) => item.id === id);
+  if (!preset) throw new Error('未知设计系统');
+  const rules = [
+    `设计系统：${preset.label}（ZTOCC）。`,
+    '用 CSS 变量统一品牌青 #00BEBE（主操作、选中、链接）和深青 #00263C（结构、青底正文）。不引入其他品牌色、默认蓝或装饰渐变。',
+    'Helvetica Neue、PingFang SC、Microsoft YaHei、sans-serif。正文 14px，辅助至少 12px。间距按 4px 递增。白卡片 1px 实线 #EBEEF5、圆角 8px、无阴影。',
+    '图标用单色填充 SVG，禁止描边、表情或字符代替。Logo 只用对应端的官方原图（180×40，等比），无素材则省略，不仿制。',
+    LAYOUT[id],
+  ];
+  if (id !== 'ztocc-mini') {
+    rules.push(
+      '研发使用 Vue 3 + @zto/ztocc-ui。常规控件高 32px、圆角 4px。按钮悬停 #4ED5CC，输入框内描边 #DCDFE6，聚焦时品牌青。',
+    );
+  }
+  if (id === 'ztocc-jt' || id === 'ztocc-portal') {
+    rules.push(
+      '业务页底色 #F3F9FE，卡片内边距 12px。列表参考 ZheaderSearch、ZtableColumn、ZPagination，表单参考 ZmodelForm。工具条与分页置于表格卡片内，分页含总数、页码和每页条数，空态「暂无数据」。',
+    );
+  }
+  rules.push('组件库是研发交接目标；交互原型仍为自包含 HTML，不加载外部依赖，不把设计规范写成业务需求。');
+  return rules.join('\n');
+}
+
+export type StudioErrorCode = 'BAD_INPUT' | 'GENERATION_INCOMPLETE' | 'NOT_FOUND' | 'CONFLICT';
+
+export class StudioError extends Error {
+  readonly code: StudioErrorCode;
+
+  constructor(message: string, code: StudioErrorCode = 'BAD_INPUT') {
+    super(message);
+    this.name = 'StudioError';
+    this.code = code;
+  }
+}
+
+const STATUSES: readonly RuleStatus[] = ['draft', 'confirmed', 'question'];
+
+function fail(message: string, code: StudioErrorCode = 'BAD_INPUT'): never {
+  throw new StudioError(message, code);
+}
+
+function readText(value: unknown, field: string, max = STUDIO_LIMITS.text): string {
+  if (typeof value !== 'string') fail(`字段 ${field} 必须是文本。`);
+  if (value.length > max) fail(`字段 ${field} 超过 ${max} 字符上限。`);
+  return value;
+}
+
+function readId(value: unknown, field: string): string {
+  const text = readText(value, field, STUDIO_LIMITS.id).trim();
+  if (text.length === 0) fail(`字段 ${field} 不能为空。`);
+  return text;
+}
+
+function readList(value: unknown, field: string, max = STUDIO_LIMITS.items): unknown[] {
+  if (!Array.isArray(value)) fail(`字段 ${field} 必须是数组。`);
+  if (value.length > max) fail(`字段 ${field} 超过 ${max} 条上限。`);
+  return value;
+}
+
+function readRecord(value: unknown, field: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    fail(`字段 ${field} 必须是对象。`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function readRule(raw: unknown, index: number, ids: Set<string>, numbers: Set<number>): StudioRule {
+  const field = `rules[${index}]`;
+  const row = readRecord(raw, field);
+  const id = readId(row['id'], `${field}.id`);
+  if (ids.has(id)) fail(`规则 id "${id}" 重复。`);
+  ids.add(id);
+
+  const number = row['number'];
+  if (typeof number !== 'number' || !Number.isInteger(number) || number < 1) {
+    fail(`${field}.number 必须是正整数。`);
+  }
+  if (numbers.has(number)) fail(`规则编号 ${number} 重复。`);
+  numbers.add(number);
+
+  const status = row['status'];
+  if (typeof status !== 'string' || !STATUSES.includes(status as RuleStatus)) {
+    fail(`${field}.status 只能是 draft、confirmed 或 question。`);
+  }
+
+  return {
+    id,
+    number,
+    title: readText(row['title'], `${field}.title`, STUDIO_LIMITS.short),
+    detail: readText(row['detail'], `${field}.detail`),
+    acceptance: readText(row['acceptance'], `${field}.acceptance`),
+    status: status as RuleStatus,
+    anchor: readText(row['anchor'], `${field}.anchor`, STUDIO_LIMITS.id).trim(),
+  };
+}
+
+function readNode(
+  raw: unknown,
+  index: number,
+  ruleIds: Set<string>,
+  nodeIds: Set<string>,
+): StudioBundle['nodes'][number] {
+  const field = `nodes[${index}]`;
+  const row = readRecord(raw, field);
+  const id = readId(row['id'], `${field}.id`);
+  if (nodeIds.has(id)) fail(`流程节点 id "${id}" 重复。`);
+  nodeIds.add(id);
+
+  const seen = new Set<string>();
+  const refIds = readList(row['ruleIds'], `${field}.ruleIds`).map((ref, refIndex) => {
+    const refId = readId(ref, `${field}.ruleIds[${refIndex}]`);
+    if (!ruleIds.has(refId)) fail(`流程节点 "${id}" 引用了不存在的规则 "${refId}"。`);
+    if (seen.has(refId)) fail(`流程节点 "${id}" 重复引用规则 "${refId}"。`);
+    seen.add(refId);
+    return refId;
+  });
+
+  return {
+    id,
+    label: readText(row['label'], `${field}.label`, STUDIO_LIMITS.short),
+    ruleIds: refIds,
+  };
+}
+
+function readEdge(
+  raw: unknown,
+  index: number,
+  nodeIds: Set<string>,
+  keys: Set<string>,
+): StudioBundle['edges'][number] {
+  const field = `edges[${index}]`;
+  const row = readRecord(raw, field);
+  const from = readId(row['from'], `${field}.from`);
+  const to = readId(row['to'], `${field}.to`);
+  if (!nodeIds.has(from)) fail(`连线起点 "${from}" 不存在。`);
+  if (!nodeIds.has(to)) fail(`连线终点 "${to}" 不存在。`);
+  const label = readText(row['label'], `${field}.label`, STUDIO_LIMITS.short);
+  const key = `${from}\u0000${to}\u0000${label}`;
+  if (keys.has(key)) fail(`连线 ${from} → ${to} 重复。`);
+  keys.add(key);
+  return { from, to, label };
+}
+
+/** 校验并规范化一份设计。手改后的元素可能已从原型中消失，这里不检查锚点是否仍存在。 */
+export function parseStudioBundle(raw: unknown): StudioBundle {
+  const row = readRecord(raw, '方案');
+  const html = readText(row['html'], 'html', STUDIO_LIMITS.html);
+  if (html.trim().length === 0) fail('原型 HTML 不能为空。');
+
+  const ruleIds = new Set<string>();
+  const numbers = new Set<number>();
+  const rules = readList(row['rules'], 'rules').map((item, index) =>
+    readRule(item, index, ruleIds, numbers),
+  );
+
+  const nodeIds = new Set<string>();
+  const nodes = readList(row['nodes'], 'nodes').map((item, index) =>
+    readNode(item, index, ruleIds, nodeIds),
+  );
+
+  const edgeKeys = new Set<string>();
+  const edges = readList(row['edges'], 'edges', STUDIO_LIMITS.items * 2).map((item, index) =>
+    readEdge(item, index, nodeIds, edgeKeys),
+  );
+
+  const preset = row['preset'];
+  return {
+    title: readText(row['title'], 'title', STUDIO_LIMITS.short),
+    background: readText(row['background'], 'background'),
+    goal: readText(row['goal'], 'goal'),
+    html,
+    rules,
+    nodes,
+    edges,
+    // 只按白名单保留预置；未知值静默丢弃，旧文件和模型伪造都不阻断。
+    ...(isStudioPreset(preset) ? { preset } : {}),
+  };
+}
+
+export function parseStudioRevision(raw: unknown): StudioRevision {
+  const row = readRecord(raw, '版本');
+  const at = row['at'];
+  if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) fail('版本 at 必须是时间戳。');
+  const summary = row['summary'];
+  const prompt = readText(row['prompt'], 'prompt');
+  const pending = row['pending'];
+  if (typeof pending !== 'boolean') fail('字段 pending 必须是布尔值。');
+  return {
+    at,
+    prompt,
+    summary: typeof summary === 'string' ? readText(summary, 'summary') : '',
+    pending,
+    bundle: parseStudioBundle(row['bundle']),
+  };
+}
+
+/** 从模型回答里取出 JSON：容忍代码围栏和前后说明文字。 */
+export function extractStudioJson(text: string): unknown {
+  const trimmed = text.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const body = (fenced?.[1] ?? trimmed).trim();
+  const start = body.indexOf('{');
+  const end = body.lastIndexOf('}');
+  const candidate = start >= 0 && end > start ? body.slice(start, end + 1) : body;
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    fail('模型返回的不是有效 JSON，请重试。', 'GENERATION_INCOMPLETE');
+  }
+}
+
+const ANCHOR_PATTERN = /data-aiprd\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
+const TAG_PATTERN = /<[^>]*>/g;
+
+/** 只认真实标签上的 data-aiprd；脚本、样式、注释和正文里出现的字样不算锚点。 */
+export function studioAnchorsInHtml(html: string): Set<string> {
+  const markup = html
+    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[\s\S]*?<\/style>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '');
+  const found = new Set<string>();
+  for (const tag of markup.match(TAG_PATTERN) ?? []) {
+    const match = ANCHOR_PATTERN.exec(tag);
+    const value = (match?.[1] ?? match?.[2] ?? match?.[3] ?? '').trim();
+    if (value.length > 0) found.add(value);
+  }
+  return found;
+}
+
+/**
+ * 生成结果是候选：模型不能自己确认需求，已确认规则沿用人工结论；
+ * 旧规则编号保持不变，新规则接在最大编号之后；原型里找不到的锚点降级为纯文档规则。
+ */
+export function finalizeStudioBundle(
+  next: StudioBundle,
+  current: StudioBundle | null,
+): StudioBundle {
+  const previous = new Map<string, StudioRule>();
+  for (const rule of current?.rules ?? []) previous.set(rule.id, rule);
+
+  const anchors = studioAnchorsInHtml(next.html);
+  const usedNumbers = new Set<number>();
+  const usedAnchors = new Set<string>();
+  let nextNumber = Math.max(0, ...(current?.rules ?? []).map((rule) => rule.number)) + 1;
+
+  const rules = next.rules.map((rule) => {
+    const old = previous.get(rule.id);
+    let number = old?.number ?? nextNumber++;
+    if (usedNumbers.has(number)) number = nextNumber++;
+    usedNumbers.add(number);
+
+    let anchor = rule.anchor;
+    if (anchor.length > 0 && (!anchors.has(anchor) || usedAnchors.has(anchor))) anchor = '';
+    if (anchor.length > 0) usedAnchors.add(anchor);
+
+    // 人工确认过的规则沿用原状态；模型自己写的 confirmed 一律降为草稿。
+    const status = old ? old.status : rule.status === 'confirmed' ? 'draft' : rule.status;
+    return { ...rule, number, anchor, status };
+  });
+
+  return { ...next, rules };
+}
