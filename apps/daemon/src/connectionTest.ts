@@ -35,6 +35,7 @@ import {
   resolveSystemProxyEnv,
 } from '@open-design/platform';
 import { attachAcpSession } from './agent-protocol/index.js';
+import { openCodeSupportsFlag } from './runtimes/opencode-permissions.js';
 import { attachPiRpcSession } from './agent-protocol/index.js';
 import { attachDshProfileSession } from './agent-protocol/index.js';
 import { createClaudeStreamHandler } from './runtimes/claude-stream.js';
@@ -875,7 +876,11 @@ export function redactSecrets(
 }
 
 type ProviderConnectionInput = ProviderTestRequest & { signal?: AbortSignal };
-type AgentConnectionInput = AgentTestRequest & { signal?: AbortSignal };
+type AgentConnectionInput = AgentTestRequest & {
+  signal?: AbortSignal;
+  /** Resolved daemon data root, so the smoke test spawns with the same env as a real run. */
+  dataDir?: string;
+};
 
 function appendVersionedApiPath(baseUrl: string, suffix: string): string {
   const url = new URL(baseUrl);
@@ -2610,7 +2615,11 @@ async function testAgentConnectionInternal(
       // fail on unrelated user-installed OpenCode plugins. `opencode run
       // --pure` keeps the smoke test isolated while regular chat runs retain
       // the user's full plugin environment.
-      if ((input.agentId === 'opencode' || input.agentId === 'mimo') && !args.includes('--pure')) {
+      if (
+        (input.agentId === 'opencode' || input.agentId === 'mimo') &&
+        !args.includes('--pure') &&
+        openCodeSupportsFlag(input.agentId, 'pure')
+      ) {
         args.push('--pure');
       }
       if ((input.agentId === 'opencode' || input.agentId === 'mimo') && !args.includes('--title')) {
@@ -2640,6 +2649,7 @@ async function testAgentConnectionInternal(
       input.agentId,
       {
         ...process.env,
+        ...(input.dataDir ? { OD_DATA_DIR: input.dataDir } : {}),
         ...(def.env || {}),
       },
       configuredAgentEnv,

@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen Help Center — Frequently Asked Questions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: oklch(0.982 0.004 250);
+    --surface: oklch(1 0 0);
+    --fg: oklch(0.24 0.02 265);
+    --fg-soft: oklch(0.38 0.016 265);
+    --muted: oklch(0.53 0.015 265);
+    --border: oklch(0.905 0.008 265);
+    --border-strong: oklch(0.845 0.01 265);
+    --accent: oklch(0.52 0.16 258);
+    --accent-soft: oklch(0.96 0.03 258);
+    --ink: oklch(0.26 0.02 265);
+    --radius: 14px;
+    --ease: cubic-bezier(.23,1,.32,1);
+    --sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --serif: "Instrument Serif", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--fg);
+    font-family:var(--sans);
+    font-size:16px;
+    line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:820px;margin:0 auto;padding:0 24px}
+
+  /* ---------- brand row ---------- */
+  .topbar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:22px 0 0;
+  }
+  .brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-0.01em;font-size:15px}
+  .mark{
+    width:24px;height:24px;border-radius:7px;
+    background:var(--ink);
+    display:grid;place-items:center;
+  }
+  .mark::after{
+    content:"";width:8px;height:8px;border-radius:50%;
+    background:var(--surface);box-shadow:0 0 0 3px oklch(0.26 0.02 265 / .25);
+  }
+  .topbar a{
+    font-size:14px;font-weight:500;color:var(--fg-soft);text-decoration:none;
+    padding:8px 4px;border-radius:8px;
+  }
+  .topbar a:hover{color:var(--fg)}
+
+  /* ---------- header ---------- */
+  .hero{padding:64px 0 34px;text-align:center}
+  .eyebrow{
+    display:inline-block;font-size:11px;font-weight:600;letter-spacing:.09em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:18px;
+  }
+  h1{
+    font-family:var(--serif);
+    font-weight:400;
+    font-size:clamp(2.3rem,4.6vw,3.35rem);
+    line-height:1.12;
+    letter-spacing:-0.01em;
+    margin:0 0 16px;
+    color:var(--fg);
+  }
+  h1 em{font-style:italic;color:var(--fg-soft)}
+  .hero p{
+    margin:0 auto;max-width:46ch;color:var(--muted);font-size:16.5px;line-height:1.65;
+  }
+
+  /* ---------- search ---------- */
+  .search-wrap{position:relative;margin:30px auto 0;max-width:560px}
+  .search-icon{
+    position:absolute;left:18px;top:50%;transform:translateY(-50%);
+    width:18px;height:18px;color:var(--muted);pointer-events:none;
+  }
+  #faq-search{
+    width:100%;height:52px;
+    padding:0 46px 0 46px;
+    font:inherit;font-size:15.5px;color:var(--fg);
+    background:var(--surface);
+    border:1px solid var(--border-strong);
+    border-radius:12px;
+    box-shadow:0 1px 2px oklch(0.24 0.02 265 / .04);
+    transition:border-color .16s var(--ease), box-shadow .16s var(--ease);
+  }
+  #faq-search::placeholder{color:var(--muted)}
+  #faq-search:hover{border-color:var(--muted)}
+  #faq-search:focus{
+    outline:none;border-color:var(--ink);
+    box-shadow:0 0 0 3px oklch(0.26 0.02 265 / .10);
+  }
+  .clear-btn{
+    position:absolute;right:10px;top:50%;transform:translateY(-50%);
+    width:32px;height:32px;border:0;border-radius:8px;background:transparent;
+    color:var(--muted);cursor:pointer;display:none;place-items:center;
+  }
+  .clear-btn:hover{background:var(--bg);color:var(--fg)}
+
+  /* ---------- categories ---------- */
+  .cats{
+    display:flex;flex-wrap:wrap;gap:8px;justify-content:center;
+    margin:26px 0 8px;
+  }
+  .pill{
+    font:inherit;font-size:13.5px;font-weight:500;
+    padding:7px 15px;border-radius:999px;
+    border:1px solid var(--border-strong);
+    background:var(--surface);color:var(--fg-soft);
+    cursor:pointer;
+    transition:background .15s var(--ease), color .15s var(--ease), border-color .15s var(--ease);
+  }
+  .pill:hover{background:oklch(0.965 0.006 265);color:var(--fg);border-color:var(--muted)}
+  .pill[aria-pressed="true"]{
+    background:var(--ink);border-color:var(--ink);color:var(--surface);
+  }
+  .pill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  /* ---------- count ---------- */
+  .count{
+    text-align:center;font-size:13px;color:var(--muted);
+    margin:22px 0 10px;letter-spacing:.01em;min-height:20px;
+  }
+
+  /* ---------- accordion ---------- */
+  .faq-list{border-top:1px solid var(--border);margin-top:6px}
+  .faq-item{border-bottom:1px solid var(--border)}
+  .faq-item[hidden]{display:none}
+  .faq-q{
+    width:100%;display:flex;align-items:flex-start;gap:18px;justify-content:space-between;
+    padding:21px 4px;border:0;background:transparent;
+    font:inherit;font-size:16.5px;font-weight:600;line-height:1.45;
+    color:var(--fg);text-align:left;cursor:pointer;
+    transition:color .15s var(--ease);
+  }
+  .faq-q:hover{color:var(--accent)}
+  .faq-q:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+  .chev{
+    flex:0 0 auto;width:22px;height:22px;margin-top:3px;color:var(--muted);
+    transition:transform .24s var(--ease), color .15s var(--ease);
+  }
+  .faq-item.open .chev{transform:rotate(180deg);color:var(--fg)}
+  .faq-a{
+    display:grid;grid-template-rows:0fr;
+    transition:grid-template-rows .26s var(--ease);
+  }
+  .faq-item.open .faq-a{grid-template-rows:1fr}
+  .faq-a-inner{overflow:hidden}
+  .faq-a-inner > div{
+    padding:0 46px 24px 4px;
+    color:var(--fg-soft);font-size:15.5px;line-height:1.72;
+    max-width:66ch;
+  }
+  .faq-a-inner p{margin:0 0 12px}
+  .faq-a-inner p:last-child{margin-bottom:0}
+  .faq-a-inner ul{margin:0 0 12px;padding-left:20px}
+  .faq-a-inner li{margin-bottom:6px}
+  .faq-a-inner a{color:var(--fg);text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--border-strong)}
+  .faq-a-inner a:hover{text-decoration-color:var(--fg)}
+  .faq-a-inner strong{color:var(--fg);font-weight:600}
+
+  /* ---------- empty ---------- */
+  .empty{
+    display:none;text-align:center;padding:64px 20px 72px;
+    border-bottom:1px solid var(--border);
+  }
+  .empty.show{display:block}
+  .empty-glyph{
+    width:48px;height:48px;margin:0 auto 18px;border-radius:14px;
+    border:1px solid var(--border-strong);display:grid;place-items:center;color:var(--muted);
+    background:var(--surface);
+  }
+  .empty h2{font-family:var(--serif);font-weight:400;font-size:1.6rem;margin:0 0 8px;color:var(--fg)}
+  .empty p{margin:0 0 20px;color:var(--muted);font-size:15px}
+  .empty strong{color:var(--fg-soft)}
+  .ghost-btn{
+    font:inherit;font-size:14px;font-weight:600;padding:10px 18px;border-radius:10px;
+    border:1px solid var(--border-strong);background:var(--surface);color:var(--fg);cursor:pointer;
+    transition:background .15s var(--ease),border-color .15s var(--ease);
+  }
+  .ghost-btn:hover{background:oklch(0.965 0.006 265);border-color:var(--muted)}
+  .ghost-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  /* ---------- footer CTA ---------- */
+  .cta{
+    margin:56px 0 72px;
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:20px;
+    padding:40px 36px;
+    display:flex;align-items:center;justify-content:space-between;gap:28px;
+    flex-wrap:wrap;
+  }
+  .cta h2{
+    font-family:var(--serif);font-weight:400;font-size:1.75rem;line-height:1.2;
+    margin:0 0 6px;color:var(--fg);
+  }
+  .cta p{margin:0;color:var(--muted);font-size:15px}
+  .cta-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .cta .support-link{font-size:14px;color:var(--fg-soft);text-decoration:none;font-weight:500}
+  .cta .support-link:hover{text-decoration:underline;text-underline-offset:3px}
+  .primary{
+    font:inherit;font-size:14.5px;font-weight:600;letter-spacing:.01em;
+    padding:12px 22px;border-radius:11px;border:1px solid var(--ink);
+    background:var(--ink);color:var(--surface);cursor:pointer;text-decoration:none;
+    display:inline-flex;align-items:center;gap:8px;
+    transition:background .18s var(--ease),transform .18s var(--ease);
+  }
+  .primary:hover{background:oklch(0.34 0.022 265);transform:translateY(-1px)}
+  .primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+  .foot{padding:0 0 56px;text-align:center;font-size:12.5px;color:var(--muted)}
+  .foot span{margin:0 8px}
+
+  @media (max-width:600px){
+    .hero{padding:44px 0 26px}
+    .faq-q{font-size:15.5px;gap:12px;padding:18px 2px}
+    .faq-a-inner > div{padding:0 22px 22px 2px;font-size:15px}
+    .cta{padding:30px 24px;gap:20px}
+    .cats{gap:6px}
+    .pill{padding:6px 13px;font-size:13px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition-duration:.01ms !important;animation-duration:.01ms !important}
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="topbar" data-od-id="brand-bar">
+    <div class="brand"><span class="mark" aria-hidden="true"></span> Lumen</div>
+    <a href="#contact" data-od-id="topbar-contact">Contact support</a>
+  </header>
+
+  <section class="hero" data-od-id="hero">
+    <span class="eyebrow">Help Center</span>
+    <h1>Frequently asked <em>questions</em></h1>
+    <p>Answers about your workspace, billing, limits, and the things that go wrong. Search below, or start with a topic.</p>
+
+    <div class="search-wrap">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.6-3.6"></path>
+      </svg>
+      <input id="faq-search" type="search" placeholder="Search questions and answers…" aria-label="Search frequently asked questions" data-od-id="faq-search" autocomplete="off">
+      <button class="clear-btn" id="clear-search" type="button" aria-label="Clear search">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+      </button>
+    </div>
+  </section>
+
+  <nav class="cats" aria-label="Filter questions by category" data-od-id="category-filters">
+    <button class="pill" type="button" data-cat="all" aria-pressed="true">All</button>
+    <button class="pill" type="button" data-cat="getting-started" aria-pressed="false">Getting started</button>
+    <button class="pill" type="button" data-cat="account-billing" aria-pressed="false">Account &amp; billing</button>
+    <button class="pill" type="button" data-cat="plans-usage" aria-pressed="false">Plans &amp; usage</button>
+    <button class="pill" type="button" data-cat="troubleshooting" aria-pressed="false">Troubleshooting</button>
+  </nav>
+
+  <p class="count" id="result-count" role="status" aria-live="polite">16 questions</p>
+
+  <div class="faq-list" id="faq-list" data-od-id="faq-accordion">
+
+    <!-- Getting started -->
+    <div class="faq-item" data-category="getting-started">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-1" id="q-1">
+          What is Lumen?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-1" role="region" aria-labelledby="q-1">
+        <div class="faq-a-inner"><div>
+          <p>Lumen is a shared workspace where teams keep briefs, feedback, and decisions next to the work they belong to — instead of scattered across chat threads and slide decks.</p>
+          <p>Everything lives in one project: documents, comments, and the visual assets they describe.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="faq-item" data-category="getting-started">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-2" id="q-2">
+          How do I invite my team?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-2" role="region" aria-labelledby="q-2">
+        <div class="faq-a-inner"><div>
+          <p>Open <strong>Settings → Members</strong>, paste one or more email addresses, and choose a role. Admins can manage billing and members; editors can create and comment; viewers can read only.</p>
+          <p>Invitations expire after 14 days. You can resend or revoke them from the same screen.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="faq-item" data-category="getting-started">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-3" id="q-3">
+          Can I import documents I already have?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-3" role="region" aria-labelledby="q-3">
+        <div class="faq-a-inner"><div>
+          <p>Yes. Markdown files, Google Docs, and Notion exports can be imported from <strong>Project → Import</strong>. Headings, lists, links, and images are preserved; interactive embeds are converted to plain links.</p>
+          <p>Imports run in the background, so you can keep working while large files process.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="faq-item" data-category="getting-started">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-4" id="q-4">
+          Do I need to install anything?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-4" role="region" aria-labelledby="q-4">
+        <div class="faq-a-inner"><div>
+          <p>No. Lumen runs in any current browser. A desktop app for macOS and Windows is available if you want a dedicated window or offline access to recently opened projects.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- Account & billing -->
+    <div class="faq-item" data-category="account-billing">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-5" id="q-5">
+          How do I change or cancel my plan?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-5" role="region" aria-labelledby="q-5">
+        <div class="faq-a-inner"><div>
+          <p>Go to <strong>Settings → Billing → Change plan</strong>. Upgrades take effect immediately and are prorated; downgrades apply at the end of the current billing period.</p>
+          <p>Cancelling keeps your workspace active until the period ends, then moves it to the free plan — your data is retained, not deleted.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="faq-item" data-category="account-billing">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-6" id="q-6">
+          Which payment methods do you accept?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-6" role="region" aria-labelledby="q-6">
+        <div class="faq-a-inner"><div>
+          <p>Major credit and debit cards. Annual plans can also be paid by invoice with a bank transfer — choose <strong>Pay by invoice</strong> at checkout and we'll email the details.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="faq-item" data-category="account-billing">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-7" id="q-7">
+          How do refunds work?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-7" role="region" aria-labelledby="q-7">
+        <div class="faq-a-inner"><div>
+          <p>Annual plans are refundable in full within 30 days of purchase. Monthly charges are not refunded for partial periods, but cancelling stops the next renewal.</p>
+          <p>Request a refund from <strong>Settings → Billing → Invoices</strong>; approved refunds return to the original payment method within 5–10 business days.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="faq-item" data-category="account-billing">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-8" id="q-8">
+          How do I transfer ownership of a workspace?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-8" role="region" aria-labelledby="q-8">
+        <div class="faq-a-inner"><div>
+          <p>An owner opens <strong>Settings → Members</strong>, selects a current admin, and chooses <strong>Make owner</strong>. The new owner must accept by email within 7 days, after which the previous owner becomes an admin.</p>
+          <p>A workspace always has exactly one owner.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="faq-item" data-category="account-billing">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-9" id="q-9">
+          I forgot my password — how do I reset it?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-9" role="region" aria-labelledby="q-9">
+        <div class="faq-a-inner"><div>
+          <p>On the sign-in screen choose <strong>Forgot password</strong> and enter your email. The reset link arrives within a few minutes and is valid for one hour.</p>
+          <p>If you sign in with Google or another identity provider, reset the password there instead — Lumen has none stored for you.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- Plans & usage -->
+    <div class="faq-item" data-category="plans-usage">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-10" id="q-10">
+          What counts as a seat?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-10" role="region" aria-labelledby="q-10">
+        <div class="faq-a-inner"><div>
+          <p>Any member who can open the workspace — admins, editors, and viewers alike. Pending invitations do not count until they are accepted.</p>
+          <p>Guests invited to a single project count as seats on team plans but are free on the business plan.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="faq-item" data-category="plans-usage">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-11" id="q-11">
+          What happens when I reach my storage limit?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-11" role="region" aria-labelledby="q-11">
+        <div class="faq-a-inner"><div>
+          <p>You can still open, edit, and export everything — uploading new files is paused until you free space or upgrade. Deleted assets are kept in the trash for 30 days; clearing the trash reclaims their space immediately.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="faq-item" data-category="plans-usage">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-12" id="q-12">
+          Is there a free plan?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-12" role="region" aria-labelledby="q-12">
+        <div class="faq-a-inner"><div>
+          <p>Yes. The free plan covers up to 3 members and 2 GB of storage with no time limit. It does not include shared design systems, version history beyond 14 days, or priority support.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="faq-item" data-category="plans-usage">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-13" id="q-13">
+          Can I pay annually and save?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-13" role="region" aria-labelledby="q-13">
+        <div class="faq-a-inner"><div>
+          <p>Annual billing is roughly two months cheaper than paying monthly. You can switch at any time; the difference is credited to your next invoice.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- Troubleshooting -->
+    <div class="faq-item" data-category="troubleshooting">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-14" id="q-14">
+          Why can't I see a document someone shared with me?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-14" role="region" aria-labelledby="q-14">
+        <div class="faq-a-inner"><div>
+          <p>Most often you are signed in with a different account than the one that was invited. Check the avatar menu, then confirm with the sharer which email they used.</p>
+          <p>If the link says the document was moved, it may now sit in another project — ask the owner to reshare it from the document's <strong>Share</strong> panel.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="faq-item" data-category="troubleshooting">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-15" id="q-15">
+          My changes aren't saving. What should I do?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-15" role="region" aria-labelledby="q-15">
+        <div class="faq-a-inner"><div>
+          <p>The editor shows a small indicator in the header — <strong>Saved</strong>, <strong>Saving…</strong>, or <strong>Offline</strong>. If it is stuck, check your connection and reload the tab; unsent edits are restored from the local draft.</p>
+          <p>Persistent failures usually mean an expired session: sign out and back in, then reopen the document.</p>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="faq-item" data-category="troubleshooting">
+      <h3 style="margin:0">
+        <button class="faq-q" type="button" aria-expanded="false" aria-controls="a-16" id="q-16">
+          Does Lumen work offline?
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </h3>
+      <div class="faq-a" id="a-16" role="region" aria-labelledby="q-16">
+        <div class="faq-a-inner"><div>
+          <p>In the desktop app, documents you have opened recently are available offline and sync when you reconnect. In the browser, an open tab keeps working through short dropouts, but a full reload needs a connection.</p>
+        </div></div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="empty" id="empty-state" data-od-id="empty-state">
+    <div class="empty-glyph" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.6-3.6"></path></svg>
+    </div>
+    <h2>No questions match "<span id="empty-term"></span>"</h2>
+    <p>Try a shorter phrase, or browse every topic instead.</p>
+    <button class="ghost-btn" type="button" id="reset-filters">Show all questions</button>
+  </div>
+
+  <section class="cta" id="contact" data-od-id="footer-cta">
+    <div>
+      <h2>Still have questions?</h2>
+      <p>Our support team replies within one business day.</p>
+    </div>
+    <div class="cta-actions">
+      <a class="support-link" href="#contact">Read the full documentation</a>
+      <a class="primary" href="mailto:support@lumen.app">Email support</a>
+    </div>
+  </section>
+
+  <footer class="foot" data-od-id="footer">
+    <span>© 2026 Lumen</span><span>·</span><span>Help Center</span><span>·</span><span>Updated December 2026</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var list = document.getElementById('faq-list');
+  var items = Array.prototype.slice.call(list.querySelectorAll('.faq-item'));
+  var search = document.getElementById('faq-search');
+  var clearBtn = document.getElementById('clear-search');
+  var countEl = document.getElementById('result-count');
+  var emptyEl = document.getElementById('empty-state');
+  var emptyTerm = document.getElementById('empty-term');
+  var resetBtn = document.getElementById('reset-filters');
+  var pills = Array.prototype.slice.call(document.querySelectorAll('.pill'));
+  var cat = 'all';
+
+  function setOpen(item, open) {
+    var btn = item.querySelector('.faq-q');
+    item.classList.toggle('open', open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  // Accordion: delegated click keeps one handler for every question.
+  list.addEventListener('click', function (e) {
+    var btn = e.target.closest('.faq-q');
+    if (!btn) return;
+    var item = btn.closest('.faq-item');
+    setOpen(item, !item.classList.contains('open'));
+  });
+
+  function apply() {
+    var q = search.value.trim().toLowerCase();
+    var shown = 0;
+    items.forEach(function (item) {
+      var inCat = cat === 'all' || item.dataset.category === cat;
+      var text = item.textContent.toLowerCase();
+      var hit = inCat && (!q || text.indexOf(q) !== -1);
+      item.hidden = !hit;
+      if (hit) {
+        shown++;
+        if (q.length >= 2) setOpen(item, true); // reveal answers while searching
+      } else {
+        setOpen(item, false);
+      }
+    });
+
+    countEl.textContent = q
+      ? shown + ' of ' + items.length + ' questions'
+      : shown + ' question' + (shown === 1 ? '' : 's');
+
+    var none = shown === 0;
+    emptyEl.classList.toggle('show', none);
+    emptyTerm.textContent = search.value.trim();
+    clearBtn.style.display = q ? 'grid' : 'none';
+  }
+
+  pills.forEach(function (pill) {
+    pill.addEventListener('click', function () {
+      cat = pill.dataset.cat;
+      pills.forEach(function (p) { p.setAttribute('aria-pressed', p === pill ? 'true' : 'false'); });
+      apply();
+    });
+  });
+
+  search.addEventListener('input', apply);
+  search.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && search.value) { search.value = ''; apply(); }
+  });
+  clearBtn.addEventListener('click', function () { search.value = ''; apply(); search.focus(); });
+  resetBtn.addEventListener('click', function () {
+    search.value = '';
+    cat = 'all';
+    pills.forEach(function (p) { p.setAttribute('aria-pressed', p.dataset.cat === 'all' ? 'true' : 'false'); });
+    apply();
+    search.focus();
+  });
+
+  apply();
+})();
+</script>
+</body>
+</html>

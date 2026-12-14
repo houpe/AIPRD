@@ -733,4 +733,108 @@ describe('project file version routes', () => {
       expect(await second.json()).toMatchObject({ error: { code: 'VERSION_CONFLICT' } });
     });
   });
+
+  describe('copy version route', () => {
+    const prd = {
+      title: '登录页需求',
+      background: '旧页面没有校验',
+      goal: '补齐必填校验',
+      rules: [{
+        id: 'R-1',
+        number: 1,
+        title: '手机号必填',
+        detail: '提交前校验手机号为空',
+        acceptance: '手机号为空时阻止提交',
+        status: 'draft',
+        anchor: 'login-phone',
+      }],
+      nodes: [],
+      edges: [],
+      pending: false,
+      runId: 'run-copy-1',
+    };
+    const { runId: _copyRunId, ...prdPlain } = prd;
+    const html = '<html><body>copy me</body></html>';
+
+    async function seedVersion(projectId: string, fileName: string): Promise<{ id: string; contentDigest: string }> {
+      await writeProjectFile(projectId, fileName, html);
+      const listResponse = await fetch(`${baseUrl}/api/projects/${projectId}/files/${fileName}/versions`);
+      expect(listResponse.status).toBe(200);
+      const listed = (await listResponse.json()) as { prdBase: { versionId: string | null; digest: string } };
+      const createResponse = await fetch(`${baseUrl}/api/projects/${projectId}/files/${fileName}/versions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ source: 'manual', oneprd: prd, prdBase: listed.prdBase }),
+      });
+      expect(createResponse.status).toBe(200);
+      const created = (await createResponse.json()) as { version: { id: string; contentDigest: string } };
+      return created.version;
+    }
+
+    async function copyVersion(projectId: string, from: string, versionId: string, name: unknown): Promise<Response> {
+      return fetch(`${baseUrl}/api/projects/${projectId}/files/${from}/versions/${versionId}/copy`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+    }
+
+    it('copies a saved version and its oneprd into a sibling file and leaves the source alone', async () => {
+      const projectId = await createProject();
+      const sourceVersion = await seedVersion(projectId, 'pages/brand.html');
+
+      const response = await copyVersion(projectId, 'pages/brand.html', sourceVersion.id, 'pages/brand-copy.html');
+      expect(response.status).toBe(200);
+      const copied = (await response.json()) as {
+        file: { name: string; size: number };
+        version: { id: string; fileName: string; contentDigest: string };
+      };
+      expect(copied.file.name).toBe('pages/brand-copy.html');
+      expect(copied.file.size).toBe(html.length);
+      expect(copied.version.fileName).toBe('pages/brand-copy.html');
+      expect(copied.version.contentDigest).toBe(sourceVersion.contentDigest);
+      expect(copied.version.id).not.toBe(sourceVersion.id);
+
+      const sourceDetail = await fetch(
+        `${baseUrl}/api/projects/${projectId}/files/pages/brand.html/versions/${sourceVersion.id}`,
+      );
+      expect(sourceDetail.status).toBe(200);
+      expect(await sourceDetail.json()).toMatchObject({ content: html, oneprd: prdPlain });
+
+      const copyDetail = await fetch(
+        `${baseUrl}/api/projects/${projectId}/files/pages/brand-copy.html/versions/${copied.version.id}`,
+      );
+      expect(copyDetail.status).toBe(200);
+      expect(await copyDetail.json()).toMatchObject({ content: html, oneprd: prdPlain });
+
+      const sourceRaw = await fetch(`${baseUrl}/api/projects/${projectId}/raw/pages/brand.html`);
+      expect(await sourceRaw.text()).toBe(html);
+    });
+
+    it('refuses cross-folder targets, existing files and the source name itself', async () => {
+      const projectId = await createProject();
+      const sourceVersion = await seedVersion(projectId, 'brand.html');
+      await writeProjectFile(projectId, 'kicker.html', '<html><body>keep me</body></html>');
+
+      const crossFolder = await copyVersion(projectId, 'brand.html', sourceVersion.id, 'nested/brand.html');
+      expect(crossFolder.status).toBe(400);
+
+      const existing = await copyVersion(projectId, 'brand.html', sourceVersion.id, 'kicker.html');
+      expect(existing.status).toBe(409);
+      const kept = await fetch(`${baseUrl}/api/projects/${projectId}/raw/kicker.html`);
+      expect(await kept.text()).toBe('<html><body>keep me</body></html>');
+
+      const sameName = await copyVersion(projectId, 'brand.html', sourceVersion.id, 'brand.html');
+      expect(sameName.status).toBe(409);
+      const source = await fetch(`${baseUrl}/api/projects/${projectId}/raw/brand.html`);
+      expect(await source.text()).toBe(html);
+    });
+
+    it('returns 404 for an unknown source version', async () => {
+      const projectId = await createProject();
+      await writeProjectFile(projectId, 'brand.html', html);
+      const response = await copyVersion(projectId, 'brand.html', 'missing-version', 'brand-copy.html');
+      expect(response.status).toBe(404);
+    });
+  });
 });

@@ -223,20 +223,32 @@ async function fetchModels(
   if (!def.listModels) {
     return { models: def.fallbackModels, source: 'fallback' };
   }
-  try {
-    const { stdout } = await execAgentFile(resolvedBin, def.listModels.args, {
+  const attempt = async (args: string[]): Promise<RuntimeModelOption[] | null> => {
+    const { stdout } = await execAgentFile(resolvedBin, args, {
       env,
-      timeout: def.listModels.timeoutMs ?? 5000,
+      timeout: def.listModels!.timeoutMs ?? 5000,
       // Models lists from popular CLIs (e.g. opencode) easily exceed the
       // default 1MB buffer once you include every openrouter model. Bump
       // it so we don't truncate the listing.
       maxBuffer: 8 * 1024 * 1024,
     });
-    const parsed = def.listModels.parse(String(stdout));
+    const parsed = def.listModels!.parse(String(stdout));
+    return parsed && parsed.length > 0 ? parsed : null;
+  };
+  try {
+    let parsed: RuntimeModelOption[] | null = null;
+    try {
+      parsed = await attempt(def.listModels.args);
+    } catch {
+      parsed = null;
+    }
     // Empty / null parse result means the CLI didn't actually return a
     // usable list (e.g. cursor-agent's "No models available"); fall back
     // to the static hint so the picker isn't stuck on Default-only.
-    if (!parsed || parsed.length === 0) {
+    if (!parsed && def.listModels.fallbackArgs) {
+      parsed = await attempt(def.listModels.fallbackArgs).catch(() => null);
+    }
+    if (!parsed) {
       return { models: def.fallbackModels, source: 'fallback' };
     }
     return { models: mergeFallbackModelMetadata(def, parsed), source: 'live' };

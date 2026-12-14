@@ -165,7 +165,6 @@
 }
 
 .oneprd-rules,
-.oneprd-nodes,
 .oneprd-edges,
 .oneprd-versions {
   list-style: none;
@@ -177,7 +176,6 @@
 }
 
 .oneprd-rule,
-.oneprd-node,
 .oneprd-edge {
   display: flex;
   flex-direction: column;
@@ -201,6 +199,72 @@
 .oneprd-rule__no {
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
+}
+
+/* 流程图：SVG 画有向线和分支条件，节点是绝对定位的卡片。 */
+.oneprd-graph {
+  position: relative;
+  margin: 0 auto;
+}
+
+.oneprd-graph__edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  color: var(--border-strong);
+}
+
+.oneprd-graph__edges path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.oneprd-graph__edges text {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+
+.oneprd-graph__node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.oneprd-graph__node strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.oneprd-graph__node span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.oneprd-graph__node.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.oneprd-flow__card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
 
 .oneprd-rule__anchor {

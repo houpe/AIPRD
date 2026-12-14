@@ -297,6 +297,7 @@ import { Toast } from './Toast';
 import { OneprdEditor } from '../oneprd/OneprdEditor';
 import { OneprdTabs, type OneprdTab } from '../oneprd/OneprdTabs';
 import { oneprdEditorText } from '../oneprd/editor-i18n';
+import { prdDeliveryText } from '../oneprd/PrdDelivery.i18n';
 import {
   LocalizedExportError,
   exportFailureToast,
@@ -17972,6 +17973,20 @@ function HtmlViewer({
                         : undefined
                     }
                   >
+                    {file.kind === 'html' && !effectiveDeck && !viewerOnly ? (
+                      <Button
+                        className="share-menu-item"
+                        role="menuitem"
+                        disabled={streaming}
+                        onClick={() => {
+                          closeDeployMenu();
+                          if (!oneprdOpen || oneprdView !== 'history') activateOneprdTool('history');
+                        }}
+                      >
+                        <span className="share-menu-icon"><RemixIcon name="file-zip-line" size={15} /></span>
+                        onePRD · {prdDeliveryText(locale).title}
+                      </Button>
+                    ) : null}
                     {unifiedActionTab === 'share' && rawCanShare ? (
                       <>
                       <SharePanelHeader
@@ -18458,6 +18473,8 @@ function HtmlViewer({
               </div>
               {/* 常挂：关掉只隐藏，草稿不丢；打开文件时就能算出顶栏角标数。 */}
               <OneprdEditor
+                key={`${projectId}:${file.name}`}
+                onFileSaved={onFileSaved}
                 projectId={projectId}
                 path={file.name}
                 host={oneprdHost}

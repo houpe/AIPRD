@@ -1,4 +1,4 @@
-import { symlinkSync } from 'node:fs';
+import { existsSync, symlinkSync } from 'node:fs';
 import { test, vi } from 'vitest';
 import { homedir } from 'node:os';
 import { delimiter, dirname, relative, resolve } from 'node:path';
@@ -283,6 +283,24 @@ test('spawnEnvForAgent resolves system proxy env for each default agent launch',
     assert.equal(env.PATH, '/usr/bin');
   } finally {
     proxySpy.mockRestore();
+  }
+});
+
+test('spawnEnvForAgent gives byok-opencode a private config root', () => {
+  // The BYOK channel runs Vela's private OpenCode, whose v1 config schema
+  // strictly rejects the `providers` / `agents` keys the public v2 CLI writes
+  // to ~/.config/opencode/opencode.json. Pointing XDG_CONFIG_HOME at a
+  // daemon-owned directory keeps every BYOK run from dying on that file.
+  const dataDir = mkdtempSync(join(tmpdir(), 'od-byok-xdg-'));
+  try {
+    const env = spawnEnvForAgent('byok-opencode', { PATH: '/usr/bin', OD_DATA_DIR: dataDir });
+    assert.equal(env.XDG_CONFIG_HOME, join(dataDir, 'byok-opencode', 'config'));
+    assert.equal(existsSync(env.XDG_CONFIG_HOME ?? ''), true);
+    // The public-CLI channel keeps reading the user's own config.
+    const publicEnv = spawnEnvForAgent('opencode', { PATH: '/usr/bin', OD_DATA_DIR: dataDir });
+    assert.equal(publicEnv.XDG_CONFIG_HOME, undefined);
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
   }
 });
 

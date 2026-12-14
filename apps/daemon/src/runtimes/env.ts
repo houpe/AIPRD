@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -214,6 +215,17 @@ export function spawnEnvForAgent(
     // what the AMR path already does for its private OpenCode server.
     if (!env.OPENCODE_DISABLE_PROJECT_CONFIG?.trim()) {
       env.OPENCODE_DISABLE_PROJECT_CONFIG = 'true';
+    }
+    // The BYOK channel runs Vela's private OpenCode, whose v1 config schema
+    // strictly rejects the `providers` / `agents` keys the public v2 CLI writes
+    // to ~/.config/opencode/opencode.json ("Configuration is invalid"), so
+    // every run died before its first token. It ignores OPENCODE_CONFIG and
+    // OPENCODE_TEST_HOME, but honors XDG_CONFIG_HOME: a private config root
+    // leaves only the config the daemon injects.
+    if (agentId === 'byok-opencode' && !env.XDG_CONFIG_HOME?.trim() && env.OD_DATA_DIR?.trim()) {
+      const configDir = path.join(env.OD_DATA_DIR.trim(), 'byok-opencode', 'config');
+      mkdirSync(configDir, { recursive: true });
+      env.XDG_CONFIG_HOME = configDir;
     }
     return finalizeRuntimeEnv(env, sandboxRuntime);
   }

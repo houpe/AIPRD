@@ -1,0 +1,125 @@
+/* 页面目录：显示层分组和排序，视觉沿用设计文件面板的 section/row 排版。 */
+.oneprd-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 24px;
+}
+
+.oneprd-pages-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.oneprd-pages-search,
+.oneprd-pages-iteration,
+.oneprd-pages-newfolder input,
+.oneprd-page-ops select {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.oneprd-pages-search {
+  flex: 1 1 200px;
+  min-width: 160px;
+}
+
+.oneprd-pages-newfolder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.oneprd-pages-newfolder input {
+  width: 140px;
+}
+
+.oneprd-pages-notice {
+  margin: 0;
+  font-size: 12px;
+  color: var(--red);
+}
+
+.oneprd-pages-empty {
+  margin: 4px 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.oneprd-pages-group {
+  gap: 2px;
+}
+
+.oneprd-page-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  transition: background 140ms var(--ease-out);
+}
+
+.oneprd-page-row:hover {
+  background: var(--bg-subtle);
+}
+
+.oneprd-page-open {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.oneprd-page-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.oneprd-page-badge {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.oneprd-page-ops {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.oneprd-page-ops button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.oneprd-page-ops button:hover {
+  color: var(--text);
+  background: var(--bg-subtle);
+}

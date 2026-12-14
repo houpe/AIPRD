@@ -13,6 +13,7 @@ it('exports a selected HTML and PRD pair only from its own project', async () =>
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
   try {
+    expect((await fetch(`${url}/api/studio/designs`)).status).toBe(404);
     for (const id of [first, second]) {
       expect((await post('', { id, name: 'PRD integration' })).status).toBe(200);
       expect((await post(`/${id}/files`, { name, content: `<h1>original-${id}</h1>` })).status).toBe(200);

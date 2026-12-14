@@ -1,6 +1,6 @@
 // 清单/角标的纯函数：可见性判定、角标布局、草稿增删改。
 import type { ProjectPrd, StudioRule } from '@open-design/contracts/studio';
-import { anchorFits, createRule } from '../studio/canvas-model';
+import { anchorFits, createRule } from './flow-model';
 import type { OneprdRect } from './bridge';
 
 export type RuleVisibility = 'ok' | 'hidden' | 'duplicate' | 'missing' | 'document' | 'manual';

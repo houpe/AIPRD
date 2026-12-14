@@ -13,4 +13,11 @@ describe('onePRD bridge injection', () => {
   it('默认不注入', () => {
     expect(buildSrcdoc(html)).not.toContain('__oneprdBridge');
   });
+
+  it('没有 data-aiprd 的元素也能回退到 @ 选择器锚点', () => {
+    const srcdoc = buildSrcdoc(html, { aiprdBridge: true });
+    // 桥必须会用 nth-of-type 造选择器，并把锚点写回元素，手工标注才定位得到。
+    expect(srcdoc).toContain('nth-of-type');
+    expect(srcdoc).toContain("setAttribute('data-aiprd'");
+  });
 });

@@ -20,6 +20,12 @@ export interface PrdDeliveryText {
   destination: string;
   confirm: string;
   publishAction: string;
+  issuesLabel: string;
+  noIssues: string;
+  scopeLabel: string;
+  issueLimit: (max: number) => string;
+  httpsOnly: string;
+  hostLabel: string;
   addPage: string;
   pageFile: (index: number) => string;
   pageVersion: (index: number) => string;
@@ -45,6 +51,12 @@ const EN: PrdDeliveryText = {
   destination: 'Destination',
   confirm: 'I confirm the scope and destination',
   publishAction: 'Publish',
+  issuesLabel: 'Frozen review notes',
+  noIssues: 'No review notes were frozen.',
+  scopeLabel: 'Frozen pages',
+  issueLimit: (max) => `At most ${max} review notes, one per line. Trim before freezing.`,
+  httpsOnly: 'Publish needs an https:// destination.',
+  hostLabel: 'Publishing to',
   addPage: 'Add page',
   pageFile: (index) => `Page ${index} file`,
   pageVersion: (index) => `Page ${index} version`,
@@ -70,6 +82,12 @@ const ZH_CN: PrdDeliveryText = {
   destination: '目标地址',
   confirm: '我确认发布范围与目的地',
   publishAction: '发布',
+  issuesLabel: '冻结的评审事项',
+  noIssues: '没有冻结评审事项。',
+  scopeLabel: '冻结的页面范围',
+  issueLimit: (max) => `评审事项最多 ${max} 条，每行一条。请拆分后再冻结。`,
+  httpsOnly: '发布地址必须是 https:// 开头的地址。',
+  hostLabel: '将发布到',
   addPage: '添加页面',
   pageFile: (index) => `第 ${index} 页文件`,
   pageVersion: (index) => `第 ${index} 页版本`,
@@ -95,6 +113,12 @@ const ZH_TW: PrdDeliveryText = {
   destination: '目標位址',
   confirm: '我確認發佈範圍與目的地',
   publishAction: '發佈',
+  issuesLabel: '凍結的評審事項',
+  noIssues: '沒有凍結評審事項。',
+  scopeLabel: '凍結的頁面範圍',
+  issueLimit: (max) => `評審事項最多 ${max} 條，每行一條。請拆分後再凍結。`,
+  httpsOnly: '發佈位址必須是 https:// 開頭的位址。',
+  hostLabel: '將發佈到',
   addPage: '新增頁面',
   pageFile: (index) => `第 ${index} 頁檔案`,
   pageVersion: (index) => `第 ${index} 頁版本`,

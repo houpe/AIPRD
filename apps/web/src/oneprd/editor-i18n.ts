@@ -49,6 +49,7 @@ export interface OneprdEditorText {
   background: string;
   goal: string;
   acceptance: string;
+  status: string;
   statusDraft: string;
   statusConfirmed: string;
   statusQuestion: string;
@@ -114,6 +115,7 @@ const ZH_CN: OneprdEditorText = {
   background: '背景',
   goal: '目标',
   acceptance: '验收标准',
+  status: '状态',
   statusDraft: '草稿',
   statusConfirmed: '已确认',
   statusQuestion: '待确认',
@@ -179,6 +181,7 @@ const ZH_TW: OneprdEditorText = {
   background: '背景',
   goal: '目標',
   acceptance: '驗收標準',
+  status: '狀態',
   statusDraft: '草稿',
   statusConfirmed: '已確認',
   statusQuestion: '待確認',
@@ -244,6 +247,7 @@ const EN: OneprdEditorText = {
   background: 'Background',
   goal: 'Goal',
   acceptance: 'Acceptance',
+  status: 'Status',
   statusDraft: 'Draft',
   statusConfirmed: 'Confirmed',
   statusQuestion: 'Question',

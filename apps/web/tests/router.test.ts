@@ -24,6 +24,11 @@ function roundTrip(route: Route): Route {
 }
 
 describe('parseRoute / buildPath (issue #1505)', () => {
+  it('treats the retired standalone workbench like any unknown path', () => {
+    expect(parseRoute('/studio/')).toEqual(parseRoute('/'));
+    expect(parseRoute('/studio')).toEqual(parseRoute('/'));
+  });
+
   it('parses the home route', () => {
     expect(parseRoute('/')).toEqual({ kind: 'home', view: 'home' });
     expect(parseRoute('')).toEqual({ kind: 'home', view: 'home' });

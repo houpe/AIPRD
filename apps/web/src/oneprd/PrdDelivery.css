@@ -120,6 +120,29 @@
   color: var(--text-strong);
 }
 
+.prd-delivery__scope {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.prd-delivery__scope li.prd-delivery__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  cursor: default;
+}
+
+.prd-delivery__issues {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text);
+}
+
 .prd-delivery__alert {
   margin: 0;
   padding: 8px 10px;

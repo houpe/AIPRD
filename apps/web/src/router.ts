@@ -71,9 +71,7 @@ export type Route =
   // browser tab can join the same project and appear in the presence overlay.
   | { kind: 'collab-demo'; projectId: string | null }
   // Community template gallery — browse and remix shared design templates.
-  | { kind: 'community' }
-  // Studio — onePRD-style design workbench (prototype + rules + flow).
-  | { kind: 'studio' };
+  | { kind: 'community' };
 
 export function parseRoute(pathname: string): Route {
   const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean);
@@ -168,7 +166,6 @@ export function parseRoute(pathname: string): Route {
   //   /marketplace/<pluginId> → detail page (PluginDetailView)
   // Aliases to /plugins remain reserved for the public site (spec §13);
   // in-app we keep /marketplace canonical.
-  if (parts[0] === 'studio') return { kind: 'studio' };
   if (parts[0] === 'marketplace' || parts[0] === 'plugins') {
     if (parts[1]) {
       return { kind: 'marketplace-detail', pluginId: decodeURIComponent(parts[1]) };
@@ -205,7 +202,6 @@ export function buildPath(route: Route): string {
     return route.projectId ? `/collab-demo/${encodeURIComponent(route.projectId)}` : '/collab-demo';
   }
   if (route.kind === 'community') return '/community';
-  if (route.kind === 'studio') return '/studio';
   if (route.kind === 'design-system-create') return '/design-systems/create';
   if (route.kind === 'design-system-detail') {
     return `/design-systems/${encodeURIComponent(route.designSystemId)}`;

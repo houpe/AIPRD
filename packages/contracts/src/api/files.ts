@@ -147,6 +147,16 @@ export interface RestoreProjectFileVersionResponse {
   versionWarning?: ProjectFileVersionWarning;
 }
 
+export interface CopyProjectFileVersionRequest {
+  /** 目标文件相对项目根路径；必须与源文件同目录，避免复制后资源路径失效。 */
+  name: string;
+}
+
+export interface CopyProjectFileVersionResponse {
+  file: ProjectFile;
+  version: ProjectFileVersion;
+}
+
 export interface ProjectFoldersResponse {
   folders: ProjectFolder[];
 }

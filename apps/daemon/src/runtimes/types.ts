@@ -99,6 +99,9 @@ export type RuntimeCapabilityMap = Record<string, boolean>;
 
 export type RuntimeListModels = {
   args: string[];
+  // Retried when `args` fails or parses empty, for CLIs that dropped or never
+  // had a richer listing flag (opencode 2.x has no `models --verbose`).
+  fallbackArgs?: string[];
   timeoutMs?: number;
   parse: (stdout: string) => RuntimeModelOption[] | null;
 };

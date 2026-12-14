@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useWorkspaceContext } from '../collab/useWorkspaceContext';
 import { workspaceProjectHeaders } from '../collab/workspace-identity';
@@ -24,8 +24,30 @@ type DeliverySummary = {
 type PageRow = { path: string; versionId: string };
 type VersionRow = { id: string; version: number };
 type ProjectFile = { name: string; path?: string; kind: string };
+type DeliveryDetail = {
+  issues: string[];
+  pages: { path: string; versionId: string; title: string }[];
+};
+
+// The daemon drops lines past 50 when freezing; the panel blocks first so
+// nothing is lost without the author knowing.
+const ISSUE_LIMIT = 50;
 
 const filePathOf = (file: ProjectFile) => file.path ?? file.name;
+const pathSegments = (filePath: string) => filePath.split('/').map(encodeURIComponent).join('/');
+const issueLines = (notes: string) =>
+  notes
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+const isHttpsDestination = (url: string): boolean => {
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' && parsed.hostname.length > 0;
+  } catch {
+    return false;
+  }
+};
 const latestId = (rows: VersionRow[]) =>
   [...rows].sort((left, right) => right.version - left.version)[0]?.id ?? '';
 const stemOf = (filePath: string) =>
@@ -61,6 +83,7 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
   const [freezeName, setFreezeName] = useState('');
   const [notes, setNotes] = useState('');
   const [selected, setSelected] = useState<DeliverySummary | null>(null);
+  const [detail, setDetail] = useState<{ for: string; body: DeliveryDetail } | null>(null);
   const [destination, setDestination] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [publishedUrl, setPublishedUrl] = useState('');
@@ -84,13 +107,38 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
   }, [base, request]);
 
   const loadVersions = useCallback(async (filePath: string) => {
+    // Version routes match the raw path, so only the segments are escaped; a
+    // whole-path encodeURIComponent would turn `pages/a.html` into one segment.
     const response = await request(
-      `/api/projects/${encodeURIComponent(projectId)}/files/${encodeURIComponent(filePath)}/versions`,
+      `/api/projects/${encodeURIComponent(projectId)}/files/${pathSegments(filePath)}/versions`,
     );
     const body = (await response.json()) as { versions: VersionRow[] };
     setVersions((previous) => ({ ...previous, [filePath]: body.versions }));
     return body.versions;
   }, [projectId, request]);
+
+  const detailSeq = useRef(0);
+  const openDelivery = useCallback(async (summary: DeliverySummary) => {
+    setSelected(summary);
+    setDetail(null);
+    setPublishedUrl('');
+    setConfirmed(false);
+    const seq = ++detailSeq.current;
+    try {
+      const response = await request(`${base}/deliveries/${encodeURIComponent(summary.id)}`);
+      const body = (await response.json()) as Partial<DeliveryDetail>;
+      if (seq !== detailSeq.current) return;
+      const pages = Array.isArray(body.pages) ? body.pages : [];
+      setDetail({
+        for: summary.id,
+        body: { issues: Array.isArray(body.issues) ? body.issues : [], pages },
+      });
+      // A page's version label is its saved version number, not the internal id.
+      await Promise.allSettled(pages.map((page) => loadVersions(page.path)));
+    } catch (failure) {
+      if (seq === detailSeq.current) setError((failure as Error).message);
+    }
+  }, [base, loadVersions, request]);
 
   // A different file or version is a different delivery target: nothing picked
   // for the previous one may carry over.
@@ -100,6 +148,7 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
     setFreezeName('');
     setNotes('');
     setSelected(null);
+    setDetail(null);
     setDestination('');
     setConfirmed(false);
     setPublishedUrl('');
@@ -226,6 +275,8 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
 
   const submitFreeze = async () => {
     if (rows.length === 0 || rows.some((row) => !row.path || !row.versionId)) return;
+    const issues = issueLines(notes);
+    if (issues.length > ISSUE_LIMIT) return;
     setBusy(true);
     setError('');
     try {
@@ -233,17 +284,14 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
         method: 'POST',
         body: JSON.stringify({
           name: freezeName,
-          issues: notes.trim() ? [notes.trim()] : [],
+          issues,
           pages: rows.map((row) => ({ path: row.path, versionId: row.versionId })),
         }),
       });
       const created = (await response.json()) as DeliverySummary;
-      setSelected(created);
-      setPublishedUrl('');
-      setConfirmed(false);
       setFreezing(false);
       setRows([]);
-      await loadDeliveries();
+      await Promise.all([openDelivery(created), loadDeliveries()]);
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -252,7 +300,7 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
   };
 
   const publish = async () => {
-    if (!selected || !destination.trim() || !confirmed) return;
+    if (!selected || !isHttpsDestination(destination) || !confirmed) return;
     setBusy(true);
     setError('');
     try {
@@ -276,6 +324,14 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
     () => (files.includes(currentPath) ? files : [currentPath, ...files]),
     [files, currentPath],
   );
+  const issues = issueLines(notes);
+  const tooManyIssues = issues.length > ISSUE_LIMIT;
+  const destinationOk = isHttpsDestination(destination);
+  const destinationHost = destinationOk ? new URL(destination.trim()).hostname : '';
+  const versionLabel = (row: { path: string; versionId: string }) => {
+    const saved = (versions[row.path] ?? []).find((entry) => entry.id === row.versionId);
+    return saved ? `v${saved.version}` : row.versionId;
+  };
 
   return (
     <section className="prd-delivery" aria-label={text.title}>
@@ -365,11 +421,14 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
             <button
               type="button"
               onClick={() => void submitFreeze()}
-              disabled={busy || rows.some((row) => !row.path || !row.versionId)}
+              disabled={busy || tooManyIssues || rows.some((row) => !row.path || !row.versionId)}
             >
               {text.freeze}
             </button>
           </div>
+          {tooManyIssues ? (
+            <p className="prd-delivery__hint">{text.issueLimit(ISSUE_LIMIT)}</p>
+          ) : null}
         </div>
       ) : null}
 
@@ -385,11 +444,7 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
                   type="button"
                   className="prd-delivery__item"
                   aria-current={selected?.id === delivery.id}
-                  onClick={() => {
-                    setSelected(delivery);
-                    setPublishedUrl('');
-                    setConfirmed(false);
-                  }}
+                  onClick={() => void openDelivery(delivery)}
                 >
                   {delivery.name}
                   <span className="prd-delivery__hint"> · {delivery.pageCount}</span>
@@ -405,6 +460,32 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
           <a href={reviewHref} target="_blank" rel="noreferrer">
             {text.review}
           </a>
+
+          {detail && detail.for === selected.id ? (
+            <div className="prd-delivery__scope" aria-label={text.scopeLabel}>
+              <p className="prd-delivery__label">{text.issuesLabel}</p>
+              {detail.body.issues.length === 0 ? (
+                <p className="prd-delivery__hint">{text.noIssues}</p>
+              ) : (
+                <ul className="prd-delivery__issues">
+                  {detail.body.issues.map((issue, index) => (
+                    <li key={`${index}-${issue}`}>{issue}</li>
+                  ))}
+                </ul>
+              )}
+              <p className="prd-delivery__label">{text.scopeLabel}</p>
+              <ul className="prd-delivery__list">
+                {detail.body.pages.map((page) => (
+                  <li className="prd-delivery__item" key={`${page.path}-${page.versionId}`}>
+                    <span>{page.title}</span>
+                    <span className="prd-delivery__hint">{page.path}</span>
+                    <span className="prd-delivery__hint">{versionLabel(page)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
           <p className="prd-delivery__label">{text.publishTitle}</p>
           <label>
             {text.destination}
@@ -418,6 +499,14 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
               }}
             />
           </label>
+          {destination.trim() && !destinationOk ? (
+            <p className="prd-delivery__hint">{text.httpsOnly}</p>
+          ) : null}
+          {destinationHost ? (
+            <p className="prd-delivery__hint">
+              {text.hostLabel} <strong>{destinationHost}</strong>
+            </p>
+          ) : null}
           <label className="prd-delivery__check">
             <input
               type="checkbox"
@@ -429,7 +518,7 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
           <button
             type="button"
             onClick={() => void publish()}
-            disabled={busy || !confirmed || !destination.trim()}
+            disabled={busy || !confirmed || !destinationOk}
           >
             {text.publishAction}
           </button>

@@ -120,6 +120,10 @@ export const opencodeAgentDef = {
     // (devin, hermes, kiro, kilo, kimi, trae-cli, vibe, reasonix).
     listModels: {
       args: ['models', '--verbose'],
+      // opencode 2.x dropped `models --verbose` (exit 1, prints help). Plain
+      // `models` still lists the full `provider/model` catalog there; only the
+      // variant metadata is lost, and 2.x encodes variants in the model id.
+      fallbackArgs: ['models'],
       parse: parseOpenCodeModels,
       timeoutMs: 15_000,
     },
@@ -142,7 +146,7 @@ export const opencodeAgentDef = {
         'json',
       ];
       appendOpenCodePermissionBypass(args, 'opencode');
-      appendOpenCodeWorkspaceDir(args, runtimeContext.cwd);
+      appendOpenCodeWorkspaceDir(args, runtimeContext.cwd, 'opencode');
       // Capture-style resume: OpenCode mints its own session id (reported on
       // the stream as `sessionID`, e.g. `ses_...`). On a follow-up turn the
       // daemon continues that session with `-s <id>` instead of re-sending the

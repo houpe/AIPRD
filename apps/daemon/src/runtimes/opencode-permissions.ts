@@ -11,6 +11,11 @@ export const OPENCODE_PERMISSION_CAPABILITY = {
   helpArgs: ['run', '--help'],
   capabilityFlags: {
     [OPENCODE_SKIP_PERMISSIONS_FLAG]: 'skipPermissions',
+    // OpenCode 2.x dropped `run --dir` (directory is a top-level positional
+    // there) and rejects the flag, so pin only on builds that advertise it.
+    [OPENCODE_WORKSPACE_DIR_FLAG]: 'workspaceDir',
+    // Dropped in 2.x as well; only the connection test appends it.
+    '--pure': 'pure',
   },
 } satisfies Pick<RuntimeAgentDef, 'helpArgs' | 'capabilityFlags'>;
 
@@ -18,6 +23,10 @@ export function appendOpenCodePermissionBypass(args: string[], agentId: string):
   if (agentCapabilities.get(agentId)?.skipPermissions) {
     args.push(OPENCODE_SKIP_PERMISSIONS_FLAG);
   }
+}
+
+export function openCodeSupportsFlag(agentId: string, capability: string): boolean {
+  return agentCapabilities.get(agentId)?.[capability] === true;
 }
 
 export interface OpenCodeEditBaseResolution {
@@ -113,8 +122,10 @@ async function nearestGitAncestor(from: string): Promise<string | null> {
 export function appendOpenCodeWorkspaceDir(
   args: string[],
   cwd: string | null | undefined,
+  agentId: string,
 ): void {
   if (typeof cwd !== 'string' || cwd.length === 0) return;
+  if (!openCodeSupportsFlag(agentId, 'workspaceDir')) return;
   args.push(OPENCODE_WORKSPACE_DIR_FLAG, cwd);
 }
 

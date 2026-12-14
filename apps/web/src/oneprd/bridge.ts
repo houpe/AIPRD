@@ -29,6 +29,41 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
     }
   }
 
+  function simpleId(node) {
+    var id = node && node.getAttribute ? node.getAttribute('id') : '';
+    return id && /^[A-Za-z][\\w-]*$/.test(id) ? id : '';
+  }
+
+  // <seg> = 标签名，同名兄弟多于一个时带 nth-of-type(n)。
+  function segOf(node) {
+    var tag = node.tagName.toLowerCase(), count = 0, index = 0;
+    var parent = node.parentElement;
+    if (parent) {
+      for (var i = 0; i < parent.children.length; i++) {
+        var child = parent.children[i];
+        if (child.tagName !== node.tagName) continue;
+        count++;
+        if (child === node) index = count;
+      }
+    }
+    return count > 1 ? tag + ':nth-of-type(' + index + ')' : tag;
+  }
+
+  // 没有 data-aiprd 的元素回退到 @ 选择器，优先最近的稳定 id。
+  function pathOf(el) {
+    var parts = [], node = el, scope = '';
+    while (node && node.nodeType === 1) {
+      var id = simpleId(node);
+      if (id) { scope = '#' + id; break; }
+      if (node === document.body) { parts.unshift('body'); break; }
+      parts.unshift(segOf(node));
+      node = node.parentElement;
+    }
+    var chain = parts.join('>');
+    if (!chain) return scope ? '@' + scope : '';
+    return scope ? '@' + scope + ' ' + chain : '@' + chain;
+  }
+
   function report() {
     var rects = anchors.map(function (anchor) {
       var list = matches(anchor);
@@ -81,22 +116,26 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
   document.addEventListener('mouseover', function (event) {
     if (!picking) return;
     clearHover();
-    var node = owns(event.target);
+    var node = owns(event.target) || (event.target && event.target.nodeType === 1 ? event.target : null);
     if (node) node.setAttribute('data-oneprd-hover', '');
   }, true);
 
   document.addEventListener('click', function (event) {
     if (!picking) return;
-    var node = owns(event.target);
+    var owned = owns(event.target);
+    var target = owned || (event.target && event.target.nodeType === 1 ? event.target : null);
     event.preventDefault();
     event.stopPropagation();
     clearHover();
     picking = false;
     document.documentElement.removeAttribute('data-oneprd-pick');
-    parent.postMessage({
-      type: 'oneprd:picked',
-      anchor: node ? node.getAttribute('data-aiprd') || '' : '',
-    }, '*');
+    var anchor = owned ? owned.getAttribute('data-aiprd') || '' : '';
+    // 手工标注：没有 data-aiprd 就生成 @ 选择器并写回元素，后续定位复用同一个锚点。
+    if (!anchor && target) {
+      anchor = pathOf(target);
+      if (anchor) target.setAttribute('data-aiprd', anchor);
+    }
+    parent.postMessage({ type: 'oneprd:picked', anchor: anchor }, '*');
   }, true);
 
   window.addEventListener('message', function (event) {

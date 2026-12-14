@@ -164,7 +164,9 @@ export const REVIEW_SCRIPT = `(function () {
       if (cards[i].rule.anchor === payload.anchor) { showRule(cards[i].rule); return; }
     }
   });
-  if (pages[0]) showPage(0);
+  var target = /^#page=([1-9][0-9]*)$/.exec(window.location.hash);
+  var first = target ? Number(target[1]) - 1 : 0;
+  showPage(first < pages.length ? first : 0);
 })();`;
 
 function escapeHtml(value: string): string {

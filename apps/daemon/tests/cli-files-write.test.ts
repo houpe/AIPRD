@@ -128,6 +128,29 @@ describe('od files write / upload (ESM require regression)', () => {
     expect(stub.requests).toHaveLength(0);
   });
 
+  it('`files copy-version` POSTs the target name to the version copy route', async () => {
+    const result = await runCli([
+      'files',
+      'copy-version',
+      'proj-1',
+      'pages/brand.html',
+      'version-1',
+      '--name',
+      'pages/brand-copy.html',
+      '--json',
+      '--daemon-url',
+      stub.baseUrl,
+    ]);
+
+    expect(result.code).toBe(0);
+    expect(stub.requests).toHaveLength(1);
+    const req = stub.requests[0]!;
+    expect(req.method).toBe('POST');
+    expect(req.url).toBe('/api/projects/proj-1/files/pages/brand.html/versions/version-1/copy');
+    expect(JSON.parse(req.body)).toEqual({ name: 'pages/brand-copy.html' });
+    expect(JSON.parse(result.stdout)).toMatchObject({ file: { name: 'stub-echo' } });
+  });
+
   it('`files write` streams stdin into POST /api/projects/:id/files as utf8', async () => {
     const result = await runCli(
       ['files', 'write', 'proj-1', 'notes/brief.md', '--daemon-url', stub.baseUrl],

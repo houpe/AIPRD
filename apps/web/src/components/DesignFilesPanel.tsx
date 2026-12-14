@@ -14,6 +14,9 @@ import {
   workspaceProjectHeaders,
 } from '../collab/workspace-identity';
 import { useProjectCollabContext } from '../collab/collab-context';
+import { OneprdPagesPanel } from '../oneprd/OneprdPagesPanel';
+import { htmlPageDocs } from '../oneprd/page-library';
+import { pageDirectoryText } from '../oneprd/page-i18n';
 import { buildSrcdoc } from '../runtime/srcdoc';
 import type { LiveArtifactWorkspaceEntry, ProjectFile, ProjectFileKind, ProjectFolder } from '../types';
 import {
@@ -525,6 +528,7 @@ export function DesignFilesPanel({
 }: Props) {
   const { workspaceContext } = useProjectCollabContext();
   const t = useT();
+  const pageText = pageDirectoryText(useI18n().locale);
   const analytics = useAnalytics();
   // The page the run is currently building, if it has produced one. Only HTML
   // qualifies: there is nothing to watch take shape in a markdown file or an
@@ -667,6 +671,13 @@ export function DesignFilesPanel({
 
   const pluginFolders = useMemo(() => getPluginFolderCandidates(files), [files]);
 
+  // Pages directory is a project-root view: nested HTML counts, so it only
+  // appears at the root (same recursive listing the root already shows).
+  const pageDirectory = useMemo(
+    () => (currentDir === '' ? htmlPageDocs(files) : []),
+    [currentDir, files],
+  );
+
   // Category tabs: the panel shows one group at a time behind a tab bar
   // instead of stacking every section into one long list. A tab exists only
   // when its group has content at the current level, so an empty category
@@ -690,6 +701,9 @@ export function DesignFilesPanel({
         count: dirsAtCurrentDir.length,
       });
     }
+    if (pageDirectory.length > 0) {
+      tabs.push({ id: 'oneprd-pages', label: pageText.title, count: pageDirectory.length });
+    }
     for (const [category, sectionFiles] of sections) {
       tabs.push({
         id: `cat:${category}`,
@@ -698,7 +712,7 @@ export function DesignFilesPanel({
       });
     }
     return tabs;
-  }, [liveArtifacts, pluginFolders, dirsAtCurrentDir, sections, t]);
+  }, [liveArtifacts, pluginFolders, dirsAtCurrentDir, pageDirectory, sections, pageText.title, t]);
   // Pages are the primary artifact — land on them by default. Derived (not
   // synced through an effect) so a picked tab that empties out (last file
   // deleted, directory change) falls back instantly without a stale frame.
@@ -1877,6 +1891,16 @@ export function DesignFilesPanel({
               {resolvedTab === 'folders' ? (
                 <div className="df-section" key="folders">
                   {dirsAtCurrentDir.map((d) => renderDirRow(d))}
+                </div>
+              ) : null}
+              {resolvedTab === 'oneprd-pages' ? (
+                <div className="df-section" key="oneprd-pages">
+                  <OneprdPagesPanel
+                    projectId={projectId}
+                    files={files}
+                    onOpenPage={onOpenFile}
+                    viewerOnly={viewerOnly}
+                  />
                 </div>
               ) : null}
               {sections.map(([category, sectionFiles]) =>

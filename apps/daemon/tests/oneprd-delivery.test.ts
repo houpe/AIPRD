@@ -5,6 +5,7 @@ import express from 'express';
 import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync, renameSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -14,6 +15,12 @@ import type { ProjectPrd } from '@open-design/contracts/studio';
 import type { PrdRoutesContext } from '../src/routes/project/oneprd.js';
 import { registerPrdRoutes } from '../src/routes/project/oneprd.js';
 import { createProjectFileVersion } from '../src/project-file-versions.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom') as {
+  JSDOM: new (html: string, options: { url: string; runScripts: 'dangerously' }) => {
+    window: { document: { querySelector(selector: 'iframe'): { srcdoc: string } | null }; close(): void };
+  };
+};
 
 const PROJECT_ID = 'oneprd-fixture';
 const HTML_A_V1 =
@@ -166,6 +173,14 @@ describe('onePRD frozen delivery', () => {
     expect(first).toContain('规则B');
     expect(first).toContain('规则A');
     expect(first).toContain('费率口径待确认');
+    for (const [hash, marker] of [['#page=2', 'a-v1-marker'], ['#page=99', 'b-v2-marker']] as const) {
+      const dom = new JSDOM(first, { url: `${baseUrl}/${hash}`, runScripts: 'dangerously' });
+      try {
+        expect(dom.window.document.querySelector('iframe')?.srcdoc).toContain(marker);
+      } finally {
+        dom.window.close();
+      }
+    }
 
     const projectDir = path.join(projectsRoot, PROJECT_ID);
     await writeFile(path.join(projectDir, 'a.html'), HTML_A_NEW);

@@ -396,6 +396,7 @@ export function registerChatRoutes(app: Express, ctx: RegisterChatRoutesDeps) {
             model: safeModel ?? undefined,
             reasoning: safeReasoning,
             serviceTier: safeServiceTier,
+            dataDir: ctx.paths.RUNTIME_DATA_DIR,
             agentCliEnv:
               body.agentCliEnv && typeof body.agentCliEnv === 'object'
                 ? body.agentCliEnv

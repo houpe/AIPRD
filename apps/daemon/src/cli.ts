@@ -9197,6 +9197,8 @@ async function runFiles(args) {
                                                Save the current HTML as a version.
   od files version-restore <projectId> <relpath> <versionId>
                                                Restore a saved HTML as a new current version.
+  od files copy-version <projectId> <relpath> <versionId> --name <relpath>
+                                               Copy a saved HTML version into a sibling file.
 
 Common options:
   --daemon-url <url>   OpenDesign daemon HTTP base.
@@ -9460,6 +9462,28 @@ Common options:
       if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
       if (data?.versionWarning?.message) console.error(`[files] warning: ${data.versionWarning.message}`);
       console.log(`[files] restored ${rel} as version ${data?.version?.version ?? data?.version?.id ?? '-'}`);
+      return;
+    }
+    case 'copy-version': {
+      const positional = positionalArgs(rest, PROJECT_RESOURCE_STRING_FLAGS);
+      const [id, rel, versionId] = positional;
+      const targetName = typeof flags.name === 'string' ? flags.name : '';
+      if (!id || !rel || !versionId || !targetName) {
+        console.error('Usage: od files copy-version <projectId> <relpath> <versionId> --name <relpath> [--json]');
+        process.exit(2);
+      }
+      const resp = await fetch(
+        `${base}/api/projects/${encodeURIComponent(id)}/files/${encodeProjectRelpath(rel)}/versions/${encodeURIComponent(versionId)}/copy`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...workspaceHeaders },
+          body: JSON.stringify({ name: targetName }),
+        },
+      );
+      if (!resp.ok) return structuredHttpFailure(resp, 'project-not-found');
+      const data = await resp.json();
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(`[files] copied ${rel} version ${versionId} to ${data?.file?.name ?? targetName}`);
       return;
     }
     default:

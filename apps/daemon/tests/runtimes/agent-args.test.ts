@@ -244,9 +244,25 @@ test('opencode pins its workspace to the project cwd', () => {
   // repository, so a development install (daemon data dir under the checkout)
   // made OpenCode adopt the whole Open Design repository as the workspace: it
   // wrote the deliverable at the repository root, the project stayed empty, and
-  // the Run reported `no_artifact`.
-  const args = opencode.buildArgs('design a dashboard', [], [], {}, { cwd: '/projects/p1' });
-  assert.deepEqual(args, ['run', '--format', 'json', '--dir', '/projects/p1']);
+  // the Run reported `no_artifact`. OpenCode 2.x dropped `run --dir`, so the
+  // flag follows the help probe.
+  agentCapabilities.set('opencode', { workspaceDir: true });
+  try {
+    const args = opencode.buildArgs('design a dashboard', [], [], {}, { cwd: '/projects/p1' });
+    assert.deepEqual(args, ['run', '--format', 'json', '--dir', '/projects/p1']);
+  } finally {
+    agentCapabilities.delete('opencode');
+  }
+});
+
+test('opencode omits --dir on builds whose help lacks it', () => {
+  agentCapabilities.set('opencode', { workspaceDir: false });
+  try {
+    const args = opencode.buildArgs('design a dashboard', [], [], {}, { cwd: '/projects/p1' });
+    assert.equal(args.includes('--dir'), false);
+  } finally {
+    agentCapabilities.delete('opencode');
+  }
 });
 
 test('opencode omits --dir for a run with no project directory', () => {

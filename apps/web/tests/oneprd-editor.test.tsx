@@ -242,6 +242,7 @@ describe('oneprd editor', () => {
     fireEvent.click(within(first).getByText('删除'));
     expect(screen.getByText('已解除 1 个流程节点引用')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: '流程' }));
+    fireEvent.click(screen.getByRole('button', { name: /开始/ }));
     expect(screen.queryByRole('button', { name: /加一/ })).toBeNull();
     expect(screen.getByDisplayValue('开始')).toBeTruthy();
   });
@@ -447,10 +448,13 @@ describe('oneprd editor', () => {
     mount();
     await screen.findByDisplayValue('加一');
     fireEvent.click(screen.getByRole('tab', { name: '流程' }));
+    fireEvent.click(screen.getByRole('button', { name: /开始/ }));
     expect(screen.getByDisplayValue('开始')).toBeTruthy();
-    fireEvent.click(within(screen.getByDisplayValue('开始').closest('li') as HTMLElement).getByText('删除节点'));
+    expect(screen.getByText('下一步')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '删除节点' }));
     expect(screen.queryByText('下一步')).toBeNull();
     expect(screen.queryByDisplayValue('开始')).toBeNull();
+    expect(screen.queryByRole('button', { name: /开始/ })).toBeNull();
   });
 
   it('点角标直接定位到对应规则行', async () => {
@@ -578,5 +582,81 @@ describe('oneprd editor', () => {
     const row = screen.getByDisplayValue('隐藏项').closest('li') as HTMLElement;
     fireEvent.click(within(row).getByText('删除'));
     await waitFor(() => expect(screen.getByRole('tab', { name: /需求标注\s*3/ })).toBeTruthy());
+  });
+});
+
+describe('流程图与标注增强', () => {
+  const branchPrd = () =>
+    prd({
+      nodes: [
+        { id: 'n1', label: '开始', ruleIds: ['r1'] },
+        { id: 'n2', label: '审核', ruleIds: [] },
+        { id: 'n3', label: '结束', ruleIds: [] },
+        { id: 'n4', label: '孤立步骤', ruleIds: ['r4'] },
+      ],
+      edges: [
+        { from: 'n1', to: 'n2', label: '超过 5000' },
+        { from: 'n2', to: 'n3', label: '通过' },
+        { from: 'n3', to: 'n2', label: '驳回' },
+      ],
+    });
+
+  const mountBranch = async () => {
+    respond = (url, init) => {
+      if (url.endsWith('/versions') && (!init || init.method !== 'POST')) {
+        return ok({ file: { name: 'index.html' }, versions: [version('v1', 1)], prdBase });
+      }
+      if (url.includes('/versions/v1')) return ok({ version: version('v1', 1), content: '', oneprd: branchPrd() });
+      return defaultRespond(url, init);
+    };
+    mount();
+    await screen.findByDisplayValue('加一');
+    fireEvent.click(screen.getByRole('tab', { name: '流程' }));
+  };
+
+  it('画出有向分支、循环和孤立节点，并在线上显示分支条件', async () => {
+    await mountBranch();
+    // 分支条件在连线上（SVG text），不是输入框里的值。
+    expect(screen.getByText('超过 5000')).toBeTruthy();
+    expect(screen.getByText('通过')).toBeTruthy();
+    expect(screen.getByText('驳回')).toBeTruthy();
+    // 环上的节点和孤立节点都要出现，不能漏画。
+    expect(screen.getByRole('button', { name: /审核/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /孤立步骤/ })).toBeTruthy();
+  });
+
+  it('点流程节点能看到关联规则，点规则定位到原型元素', async () => {
+    await mountBranch();
+    const frame = document.querySelector('iframe') as HTMLIFrameElement;
+    const spy = vi.spyOn(frame.contentWindow as Window, 'postMessage');
+    fireEvent.click(screen.getByRole('button', { name: /开始/ }));
+    fireEvent.click(screen.getByRole('button', { name: /加一/ }));
+    expect(
+      spy.mock.calls.some(
+        ([message]) =>
+          (message as { type?: string; anchor?: string })?.type === 'oneprd:focus' &&
+          (message as { anchor?: string }).anchor === 'a1',
+      ),
+    ).toBe(true);
+  });
+
+  it('关联规则没有锚点时只展示，不猜定位目标', async () => {
+    await mountBranch();
+    // r4 是文档规则，没有锚点，只展示文字、不给定位按钮。
+    fireEvent.click(screen.getByRole('button', { name: /孤立步骤/ }));
+    expect(screen.getByText('#4 文档规则').closest('button')).toBeNull();
+    // r1 有锚点，可以点。
+    fireEvent.click(screen.getByRole('button', { name: /开始/ }));
+    expect(screen.getByText('#1 加一').closest('button')).not.toBeNull();
+  });
+
+  it('规则状态在清单里可以直接修改', async () => {
+    mount();
+    await screen.findByDisplayValue('加一');
+    const row = screen.getByDisplayValue('加一').closest('li') as HTMLElement;
+    const status = within(row).getByLabelText('状态 1') as HTMLSelectElement;
+    expect(status.value).toBe('confirmed');
+    fireEvent.change(status, { target: { value: 'question' } });
+    expect((within(row).getByLabelText('状态 1') as HTMLSelectElement).value).toBe('question');
   });
 });

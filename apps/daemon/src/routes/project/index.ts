@@ -81,9 +81,11 @@ import {
   isProjectFileVersionPath,
   listProjectFileVersions,
   markProjectFileVersionStoreDeleted,
+  projectFileVersionContentDigest,
   readProjectFileVersion,
   renameProjectFileVersionStore,
   withProjectFileVersionLock,
+  type CreateProjectFileVersionOptions,
 } from '../../project-file-versions.js';
 import {
   createUserDesignSystem,
@@ -7758,6 +7760,95 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
       };
       res.json(body);
     } catch (err: any) {
+      const status = err && err.code === 'ENOENT' ? 404 : 400;
+      sendApiError(
+        res,
+        status,
+        status === 404 ? 'VERSION_NOT_FOUND' : 'BAD_REQUEST',
+        String(err?.message || err),
+      );
+    }
+  });
+
+  app.post(/^\/api\/projects\/([^/]+)\/files\/(.+)\/versions\/([^/]+)\/copy$/u, async (req, res) => {
+    try {
+      const params = req.params as unknown as { 0?: string; 1?: string; 2?: string };
+      const projectId = String(params[0] ?? '');
+      const fileName = String(params[1] ?? '');
+      const versionId = String(params[2] ?? '');
+      if (rejectInternalVersionPath(res, fileName)) return;
+      const project = getProject(db, projectId);
+      if (!project) {
+        return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
+      }
+      if (!await enforceWorkspaceProjectMutation(
+        req,
+        res,
+        sendApiError,
+        getWorkspaceProject,
+        getWorkspaceProjectByProjectId,
+        db,
+        project.id,
+        'writeFiles',
+      )) return;
+      if (!/\.html?$/i.test(fileName)) {
+        return sendApiError(res, 400, 'BAD_REQUEST', 'versions are only available for HTML files');
+      }
+      const targetName = sanitizePath(typeof req.body?.name === 'string' ? req.body.name : '');
+      if (!/\.html?$/i.test(targetName)) {
+        return sendApiError(res, 400, 'BAD_REQUEST', 'target must be an HTML file');
+      }
+      if (rejectInternalVersionPath(res, targetName)) return;
+      // 副本必须留在源文件目录，否则相对资源路径整片失效。
+      if (path.posix.dirname(targetName) !== path.posix.dirname(fileName)) {
+        return sendApiError(res, 400, 'BAD_REQUEST', 'target must be in the same folder as the source file');
+      }
+      const source = await readProjectFileVersion(
+        PROJECTS_DIR,
+        project.id,
+        fileName,
+        versionId,
+        project.metadata,
+      );
+      const { file, version } = await withProjectFileVersionLock(
+        PROJECTS_DIR,
+        project.id,
+        targetName,
+        project.metadata,
+        async (versionLock) => {
+          const file = await writeProjectFile(
+            PROJECTS_DIR,
+            project.id,
+            targetName,
+            Buffer.from(source.content, 'utf8'),
+            { overwrite: false },
+            project.metadata,
+          );
+          const versionOptions: CreateProjectFileVersionOptions = {
+            source: 'manual',
+            promptSource: 'manual',
+          };
+          if (source.oneprd) {
+            versionOptions.oneprd = source.oneprd;
+            versionOptions.prdBase = {
+              versionId: null,
+              digest: projectFileVersionContentDigest(source.content),
+            };
+          }
+          const version = await versionLock.createVersion(source.content, versionOptions);
+          return { file, version };
+        },
+      );
+      /** @type {import('@open-design/contracts').CopyProjectFileVersionResponse} */
+      const body = { file, version };
+      res.json(body);
+    } catch (err: any) {
+      if (err && err.code === 'EEXIST') {
+        return sendApiError(res, 409, 'FILE_EXISTS', 'file already exists');
+      }
+      if (err && err.code === 'ECONFLICT') {
+        return sendApiError(res, 409, 'VERSION_CONFLICT', String(err?.message || err));
+      }
       const status = err && err.code === 'ENOENT' ? 404 : 400;
       sendApiError(
         res,

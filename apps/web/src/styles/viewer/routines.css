@@ -3002,15 +3002,27 @@
   border: none;
   border-radius: var(--radius-lg);
   box-shadow: none;
-  /* Same effect as the top tab strip: no fill, no frost of its own — the
-     ground (app wash in the browser, wallpaper vibrancy on desktop) shows
-     through identically in the strip, the gutter, and these cards, so the
-     whole shell reads as one continuous material. Veil tokens return to
-     solid surfaces under reduced transparency (app-wash.css). */
+  /* No fill, no frost of its own — the ground (app wash in the browser,
+     wallpaper vibrancy on desktop) shows through identically in the strip,
+     the gutter, and these cards. Veil tokens return to solid surfaces under
+     reduced transparency (app-wash.css). Light paints the home content card
+     instead (below). */
   background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   overflow: hidden;
+}
+/* Light (the only shipped theme): the home content card's material
+   (EntryShell.module.css) — a warm surface and a whisper shadow — so the
+   workspace reads as its own card beside the flat chat column. The pane's
+   structural whites step aside so that one surface shows; chips, buttons and
+   file cards inside keep theirs. onePRD: without it the split was invisible. */
+html[data-theme='light'] .app .workspace {
+  background: #fcfaf9;
+  box-shadow: 0 1px 1px rgb(0 0 0 / 8%);
+}
+html[data-theme='light'] .app :is(.ws-tabs-shell, .ws-body, .df-panel, .df-main, .df-body, .df-empty) {
+  background: transparent;
 }
 /* Focus mode hides the chat card, so the workspace is the only card — give it
    the 8px left gap back (in split mode the left is 0 to keep the inter-card gap

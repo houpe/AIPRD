@@ -8810,6 +8810,15 @@ describe('FileViewer SVG artifacts', () => {
     expect(markup).not.toContain('dangerouslySetInnerHTML');
   });
 
+  it('opens onePRD delivery from the project HTML Share menu', async () => {
+    const file = baseFile({ name: 'index.html', path: 'index.html', mime: 'text/html', kind: 'html' });
+    render(<FileViewer projectId="project-1" projectKind="prototype" file={file}
+      liveHtml="<html><body><h1>Hello</h1></body></html>" />);
+    await openUnifiedShareTab();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Freeze and deliver/i }));
+    expect((await screen.findByRole('tab', { name: 'History' })).getAttribute('aria-selected')).toBe('true');
+  });
+
   it('does not expose Save as template from the Share menu', async () => {
     const promptSpy = vi.spyOn(window, 'prompt');
     const file = baseFile({

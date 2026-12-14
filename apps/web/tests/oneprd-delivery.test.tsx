@@ -268,6 +268,124 @@ describe('PrdDelivery', () => {
     );
   });
 
+  it('splits the review notes into one issue per line', async () => {
+    responds = (url, init) => {
+      if (url.includes('/files/')) return ok({ file: {}, versions: [{ id: 'v2', version: 2 }] });
+      if (
+        url.endsWith('/deliveries')
+        && url.includes('/oneprd/')
+        && init?.method !== 'POST'
+      ) {
+        return ok({ deliveries: [] });
+      }
+      return ok({ id: 'd1', name: '', createdAt: 1, issues: [], pages: [] });
+    };
+    renderDelivery('v2');
+    fireEvent.click(screen.getByRole('button', { name: 'Freeze iteration' }));
+    await screen.findByLabelText('Page 1 version');
+    fireEvent.change(screen.getByLabelText('Review notes'), {
+      target: { value: '审批\n\n  退款  \n' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Freeze' }));
+
+    await waitFor(() => expect(oneprdPosts()).toHaveLength(1));
+    expect(JSON.parse(String(oneprdPosts()[0]!.init!.body)).issues).toEqual(['审批', '退款']);
+  });
+
+  it('refuses to freeze more than 50 issues instead of dropping lines silently', async () => {
+    responds = (url) => {
+      if (url.includes('/files/')) return ok({ file: {}, versions: [{ id: 'v2', version: 2 }] });
+      return ok({ deliveries: [] });
+    };
+    renderDelivery('v2');
+    fireEvent.click(screen.getByRole('button', { name: 'Freeze iteration' }));
+    await screen.findByLabelText('Page 1 version');
+    const notes = screen.getByLabelText('Review notes');
+    const lines = (count: number) =>
+      Array.from({ length: count }, (_line, index) => `问题${index + 1}`).join('\n');
+
+    fireEvent.change(notes, { target: { value: lines(51) } });
+    expect((screen.getByRole('button', { name: 'Freeze' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/At most 50/)).toBeTruthy();
+
+    fireEvent.change(notes, { target: { value: lines(50) } });
+    expect((screen.getByRole('button', { name: 'Freeze' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
+  it('shows the frozen iteration scope read-only from the delivery endpoint', async () => {
+    responds = (url) => {
+      if (url.endsWith('/files/pages/a.html/versions')) {
+        return ok({ file: {}, versions: [{ id: 'v1', version: 1 }, { id: 'v3', version: 3 }] });
+      }
+      if (url.endsWith('/files/pages/b.html/versions')) {
+        return ok({ file: {}, versions: [{ id: 'b2', version: 2 }] });
+      }
+      if (url.endsWith('/oneprd/deliveries')) {
+        return ok({ deliveries: [{ id: 'd1', name: '迭代一', pageCount: 2, pages: [] }] });
+      }
+      if (url.endsWith('/oneprd/deliveries/d1')) {
+        return ok({
+          id: 'd1',
+          name: '迭代一',
+          createdAt: 1,
+          issues: ['审批', '退款'],
+          pages: [
+            { path: 'pages/a.html', versionId: 'v1', title: '首页' },
+            { path: 'pages/b.html', versionId: 'b2', title: '列表' },
+          ],
+        });
+      }
+      return ok({});
+    };
+    renderDelivery('v2');
+    fireEvent.click(await screen.findByRole('button', { name: /迭代一/ }));
+
+    expect(await screen.findByText('退款')).toBeTruthy();
+    expect(screen.getByText('首页')).toBeTruthy();
+    expect(screen.getByText('pages/b.html')).toBeTruthy();
+    expect(screen.getByText('v1')).toBeTruthy();
+    expect(screen.getByText('v2')).toBeTruthy();
+    expect(screen.queryByLabelText('Page 1 version')).toBeNull();
+    expect(calls.some((call) => call.url === '/api/projects/p1/oneprd/deliveries/d1')).toBe(true);
+  });
+
+  it('requires an https destination and shows its host before publishing', async () => {
+    responds = (url) => {
+      if (url.endsWith('/oneprd/deliveries')) {
+        return ok({ deliveries: [{ id: 'd1', name: '迭代一', pageCount: 1, pages: [] }] });
+      }
+      return ok({});
+    };
+    renderDelivery('v2');
+    fireEvent.click(await screen.findByRole('button', { name: /迭代一/ }));
+    const destination = screen.getByLabelText('Destination');
+
+    fireEvent.change(destination, { target: { value: 'http://cdn.example.com/a.html' } });
+    expect(screen.getByText(/https:\/\//)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    fireEvent.change(destination, { target: { value: 'https://cdn.example.com/a.html' } });
+    expect(screen.getByText('cdn.example.com')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('I confirm the scope and destination'));
+    expect((screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
+  it('asks for versions of a nested path without escaping the separators', async () => {
+    renderDelivery('v2');
+    fireEvent.click(screen.getByRole('button', { name: 'Freeze iteration' }));
+    await waitFor(() =>
+      expect(calls.some((call) => call.url === '/api/projects/p1/files/pages/a.html/versions')).toBe(
+        true,
+      ),
+    );
+  });
+
   it('renders the host locale copy', async () => {
     render(
       <I18nProvider initial="zh-CN">

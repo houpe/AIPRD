@@ -45,6 +45,7 @@ import { listProviderModels } from '../src/integrations/provider-models.js';
 import { readVelaCredentialRevision } from '../src/integrations/vela.js';
 import { startServer } from '../src/server.js';
 import { getRememberedLiveModels, rememberLiveModels } from '../src/runtimes/models.js';
+import { agentCapabilities } from '../src/runtimes/capabilities.js';
 import { amrModelLoadingCache } from '../src/runtimes/amr-model-cache.js';
 import { buildAmrModelCacheKey } from '../src/runtimes/amr-model-probe.js';
 
@@ -3927,6 +3928,11 @@ process.stdin.on('end', () => {
 });
 `,
         async () => {
+          // `--dir` and `--pure` follow the `run --help` capability probe:
+          // OpenCode 2.x dropped both flags and rejects them with exit 1. The
+          // fake CLI never answers that probe, so declare what a 1.x build
+          // advertises.
+          agentCapabilities.set('opencode', { workspaceDir: true, pure: true });
           const res = await realFetch(`${baseUrl}/api/test/connection`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
