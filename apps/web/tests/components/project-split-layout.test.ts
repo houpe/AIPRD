@@ -22,9 +22,10 @@ afterEach(() => {
 });
 
 describe('resolveProjectSplitLayout', () => {
-  it('takes the equal split when nothing was saved', () => {
+  it('takes 30% of the split when nothing was saved', () => {
     const layout = resolveProjectSplitLayout(1280, { width: DEFAULT_CHAT_PANEL_WIDTH, customized: false });
-    expect(layout.chatPanelWidth).toBe(638);
+    // 30% of (1280 - 4 handle) = 382.8, rounded.
+    expect(layout.chatPanelWidth).toBe(383);
     expect(layout.workspacePanelTrack).toBe('minmax(400px, 1fr)');
   });
 

@@ -16,6 +16,8 @@ import type { CSSProperties } from 'react';
 
 export const CHAT_PANEL_WIDTH_STORAGE_KEY = 'open-design.project.chatPanelWidth';
 export const DEFAULT_CHAT_PANEL_WIDTH = 460;
+/** Share of the split width the chat column takes when the user has not dragged it. */
+export const DEFAULT_CHAT_PANEL_FRACTION = 0.3;
 export const MIN_CHAT_PANEL_WIDTH = 345;
 export const FALLBACK_MAX_CHAT_PANEL_WIDTH = 720;
 export const MIN_WORKSPACE_PANEL_WIDTH = 400;
@@ -71,8 +73,8 @@ export function clampChatPanelWidth(
 
 export function defaultChatPanelWidthForSplit(splitWidth: number): number {
   if (!Number.isFinite(splitWidth) || splitWidth <= 0) return DEFAULT_CHAT_PANEL_WIDTH;
-  const equalHalf = (splitWidth - SPLIT_RESIZE_HANDLE_WIDTH) / 2;
-  return clampChatPanelWidth(equalHalf, maxChatPanelWidthForSplit(splitWidth));
+  const preferred = (splitWidth - SPLIT_RESIZE_HANDLE_WIDTH) * DEFAULT_CHAT_PANEL_FRACTION;
+  return clampChatPanelWidth(preferred, maxChatPanelWidthForSplit(splitWidth));
 }
 
 export function workspacePanelTrackForMinWidth(workspacePanelMinWidth: number): string {
@@ -123,7 +125,7 @@ export interface ProjectSplitLayout {
  * the creation frame that precedes it — must resolve its first-paint width
  * through this function with the same inputs, so the column does not move
  * when one surface hands over to the other (OPEND-3207). A saved width wins
- * at every container size; otherwise the column takes the equal split,
+ * at every container size; otherwise the column takes 30% of the split,
  * clamped to what the container allows.
  */
 export function resolveProjectSplitLayout(
