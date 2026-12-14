@@ -1,0 +1,10 @@
+{
+  "diagnosticInstanceId": "37b6a674-2f9c-44c6-8695-a8e2a66cef06",
+  "diagnosticBuildId": "a6e43afd-b2c0-4536-8d88-c72b69dd7c9b",
+  "pid": 34558,
+  "port": 52255,
+  "baseUrl": "http://127.0.0.1:52255",
+  "signature": "3aa6cb118270c4e8d4becff5a1ef71e27451efa867ec99dd9a5df07d17292b49",
+  "token": "44824e983d9e6b383f57145c4bb43c303fa629329a783434ec2bcdfeb88ed8f5",
+  "rootDir": "/Users/houpe/开发项目新/AIPRD"
+}

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "includeDirectories": [
+    "src/pages"
+  ],
+  "excludeDirectories": [
+    "node_modules",
+    "dist",
+    ".protolink/tmp",
+    "src/pages/welcome/data",
+    "src/pages/welcome/styles",
+    "src/pages/welcome/assets",
+    "src/pages/activity-detail-pc/data",
+    "src/pages/activity-detail-pc/styles",
+    "src/pages/activity-detail-pc/assets",
+    "src/pages/activity-detail-pc/components",
+    "src/pages/activity-detail-pc/hooks",
+    "src/pages/activity-detail/data",
+    "src/pages/activity-detail/styles",
+    "src/pages/activity-detail/assets",
+    "src/pages/activity-detail/components",
+    "src/pages/activity-detail/hooks"
+  ],
+  "pageNameMap": {
+    "src/pages/welcome/index.tsx": "欢迎使用 ProtoLink",
+    "src/pages/activity-detail-pc/index.tsx": "【示例】活动详情页（电脑端）",
+    "src/pages/activity-detail/index.tsx": "【示例】活动详情页（移动端）"
+  },
+  "notes": "PM prototype pages are multi-entry directories. Keep page files together; derive requirement sidecars only from spec.md or explicit PM input."
+}

@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "ok": true,
+  "severity": "ok",
+  "diagnosticSummary": {
+    "ok": true,
+    "severity": "ok",
+    "summary": "已发现 3 个页面，另有 11 个候选记录。",
+    "nextSteps": [
+      "继续使用 `list-pages` 或 `preview` 查看当前已发现页面。"
+    ],
+    "suggestedCommands": [
+      "protolink inspect-pages --json",
+      "protolink preview"
+    ],
+    "source": "page-discovery"
+  },
+  "rootDir": "/Users/houpe/开发项目新/AIPRD",
+  "scannedAt": "2026-12-13T16:24:42.862Z",
+  "pageMode": {
+    "effective": "none",
+    "source": "not-configured",
+    "routes": []
+  },
+  "config": {
+    "includeDirectories": [
+      "src/pages"
+    ],
+    "excludeDirectories": [
+      "node_modules",
+      "dist",
+      "coverage",
+      ".git",
+      ".claude",
+      ".protolink",
+      "test",
+      "node_modules",
+      "dist",
+      ".protolink/tmp",
+      "src/pages/welcome/data",
+      "src/pages/welcome/styles",
+      "src/pages/welcome/assets",
+      "src/pages/activity-detail-pc/data",
+      "src/pages/activity-detail-pc/styles",
+      "src/pages/activity-detail-pc/assets",
+      "src/pages/activity-detail-pc/components",
+      "src/pages/activity-detail-pc/hooks",
+      "src/pages/activity-detail/data",
+      "src/pages/activity-detail/styles",
+      "src/pages/activity-detail/assets",
+      "src/pages/activity-detail/components",
+      "src/pages/activity-detail/hooks"
+    ],
+    "configSource": "protolink.pages.json"
+  },
+  "summary": {
+    "discoveredPageCount": 3,
+    "candidateCount": 11,
+    "excludedCandidateCount": 8,
+    "warningCount": 0
+  },
+  "discoveredPages": [
+    {
+      "id": "src-pages-activity-detail-pc-index",
+      "name": "【示例】活动详情页（电脑端）",
+      "relativePath": "src/pages/activity-detail-pc/index.tsx",
+      "sourceKind": "file"
+    },
+    {
+      "id": "src-pages-activity-detail-index",
+      "name": "【示例】活动详情页（移动端）",
+      "relativePath": "src/pages/activity-detail/index.tsx",
+      "sourceKind": "file"
+    },
+    {
+      "id": "src-pages-welcome-index",
+      "name": "欢迎使用 ProtoLink",
+      "relativePath": "src/pages/welcome/index.tsx",
+      "sourceKind": "file"
+    }
+  ],
+  "candidates": [
+    {
+      "id": "src-pages-activity-detail-pc-index",
+      "relativePath": "src/pages/activity-detail-pc/index.tsx",
+      "candidateKind": "module-file",
+      "status": "accepted",
+      "reasonCode": "accepted-file-page",
+      "reason": "该候选已进入 ProtoLink 页面列表。",
+      "inferredName": "【示例】活动详情页（电脑端）",
+      "sourceKind": "file"
+    },
+    {
+      "id": "src-pages-activity-detail-index",
+      "relativePath": "src/pages/activity-detail/index.tsx",
+      "candidateKind": "module-file",
+      "status": "accepted",
+      "reasonCode": "accepted-file-page",
+      "reason": "该候选已进入 ProtoLink 页面列表。",
+      "inferredName": "【示例】活动详情页（移动端）",
+      "sourceKind": "file"
+    },
+    {
+      "id": "src-pages-welcome-index",
+      "relativePath": "src/pages/welcome/index.tsx",
+      "candidateKind": "module-file",
+      "status": "accepted",
+      "reasonCode": "accepted-file-page",
+      "reason": "该候选已进入 ProtoLink 页面列表。",
+      "inferredName": "欢迎使用 ProtoLink",
+      "sourceKind": "file"
+    },
+    {
+      "relativePath": "src/pages/activity-detail/data/activityDetailMock.ts",
+      "candidateKind": "module-file",
+      "status": "excluded",
+      "reasonCode": "excluded-directory",
+      "reason": "该候选位于页面发现排除目录中。",
+      "suggestedAction": "如需纳入页面列表，请调整 protolink.pages.json 的 excludeDirectories。",
+      "suggestedFiles": [
+        "protolink.pages.json"
+      ],
+      "safeToAutoFix": false,
+      "id": "src-pages-activity-detail-data-activitydetailmock-ts-excluded-directory",
+      "suggestedPrompt": "请根据以下 ProtoLink 页面发现诊断修复页面发现配置。\n目标文件：protolink.pages.json\n候选路径：src/pages/activity-detail/data/activityDetailMock.ts\n原因代码：excluded-directory\n建议动作：如需纳入页面列表，请调整 protolink.pages.json 的 excludeDirectories。\n请优先检查 protolink.pages.json 的 includeDirectories / excludeDirectories / pageNameMap。\n只修改与该候选路径直接相关的配置或页面入口，不要改 unrelated 页面、业务逻辑或发布配置。\n验收命令：运行 `protolink inspect-pages --json`，确认该页面进入 discoveredPages 或候选原因已消失。"
+    },
+    {
+      "relativePath": "src/pages/activity-detail/index.html",
+      "candidateKind": "html-file",
+      "status": "excluded",
+      "reasonCode": "excluded-html-module-shell",
+      "reason": "该 HTML 文件是模块页面入口壳，已由它引用的模块入口进入页面列表。",
+      "id": "src-pages-activity-detail-index-html-excluded-html-module-shell"
+    },
+    {
+      "relativePath": "src/pages/activity-detail/protolink.requirements.ts",
+      "candidateKind": "module-file",
+      "status": "excluded",
+      "reasonCode": "excluded-requirement-sidecar",
+      "reason": "该文件是需求 sidecar 或历史归档，不参与页面发现。",
+      "id": "src-pages-activity-detail-protolink-requirements-ts-excluded-requirement-sidecar"
+    },
+    {
+      "relativePath": "src/pages/activity-detail-pc/components/RequirementMarker.tsx",
+      "candidateKind": "module-file",
+      "status": "excluded",
+      "reasonCode": "excluded-directory",
+      "reason": "该候选位于页面发现排除目录中。",
+      "suggestedAction": "如需纳入页面列表，请调整 protolink.pages.json 的 excludeDirectories。",
+      "suggestedFiles": [
+        "protolink.pages.json"
+      ],
+      "safeToAutoFix": false,
+      "id": "src-pages-activity-detail-pc-components-requirementmarker-tsx-excluded-directory",
+      "suggestedPrompt": "请根据以下 ProtoLink 页面发现诊断修复页面发现配置。\n目标文件：protolink.pages.json\n候选路径：src/pages/activity-detail-pc/components/RequirementMarker.tsx\n原因代码：excluded-directory\n建议动作：如需纳入页面列表，请调整 protolink.pages.json 的 excludeDirectories。\n请优先检查 protolink.pages.json 的 includeDirectories / excludeDirectories / pageNameMap。\n只修改与该候选路径直接相关的配置或页面入口，不要改 unrelated 页面、业务逻辑或发布配置。\n验收命令：运行 `protolink inspect-pages --json`，确认该页面进入 discoveredPages 或候选原因已消失。"
+    },
+    {
+      "relativePath": "src/pages/activity-detail-pc/data/activityDetailMock.ts",
+      "candidateKind": "module-file",
+      "status": "excluded",
+      "reasonCode": "excluded-directory",
+      "reason": "该候选位于页面发现排除目录中。",
+      "suggestedAction": "如需纳入页面列表，请调整 protolink.pages.json 的 excludeDirectories。",
+      "suggestedFiles": [
+        "protolink.pages.json"
+      ],
+      "safeToAutoFix": false,
+      "id": "src-pages-activity-detail-pc-data-activitydetailmock-ts-excluded-directory",
+      "suggestedPrompt": "请根据以下 ProtoLink 页面发现诊断修复页面发现配置。\n目标文件：protolink.pages.json\n候选路径：src/pages/activity-detail-pc/data/activityDetailMock.ts\n原因代码：excluded-directory\n建议动作：如需纳入页面列表，请调整 protolink.pages.json 的 excludeDirectories。\n请优先检查 protolink.pages.json 的 includeDirectories / excludeDirectories / pageNameMap。\n只修改与该候选路径直接相关的配置或页面入口，不要改 unrelated 页面、业务逻辑或发布配置。\n验收命令：运行 `protolink inspect-pages --json`，确认该页面进入 discoveredPages 或候选原因已消失。"
+    },
+    {
+      "relativePath": "src/pages/activity-detail-pc/index.html",
+      "candidateKind": "html-file",
+      "status": "excluded",
+      "reasonCode": "excluded-html-module-shell",
+      "reason": "该 HTML 文件是模块页面入口壳，已由它引用的模块入口进入页面列表。",
+      "id": "src-pages-activity-detail-pc-index-html-excluded-html-module-shell"
+    },
+    {
+      "relativePath": "src/pages/activity-detail-pc/protolink.requirements.ts",
+      "candidateKind": "module-file",
+      "status": "excluded",
+      "reasonCode": "excluded-requirement-sidecar",
+      "reason": "该文件是需求 sidecar 或历史归档，不参与页面发现。",
+      "id": "src-pages-activity-detail-pc-protolink-requirements-ts-excluded-requirement-sidecar"
+    },
+    {
+      "relativePath": "src/pages/welcome/index.html",
+      "candidateKind": "html-file",
+      "status": "excluded",
+      "reasonCode": "excluded-html-module-shell",
+      "reason": "该 HTML 文件是模块页面入口壳，已由它引用的模块入口进入页面列表。",
+      "id": "src-pages-welcome-index-html-excluded-html-module-shell"
+    }
+  ],
+  "diagnostics": [],
+  "nextSteps": [
+    "继续使用 `list-pages` 或 `preview` 查看当前已发现页面。"
+  ],
+  "suggestedCommands": [
+    "protolink inspect-pages --json",
+    "protolink preview"
+  ],
+  "cache": {
+    "status": "miss",
+    "fingerprint": "bf534791118585df0fd7681d086e071f723752216539b6ffb7420c640446b516",
+    "reason": "empty-cache"
+  }
+}

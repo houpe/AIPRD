@@ -1,0 +1,1146 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AIPRD</title>
+    <link rel="icon" href="/__protolink_revisions__/04ec3d2c7463e2042922/assets/images/favicon.ico?v=2b6674e0b67d&amp;protolinkPreview=project" />
+    <link rel="stylesheet" href="/__protolink_revisions__/04ec3d2c7463e2042922/styles.css?v=2b6674e0b67d&amp;protolinkPreview=project" />
+    <style>
+      .component-icon {
+        background-color: currentColor;
+        mask: url("/__protolink_revisions__/04ec3d2c7463e2042922/assets/page-component.svg?v=2b6674e0b67d&protolinkPreview=project") center / contain no-repeat;
+      }
+      .project-sidebar-tabs {
+        --sidebar-tab-gap: 8px;
+        --sidebar-tab-inset: 8px;
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        width: max-content;
+        align-items: center;
+        gap: var(--sidebar-tab-gap);
+      }
+      .project-sidebar-tabs label {
+        position: relative;
+        cursor: pointer;
+      }
+      .project-sidebar-tabs span {
+        position: relative;
+        display: block;
+        padding: 0 var(--sidebar-tab-inset);
+        line-height: 28px;
+        font-size: 13px;
+        color: var(--archi-text-secondary);
+      }
+      .project-sidebar-tabs label:hover span,
+      .project-sidebar-tabs input:checked + span {
+        color: var(--archi-text);
+      }
+      .project-sidebar-tabs input:checked + span {
+        font-weight: 600;
+      }
+      .project-sidebar-tab-indicator {
+        position: absolute;
+        bottom: 0;
+        left: var(--sidebar-tab-inset);
+        width: calc((100% - var(--sidebar-tab-gap)) / 2 - 2 * var(--sidebar-tab-inset));
+        height: 2px;
+        border-radius: 1px;
+        background: var(--archi-primary);
+        pointer-events: none;
+        transition: transform 180ms ease-out;
+      }
+      .project-sidebar-tabs:has(#project-sidebar-components:checked) .project-sidebar-tab-indicator {
+        transform: translateX(calc(100% + var(--sidebar-tab-gap) + 2 * var(--sidebar-tab-inset)));
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .project-sidebar-tab-indicator { transition: none; }
+      }
+      .project-sidebar-tabs input:focus-visible + span {
+        outline: 2px solid var(--archi-primary);
+        outline-offset: -2px;
+        border-radius: 3px;
+      }
+      .proto-shell:has(#project-sidebar-components:checked) .topbar
+        :is(.topbar-view-button, #open-standalone-page, #toggle-requirements-panel, #toggle-requirement-annotations):disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+        background: transparent;
+      }
+      #project-component-panel {
+        display: none;
+        flex: 1;
+        min-height: 0;
+        flex-direction: column;
+      }
+      .proto-shell[data-sidebar-collapsed="false"][data-immersive="false"] .sidebar-head:has(#project-sidebar-components:checked) ~ #project-component-panel {
+        display: flex;
+      }
+      .sidebar-head:has(#project-sidebar-components:checked) + .navigation-list {
+        display: none;
+      }
+      .proto-shell:has(#project-sidebar-components:checked) main.content {
+        /* The component detail scrolls independently of the underlying page preview. */
+        overflow: clip;
+      }
+      .component-list-loading { padding-inline: 8px; text-align: center; }
+      .component-detail, #project-component-opening {
+        position: absolute; inset: 0; z-index: 3; overflow: auto;
+        padding: 24px; background: var(--archi-surface, #fff); color: var(--archi-text);
+      }
+      .component-detail[hidden], #project-component-opening { display: none; }
+      .component-detail-empty,
+      .proto-shell:has(#project-sidebar-components:checked:not([data-ready])) #project-component-opening {
+        display: grid; place-items: center; color: var(--archi-text-secondary);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      class="proto-shell"
+      data-immersive="false"
+      data-sidebar-collapsed="false"
+      data-shell-mode="preview"
+      data-preview-scope="project"
+      data-shell-base-path="/"
+      data-scope-view="local-project-preview"
+      data-scope-access="editable"
+      data-publish-url="/"
+      data-discovered-directories='[&quot;src/pages&quot;]'
+    >
+      <header class="topbar">
+        <button
+          id="enter-immersive"
+          class="topbar-icon-button immersive-enter-button"
+          type="button"
+          aria-label="进入沉浸模式"
+          title="进入沉浸模式"
+          data-action-label="沉浸"
+        >
+          <svg class="nav-icon immersive-enter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </button>
+        <div class="topbar-main">
+          <div class="topbar-title-group">
+            <button
+              id="sidebar-toggle"
+              class="topbar-title topbar-title-toggle"
+              type="button"
+              aria-label="收起左侧页面列表"
+              title="点击收起左侧页面列表"
+            aria-pressed="false"
+          >
+              <span
+                id="current-page-name"
+                class="topbar-breadcrumb-title"
+                data-page-title="未选择页面"
+                aria-label="AIPRD / 未选择页面"
+              >AIPRD / 未选择页面</span>
+            </button>
+            <button id="current-page-path" class="current-page-path" type="button" hidden></button>
+          </div>
+          <div
+          id="preview-view-toggle"
+          class="topbar-view-toggle"
+          data-view-mode="pc"
+          role="group"
+          aria-label="切换预览视图"
+        >
+          <button
+            id="preview-view-pc"
+            class="topbar-view-button is-active"
+            type="button"
+            data-view-mode="pc"
+            aria-label="PC 视图"
+            title="PC 视图"
+            aria-pressed="true"
+          ></button>
+          <button
+            id="preview-view-mobile"
+            class="topbar-view-button"
+            type="button"
+            data-view-mode="mobile"
+            aria-label="APP视图"
+            title="APP视图"
+            aria-pressed="false"
+          ></button>
+          <button
+            id="preview-view-mini-program"
+            class="topbar-view-button"
+            type="button"
+            data-view-mode="mini-program"
+            aria-label="小程序视图"
+            title="小程序视图"
+            aria-pressed="false"
+          ></button>
+        </div>
+        </div>
+        <div class="topbar-actions">
+          <button
+            id="open-standalone-page"
+            class="topbar-icon-button"
+            type="button"
+            aria-label="打开当前页面独立预览"
+            title="打开当前页面独立预览"
+            data-action-label="独立"
+          ></button>
+          <button
+            id="toggle-requirements-panel"
+            class="topbar-icon-button"
+            type="button"
+            aria-label="查看需求模块"
+            title="查看需求模块"
+            aria-pressed="false"
+            data-action-label="需求"
+          ></button>
+          <button
+            id="toggle-requirement-annotations"
+            class="topbar-icon-button"
+            type="button"
+            aria-label="隐藏页面标注"
+            title="隐藏页面标注"
+            aria-pressed="true"
+            data-action-label="标注"
+          ></button>
+          <button id="submit-service-diagnostic" class="modal-secondary-button" type="button" hidden>预览服务不一致 · 提交故障报告</button>
+          <button
+            id="open-diagnostics-panel"
+            class="topbar-icon-button diagnostics-entry-button"
+            type="button"
+            aria-label="查看预览诊断"
+            title="查看预览诊断"
+            data-action-label="诊断"
+            hidden
+          ></button>
+          <button
+            id="open-iterations-manager"
+            class="topbar-icon-button"
+            type="button"
+            aria-label="查看迭代列表"
+            title="查看迭代列表"
+            data-action-label="迭代"
+          ></button>
+          <button
+            id="open-server-config"
+            class="topbar-icon-button"
+            type="button"
+            aria-label="设置"
+            title="设置"
+            data-action-label="设置"
+          ></button>
+          <button
+            id="open-about"
+            class="topbar-icon-button topbar-brand-button"
+            type="button"
+            aria-label="打开 ProtoLink 官网"
+            title="打开 ProtoLink 官网"
+            data-action-label="官网"
+          >
+            <img
+              class="topbar-brand-logo"
+              src="/__protolink_revisions__/04ec3d2c7463e2042922/assets/images/protolink-logo.png?protolinkPreview=project"
+              alt=""
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      </header>
+      <div class="shell-body">
+        <aside class="sidebar">
+          <div class="sidebar-head">
+            <div
+              id="sidebar-scope-title"
+              class="sidebar-iteration nav-row sidebar-scope-row"
+              title="AIPRD"
+              aria-label="AIPRD"
+            >AIPRD</div>
+            <div class="project-sidebar-tabs" role="radiogroup" aria-label="侧栏视图">
+              <label>
+                <input class="visually-hidden" type="radio" name="project-sidebar-view" value="pages" aria-controls="page-list" checked />
+                <span>页面</span>
+              </label>
+              <label>
+                <input class="visually-hidden" type="radio" name="project-sidebar-view" value="components" id="project-sidebar-components" aria-controls="project-component-panel" />
+                <span>组件</span>
+              </label>
+              <i class="project-sidebar-tab-indicator" aria-hidden="true"></i>
+            </div>
+            <div class="sidebar-actions" aria-label="导航操作">
+              <button id="open-page-search" class="sidebar-action-button sidebar-icon-button" type="button" title="搜索" aria-label="搜索" aria-controls="page-search-field" aria-expanded="false"></button>
+              <div id="page-search-field" class="sidebar-search-field" inert>
+                <input id="page-search-input" class="sidebar-search-input" type="search" placeholder="搜索页面" aria-label="搜索页面" />
+              </div>
+              <button id="toggle-all-folders" class="sidebar-action-button sidebar-icon-button" type="button" title="全部收起" aria-label="全部收起"></button>
+              <button id="create-folder" class="sidebar-action-button sidebar-icon-button" type="button" title="新建文件夹" aria-label="新建文件夹"></button>
+            </div>
+          </div>
+          <ul id="page-list" class="navigation-list"></ul>
+          <section id="project-component-panel" aria-label="组件导航">
+            <ul class="navigation-list" aria-label="组件和文件夹">
+              <li class="folder-empty component-list-loading">正在读取组件</li>
+            </ul>
+          </section>
+          <script type="module">
+            const tab = document.getElementById("project-sidebar-components");
+            const panel = document.getElementById("project-component-panel");
+            panel.addEventListener("sidebar-controls-ready", ({detail: controls}) => {
+              const loadingRow = panel.querySelector(".component-list-loading");
+              const opening = document.getElementById("project-component-opening");
+              const pageStage = document.getElementById("page-frame-stage");
+              const actions = panel.parentElement.querySelector(".sidebar-actions");
+              const setOpeningMessage = (message) => {
+                loadingRow.textContent = message;
+                opening.textContent = message;
+              };
+              let view;
+              let loading;
+              async function selectView() {
+                controls.syncPageTopbarActions();
+                if (!tab.checked || view) {
+                  if (!view) {
+                    pageStage.inert = false;
+                    actions.inert = false;
+                    controls.setComponentReference(null);
+                  }
+                  controls.activate(tab.checked ? view : null);
+                  return;
+                }
+                setOpeningMessage("正在读取组件");
+                pageStage.inert = true;
+                actions.inert = true;
+                controls.setComponentReference({ name: "未选择组件", path: "" });
+                try {
+                  loading ??= import("/__protolink_revisions__/04ec3d2c7463e2042922/assets/component-sidebar.js?v=2b6674e0b67d&protolinkPreview=project");
+                  const module = await loading;
+                  if (!tab.checked || view) return;
+                  view = module.mountComponentSidebar(panel, controls);
+                  controls.activate(view);
+                  tab.dataset.ready = "true";
+                  actions.inert = false;
+                } catch {
+                  loading = undefined;
+                  if (tab.checked) setOpeningMessage("组件列表加载失败，请刷新重试");
+                }
+              }
+              tab.closest(".project-sidebar-tabs").addEventListener("change", selectView);
+              if (tab.checked) selectView();
+            }, {once: true});
+          </script>
+          <footer id="sidebar-tool-update" class="sidebar-tool-update">
+            <div class="sidebar-tool-update-row">
+              <span id="tool-update-version" class="sidebar-tool-update-version">V0.1.62</span>
+              <button id="tool-update-action" class="sidebar-tool-update-action" type="button" hidden>更新</button>
+              <span id="tool-update-phase" class="sidebar-tool-update-phase" hidden></span>
+            </div>
+            <p id="tool-update-summary" class="sidebar-tool-update-summary" hidden></p>
+            <div id="tool-update-secondary-actions" class="sidebar-tool-update-secondary-actions" hidden>
+              <button id="tool-update-retry" class="sidebar-tool-update-link" type="button">重试</button>
+              <button id="tool-update-details" class="sidebar-tool-update-link" type="button">查看详情</button>
+            </div>
+          </footer>
+        </aside>
+        <div
+          id="sidebar-resize-handle"
+          class="sidebar-resize-handle"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="拖拽调整页面列表宽度"
+          tabindex="0"
+          title="拖拽调整页面列表宽度，双击恢复默认宽度"
+        ></div>
+        <main class="content">
+          <div id="page-frame-stage" class="page-frame-stage" data-view-mode="pc">
+            <div id="page-frame-device-viewport" class="page-frame-device-viewport">
+              <div id="page-frame-device-shell" class="page-frame-device-shell">
+                <div class="device-shell-camera-dot"></div>
+                <div class="device-shell-speaker-slot"></div>
+                <div class="device-shell-side-button device-shell-side-button-top"></div>
+                <div class="device-shell-side-button device-shell-side-button-middle"></div>
+                <div class="device-shell-side-button device-shell-side-button-bottom"></div>
+                <div class="device-shell-power-button"></div>
+                <div class="device-shell-mini-program-safe-area" aria-hidden="true">
+                  <div class="device-shell-mini-program-capsule">
+                    <span class="device-shell-mini-program-more"></span>
+                    <span class="device-shell-mini-program-divider"></span>
+                    <span class="device-shell-mini-program-ring"></span>
+                  </div>
+                </div>
+                <div class="device-shell-inner-frame">
+                  <iframe id="page-frame" title="原型页面预览"></iframe>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div id="empty-state" class="empty-state" data-variant="selection">
+            
+            <section class="empty-state-missing-content" aria-labelledby="preview-missing-title">
+              <div class="empty-state-missing-graphic" aria-hidden="true">
+                <span class="empty-state-missing-number">404</span>
+                <span class="empty-state-missing-icon">
+                  <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                    <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+                    <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+                  </svg>
+                  <strong>?</strong>
+                </span>
+                <i class="empty-state-missing-spark empty-state-missing-spark-one"></i>
+                <i class="empty-state-missing-spark empty-state-missing-spark-two"></i>
+                <i class="empty-state-missing-spark empty-state-missing-spark-three"></i>
+              </div>
+              <p class="empty-state-missing-eyebrow">404 PAGE NOT FOUND</p>
+              <h1 id="preview-missing-title" class="empty-state-missing-title">页面好像走丢了</h1>
+              <p class="empty-state-missing-message">你访问的页面不存在，可能已被移动、删除，或链接地址有误。</p>
+              <div class="empty-state-missing-actions">
+                <button id="empty-state-missing-home" class="empty-state-missing-primary" type="button">返回首页</button>
+                <button id="empty-state-missing-reload" class="empty-state-missing-secondary" type="button">重新加载</button>
+              </div>
+            </section>
+            <p class="empty-state-missing-hint">如果你是从已保存的链接进入，请检查地址后重试。</p>
+            <div class="empty-state-illustration" aria-hidden="true">
+              <svg viewBox="0 0 40 40"><rect width="40" height="7.5" rx="1"/><rect y="11.667" width="10.833" height="28.333" rx="1"/><rect x="15" y="11.667" width="25" height="28.333" rx="1"/></svg>
+            </div>
+            <h2 id="empty-state-title" class="empty-state-title"></h2>
+            <div id="empty-state-message" class="empty-state-message">请选择页面</div>
+          </div>
+          <section id="project-component-opening" aria-label="组件预览">正在读取组件</section>
+        </main>
+        <aside id="requirements-panel" class="requirements-panel" aria-label="需求模块列表">
+          <div
+            id="requirements-panel-resize-handle"
+            class="requirements-panel-resize-handle"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="拖拽调整需求模块宽度"
+            title="拖拽调整需求模块宽度，双击恢复默认宽度"
+          ></div>
+          <div class="requirements-panel-toolbar">
+            <span class="requirements-panel-toolbar-label"><span id="requirements-panel-mode-label">本页需求</span> <span class="requirements-panel-count-separator" aria-hidden="true">·</span> <span id="requirements-panel-count">0</span></span>
+            
+            <button
+              id="copy-page-requirements"
+              class="requirements-panel-copy"
+              type="button"
+              aria-label="复制本页需求"
+              title="复制本页需求"
+              disabled
+            ></button>
+            
+          </div>
+          <div id="requirements-panel-list" class="requirements-panel-list"></div>
+        </aside>
+      </div>
+      <div class="immersive-exit-zone">
+        <button
+          id="exit-immersive"
+          class="immersive-exit-button"
+          type="button"
+          aria-label="退出沉浸模式"
+          title="退出沉浸模式"
+        >
+          <svg class="nav-icon immersive-exit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
+      </div>
+      <div id="diagnostics-debug-region" class="diagnostics-debug-region" hidden></div>
+      <section
+      id="diagnostics-panel"
+      class="diagnostics-panel"
+      aria-label="预览诊断"
+      hidden
+    >
+      <div class="diagnostics-panel-header">
+        <div>
+          <h2 class="diagnostics-panel-title">预览诊断</h2>
+          <p id="diagnostics-panel-summary" class="diagnostics-panel-summary"></p>
+        </div>
+        <button
+          id="diagnostics-panel-close"
+          class="modal-close-button"
+          type="button"
+          aria-label="关闭预览诊断"
+        ></button>
+      </div>
+      <div class="diagnostics-panel-body">
+        <div id="diagnostics-panel-list" class="diagnostics-panel-list"></div>
+        <p id="page-display-report-choice" class="page-display-report-choice" hidden><button id="prepare-page-display-report" class="modal-secondary-button" type="button">报告本页显示异常</button> <button id="prepare-page-blank-report" class="modal-secondary-button" type="button">报告空白页</button></p>
+        <div id="page-display-report-materials" class="page-display-report-materials" hidden>
+          <p>尚未记录到相符的程序错误，仅凭技术信息可能无法还原显示问题。</p>
+          <p data-display-material-choice><label><input id="page-display-source-input" type="checkbox">附带本页文件和显示条件</label><small>可能含业务信息与相对路径。只发送本次已读取且未变化的 HTML／CSS，以及窗口、主题偏好和可观察的缩放。</small></p>
+          <p data-display-material-choice><label>选择局部截图（可选）<input id="page-display-screenshot-input" type="file" accept="image/png"></label><small>请先遮住私人信息。PNG 最多 512 KB、长宽不超过 1280 像素、约 100 万像素。截图和显示条件只在提交时发送。</small></p>
+          <img id="page-display-screenshot-preview" alt="将随报告发送的截图预览" hidden style="max-width:100%;max-height:240px;object-fit:contain">
+          <p id="page-display-screenshot-note" role="status"></p>
+          <div class="page-display-report-actions"><button id="clear-page-display-screenshot" class="diagnostics-text-action" type="button" hidden>移除截图</button><button id="cancel-page-display-report" class="diagnostics-text-action" type="button">取消准备</button></div>
+        </div>
+        <p id="page-source-choice" hidden><label><input id="page-source-input" type="checkbox">附带本次页面可核实的 HTML／CSS／脚本文件和原核对信息</label><br><small>可能含业务信息及相对路径。仅发送本次已读取且内容未变的有限文件，以及原请求的产物摘要、长度和核对结果；最多十件、合计五兆字节。生成文件不等于完整项目源码，未捕获的坏文件字节不会补造。</small></p>
+        <div class="diagnostics-panel-footer">
+          <button id="copy-diagnostics" class="modal-secondary-button" type="button">复制排查信息给 AI 助手</button>
+          <button id="open-page-report" class="modal-secondary-button" type="button">提交诊断报告</button>
+          <div id="page-report-receipt" class="diagnostic-receipt" hidden>
+  <span class="diagnostic-receipt-status" role="status"><span aria-hidden="true">✓</span> <span data-receipt-label>诊断报告已提交</span></span>
+  <button type="button" class="diagnostics-text-action" data-copy-report-number>复制编号</button>
+  <small hidden></small>
+</div>
+          <button id="download-panel-evidence" class="diagnostics-text-action" type="button" hidden>保存报告到本机</button>
+        </div>
+      </div>
+    </section>
+      <div id="modal-backdrop" class="modal-backdrop" hidden></div>
+    <div id="page-row-menu-portal" class="page-row-menu-portal" hidden></div>
+    
+    <section
+      id="campaign-modal"
+      class="campaign-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="ProtoLink"
+      hidden
+    >
+      <div id="campaign-body" class="campaign-media"></div>
+      <button
+        id="campaign-close"
+        class="campaign-close-button"
+        type="button"
+        aria-label="关闭"
+      ></button>
+    </section>
+    <section
+      id="tool-update-modal"
+      class="modal-panel modal-confirm modal-tool-update"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tool-update-modal-title"
+      hidden
+    >
+      <div class="modal-header">
+        <h2 id="tool-update-modal-title" class="modal-title">更新状态</h2>
+        <button
+          id="tool-update-modal-close"
+          class="modal-close-button"
+          type="button"
+          aria-label="关闭更新状态"
+        ></button>
+      </div>
+      <div class="modal-body tool-update-modal-body">
+        <p id="tool-update-modal-message" class="tool-update-modal-message"></p>
+        <section id="tool-update-skill-candidates" class="tool-update-skill-candidates" aria-label="可能重叠的标注技能" hidden></section>
+        <dl id="tool-update-detail-list" class="tool-update-detail-list" hidden></dl>
+        <p id="tool-update-modal-guidance" class="tool-update-modal-guidance" hidden></p>
+      </div>
+      <div class="modal-footer tool-update-modal-footer">
+        <button id="tool-update-copy-diagnostic" class="modal-secondary-button" type="button" hidden>
+          复制诊断
+        </button>
+        <button id="tool-update-modal-retry" class="modal-secondary-button" type="button" hidden>
+          重试
+        </button>
+        <button id="tool-update-later" class="modal-secondary-button" type="button" hidden>
+          稍后再说
+        </button>
+        <button id="tool-update-restart" class="modal-primary-button" type="button" hidden>
+          重新打开预览
+        </button>
+      </div>
+    </section>
+    <section
+      id="about-modal"
+      class="modal-panel modal-about"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="about-title"
+      hidden
+    >
+      <div class="modal-header about-modal-header">
+        <span class="about-header-spacer" aria-hidden="true"></span>
+        <h2 id="about-title" class="about-title">
+          <img class="about-logo" src="/__protolink_revisions__/04ec3d2c7463e2042922/assets/images/protolink-logo.png?protolinkPreview=project" alt="ProtoLink" />
+        </h2>
+        <button
+          id="about-close"
+          class="modal-close-button"
+          type="button"
+          aria-label="关闭关于"
+        ></button>
+      </div>
+      <div class="modal-body about-modal-body">
+        <div class="about-version-pill">v0.1.62</div>
+        <p class="about-description">
+          ProtoLink 让 AI IDE 里的产品经理更高效地完成原型与交付协同。
+        </p>
+        <div class="about-wechat-card" aria-label="微信二维码">
+          <img class="about-wechat-qr" src="/__protolink_revisions__/04ec3d2c7463e2042922/assets/images/wx.png?protolinkPreview=project" alt="微信二维码" />
+          <strong>微信扫码交流</strong>
+          <div class="about-wechat-note">添加时备注「ProtoLink」</div>
+        </div>
+        <section class="about-benefits-card" aria-labelledby="about-benefits-title">
+          <div class="about-benefits-eyebrow">扫码后你可以获得</div>
+          <h3 id="about-benefits-title" class="about-benefits-title">更直接的交流、更新和支持</h3>
+          <ul class="about-value-list">
+            <li>进入交流群，和正在用 AI IDE 做产品、原型和交付的人一起交流经验。</li>
+            <li>及时获得 ProtoLink CLI、Skill 的更新信息。</li>
+            <li>获取 ProtoLink 使用过程中的问题解答、异常排查等服务支持。</li>
+          </ul>
+        </section>
+      </div>
+    </section>
+    <section
+      id="prototype-import-modal"
+      class="modal-panel modal-prototype-import"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="prototype-import-title"
+      hidden
+    >
+      <div class="modal-header">
+        <h2 id="prototype-import-title" class="modal-title">导入原型</h2>
+        <button
+          id="prototype-import-close"
+          class="modal-close-button"
+          type="button"
+          aria-label="关闭导入原型"
+        ></button>
+      </div>
+      <div class="modal-body prototype-import-body">
+        <div id="prototype-import-error" class="config-guidance-validation" hidden></div>
+        <label class="modal-field">
+          <span class="modal-field-label">选择导入来源</span>
+          <select id="prototype-import-kind" class="modal-text-input">
+            <option value="stitch">Stitch / Google Stitch ZIP</option>
+            <option value="axure">Axure ZIP</option>
+          </select>
+        </label>
+        <label class="modal-field">
+          <span class="modal-field-label">选择 ZIP 文件</span>
+          <input
+            id="prototype-import-file"
+            class="prototype-import-file-input"
+            type="file"
+            accept=".zip,application/zip,application/x-zip-compressed"
+          />
+        </label>
+        <label class="modal-field">
+          <span class="modal-field-label">填写导入名称</span>
+          <input
+            id="prototype-import-name"
+            class="modal-text-input"
+            type="text"
+            placeholder="例如：商品详情页"
+          />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button id="prototype-import-cancel" class="modal-secondary-button" type="button">
+          取消
+        </button>
+        <button id="prototype-import-submit" class="modal-primary-button" type="button">
+          开始导入
+        </button>
+      </div>
+    </section>
+    <section
+      id="iterations-manager-modal"
+      class="modal-panel popover-panel"
+      role="dialog"
+      aria-labelledby="iterations-manager-title"
+      hidden
+    >
+      <div class="modal-header popover-header">
+        <h2 id="iterations-manager-title" class="modal-title">迭代列表</h2>
+        <button
+          id="iterations-manager-close"
+          class="modal-close-button"
+          type="button"
+          aria-label="关闭迭代列表"
+        ></button>
+      </div>
+      <div class="modal-toolbar popover-toolbar">
+        <input
+          id="iterations-manager-search"
+          class="modal-search-input"
+          type="search"
+          placeholder="搜索迭代名称"
+          aria-label="搜索迭代名称"
+        />
+        <button id="iterations-manager-create" class="modal-primary-button" type="button">
+          新建迭代
+        </button>
+      </div>
+      <div id="iterations-manager-list" class="iteration-list"></div>
+    </section>
+    <div id="iteration-row-menu-portal" class="iteration-row-menu-portal" hidden></div>
+    
+    <section
+      id="iteration-editor-modal"
+      class="modal-panel modal-editor iteration-editor-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="iteration-editor-title"
+      hidden
+    >
+      <div class="modal-header">
+        <h2 id="iteration-editor-title" class="modal-title">新建迭代</h2>
+        <button
+          id="iteration-editor-close"
+          class="modal-close-button"
+          type="button"
+          aria-label="关闭迭代编辑"
+        ></button>
+      </div>
+      <div class="modal-body iteration-editor-body">
+        <label class="modal-field iteration-editor-name-field">
+          <span class="modal-field-label">迭代标题</span>
+          <input
+            id="iteration-editor-name"
+            class="modal-text-input"
+            type="text"
+            placeholder="请输入迭代标题"
+          />
+        </label>
+        <section
+          class="iteration-editor-page-selection"
+          aria-labelledby="iteration-editor-page-selection-label"
+        >
+          <div class="modal-field-header iteration-editor-page-selection-header">
+            <span id="iteration-editor-page-selection-label" class="modal-field-label">页面选择</span>
+            <div id="iteration-editor-selection" class="selection-summary"></div>
+          </div>
+          <div class="iteration-editor-search-field" role="search" aria-label="页面筛选">
+            <label class="visually-hidden" for="iteration-editor-search">搜索页面名称</label>
+            <span id="iteration-editor-search-icon" class="iteration-editor-search-icon" aria-hidden="true"></span>
+            <input
+              id="iteration-editor-search"
+              class="modal-text-input iteration-editor-search-input"
+              type="search"
+              placeholder="搜索页面名称"
+            />
+            <button
+              id="iteration-editor-search-clear"
+              class="modal-close-button iteration-editor-search-clear"
+              type="button"
+              aria-label="清除页面筛选"
+              title="清除筛选"
+              hidden
+            ></button>
+          </div>
+          <div id="iteration-editor-picker" class="picker-tree"></div>
+        </section>
+      </div>
+      <div class="modal-footer iteration-editor-footer">
+        <button
+        id="iteration-editor-support"
+        class="modal-secondary-button modal-support-button"
+        type="button"
+      >
+        服务支持
+      </button>
+        <button id="iteration-editor-cancel" class="modal-secondary-button" type="button">
+          取消
+        </button>
+        <button id="iteration-editor-save" class="modal-primary-button" type="button">
+          保存
+        </button>
+      </div>
+    </section>
+    <section
+      id="iteration-publish-confirm-modal"
+      class="modal-panel modal-confirm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="iteration-publish-confirm-title"
+      aria-describedby="iteration-publish-confirm-message"
+      hidden
+    >
+      <div class="modal-header">
+        <h2 id="iteration-publish-confirm-title" class="modal-title">发布前准备页面</h2>
+        <button
+          id="iteration-publish-confirm-close"
+          class="modal-close-button"
+          type="button"
+          aria-label="关闭发布确认"
+        ></button>
+      </div>
+      <div class="modal-body modal-confirm-body">
+        <p id="iteration-publish-confirm-message" class="confirm-message">为了让页面和跳转在发布后正常使用，ProtoLink 会基于当前项目配置生成发布文件并上传。此过程不会修改项目源文件。</p>
+        <label><input id="publish-diagnostic-config-once" type="checkbox" /> 本次检查失败时，允许附上仅含 private 或 type 字段的包配置</label>
+      </div>
+      <div class="modal-footer">
+        <button id="iteration-publish-confirm-cancel" class="modal-secondary-button" type="button">
+          取消
+        </button>
+        <button id="iteration-publish-confirm-confirm" class="modal-primary-button" type="button">
+          继续发布
+        </button>
+      </div>
+    </section>
+    
+    <section
+      id="publish-progress-modal"
+      class="modal-panel modal-publish-progress"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="publish-progress-title"
+      aria-describedby="publish-progress-message"
+      hidden
+    >
+      <div class="modal-header">
+        <h2 id="publish-progress-title" class="modal-title">发布迭代</h2>
+      </div>
+      <div class="modal-body publish-progress-body">
+        <div class="publish-progress-meta" hidden>
+          <span id="publish-progress-step">正在准备发布</span>
+          <strong id="publish-progress-percent"></strong>
+        </div>
+        <div class="publish-progress-track" aria-label="发布进度" hidden>
+          <div id="publish-progress-bar" class="publish-progress-bar" style="width: 0%"></div>
+        </div>
+        <p id="publish-progress-message" class="publish-progress-message">正在准备上传</p>
+        <details id="publish-progress-diagnostics" class="publish-progress-diagnostics" hidden>
+          <summary>诊断详情</summary>
+          <pre id="publish-progress-diagnostics-content"></pre>
+        </details>
+        <div id="publish-progress-link-row" class="publish-progress-link-row" hidden>
+          <span class="modal-field-label publish-progress-link-label">发布链接</span>
+          <input
+            id="publish-progress-link"
+            class="modal-text-input publish-progress-link-input"
+            type="text"
+            disabled
+          />
+          <button id="publish-progress-copy" class="modal-secondary-button publish-progress-copy-button" type="button" hidden>
+            复制
+          </button>
+        </div>
+      </div>
+      <div class="modal-footer publish-progress-footer">
+        <button id="publish-progress-cancel" class="modal-secondary-button" type="button" hidden>
+          取消发布
+        </button>
+        <button id="publish-progress-technical-only" class="modal-secondary-button" type="button" hidden>仅提交技术报告</button>
+        <button id="publish-progress-submit-diagnostic" class="modal-secondary-button" type="button" hidden title="发送本次发布的阶段、版本、系统和错误码">
+          提交诊断报告
+        </button>
+        <div id="publish-report-receipt" class="diagnostic-receipt" hidden>
+  <span class="diagnostic-receipt-status" role="status"><span aria-hidden="true">✓</span> <span data-receipt-label>诊断报告已提交</span></span>
+  <button type="button" class="diagnostics-text-action" data-copy-report-number>复制编号</button>
+  <small hidden></small>
+</div>
+        <button id="publish-progress-retry" class="modal-secondary-button" type="button" hidden>
+          重试发布
+        </button>
+        <button id="publish-progress-close" class="modal-secondary-button" type="button" hidden>
+          关闭
+        </button>
+        <button id="publish-progress-done" class="modal-primary-button" type="button" hidden>
+          完成
+        </button>
+      </div>
+    </section>
+    <section id="local-login-modal" class="modal-panel modal-confirm" role="dialog"
+      aria-modal="true" aria-labelledby="local-login-title" aria-describedby="local-login-message" hidden>
+      <div id="local-login-content">
+        <div class="modal-header">
+          <h2 id="local-login-title" class="modal-title">登录 ProtoLink</h2>
+        </div>
+        <div class="modal-body">
+          <p id="local-login-message" class="confirm-message"></p>
+        </div>
+        <div class="modal-footer">
+          <div class="local-login-account-link">
+            <span>没有账号？</span>
+            <button id="local-login-apply" class="modal-footer-text-link" type="button">申请账号</button>
+          </div>
+          <div class="local-login-actions">
+            <button id="local-login-cancel" type="button" class="modal-secondary-button">取消</button>
+            <button id="local-login-start" type="button" class="modal-primary-button">去登录</button>
+          </div>
+          <button id="local-login-diagnostic" type="button" class="modal-secondary-button" hidden>提交登录故障报告</button>
+        </div>
+      </div>
+      <div id="local-login-account-content" hidden>
+        <div class="modal-header">
+          <h2 id="local-login-account-title" class="modal-title">申请账号</h2>
+          <button id="local-login-account-close" class="modal-close-button" type="button" aria-label="关闭申请账号"></button>
+        </div>
+        <div class="modal-body">
+          <p id="local-login-account-message">请扫码添加微信，申请开通 <span>ProtoLink 空间账号。</span></p>
+          <img src="/__protolink_revisions__/04ec3d2c7463e2042922/assets/images/wx.png?protolinkPreview=project" alt="微信扫码申请 ProtoLink 空间账号" width="205" height="205" loading="lazy" />
+          <p class="local-login-account-note">添加时请备注：申请 ProtoLink 账号</p>
+        </div>
+      </div>
+    </section>
+    <section
+      id="publish-config-modal"
+      class="modal-panel modal-config-guidance"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="publish-config-title"
+      aria-describedby="publish-config-message"
+      hidden
+    >
+      <div class="modal-header">
+        <h2 id="publish-config-title" class="modal-title" tabindex="-1">设置</h2>
+        <button
+          id="publish-config-close"
+          class="modal-close-button"
+          type="button"
+          aria-label="关闭设置"
+        ></button>
+      </div>
+      <div class="modal-body modal-config-guidance-body">
+        <p id="publish-config-message" class="confirm-message visually-hidden">选择发布方式并完成对应配置。</p>
+        <section id="settings-account" class="settings-section" aria-labelledby="settings-account-title">
+          <h3 id="settings-account-title" class="settings-section-title">账号</h3>
+          <div class="settings-row">
+            <div>
+              <div class="settings-account-identity">
+                <strong id="settings-account-name">ProtoLink 账号</strong>
+                <span id="settings-account-status" class="settings-account-status" role="status"></span>
+              </div>
+              <p id="settings-account-detail" class="settings-detail"></p>
+            </div>
+            <button id="publish-config-bind-protolink" class="modal-primary-button" type="button" disabled>登录</button>
+          </div>
+          <div id="settings-account-apply-row" class="settings-account-apply" hidden>
+            <span>还没有账号？</span>
+            <button id="settings-account-apply" class="modal-footer-text-link" type="button">申请账号</button>
+          </div>
+        </section>
+        <section class="settings-section" aria-labelledby="settings-preview-title">
+          <h3 id="settings-preview-title" class="settings-section-title">预览偏好</h3>
+          <div class="settings-row settings-preference-row">
+            <div>
+              <strong id="settings-annotation-trigger-label">标注浮窗打开方式</strong>
+              <p class="settings-detail">触屏设备轻点角标打开</p>
+            </div>
+            <div id="settings-annotation-trigger" class="settings-trigger-choice" role="radiogroup" aria-labelledby="settings-annotation-trigger-label">
+              <button type="button" role="radio" aria-checked="true" data-trigger="hover">悬停打开</button>
+              <button type="button" role="radio" aria-checked="false" data-trigger="click" tabindex="-1">点击打开</button>
+            </div>
+          </div>
+        </section>
+        <section class="settings-section" aria-labelledby="settings-publish-title">
+          <h3 id="settings-publish-title" class="settings-section-title">发布设置</h3>
+          <p id="settings-publish-access" class="settings-access-message" role="status">正在读取发布设置…</p>
+          <div id="settings-publish-form" hidden>
+            <p id="settings-publish-guidance" class="settings-access-message" hidden></p>
+            <div class="config-mode-switch publish-target-switch" role="radiogroup" aria-label="发布方式">
+              <button
+                id="publish-config-target-protolink"
+                class="config-mode-option"
+                type="button"
+                role="radio"
+                aria-checked="true"
+                data-publish-target="protolink"
+              >
+                <span class="config-mode-option-head">
+                  <span class="config-mode-option-title">ProtoLink 空间</span>
+                  <span class="config-mode-option-status" hidden></span>
+                </span>
+              </button>
+              <button
+                id="publish-config-target-cloud"
+                class="config-mode-option"
+                type="button"
+                role="radio"
+                aria-checked="false"
+                data-publish-target="cloud"
+              >
+                <span class="config-mode-option-head">
+                  <span class="config-mode-option-title">自己的服务器</span>
+                  <span class="config-mode-option-status" hidden></span>
+                </span>
+              </button>
+            </div>
+            <div id="publish-config-save-error" class="config-guidance-validation" hidden></div>
+            <div id="publish-config-protolink-panel" class="publish-config-protolink-section">
+              <div id="publish-config-storage" class="config-account-storage" hidden>
+                <div class="config-storage-header">
+                  <span class="config-storage-label">空间容量</span>
+                  <strong id="publish-config-storage-usage" class="config-storage-usage">正在读取空间容量…</strong>
+                </div>
+                <div
+                  id="publish-config-storage-meter"
+                  class="config-storage-meter"
+                  role="progressbar"
+                  aria-label="ProtoLink 空间容量"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow="0"
+                >
+                  <span id="publish-config-storage-bar" class="config-storage-bar" style="width: 0%"></span>
+                </div>
+                <div id="publish-config-storage-message" class="config-storage-message" hidden></div>
+                <ul id="publish-config-storage-rules" class="config-storage-rules" hidden></ul>
+              </div>
+            </div>
+            <div id="publish-config-cloud-panel" class="config-form-section publish-config-target-panel publish-config-cloud-section" hidden>
+              <div class="publish-config-panel-intro">
+                <strong class="publish-config-panel-title">服务器配置</strong>
+              </div>
+              <div class="publish-config-target-feedback" aria-live="polite">
+                <div id="publish-config-validation" class="config-guidance-validation" hidden></div>
+                <div id="publish-config-connection-test-error" class="config-guidance-validation" hidden></div>
+              </div>
+              <div class="config-server-fields">
+                <label class="modal-field config-server-field config-field-wide">
+                  <span class="modal-field-label">线上访问地址</span>
+                  <input
+                    id="publish-config-base-url"
+                    class="modal-text-input"
+                    type="text"
+                    placeholder="https://static.example.com/prototypes"
+                    spellcheck="false"
+                  />
+                </label>
+                <label class="modal-field config-server-field">
+                  <span class="modal-field-label">服务器地址</span>
+                  <input
+                    id="publish-config-ssh-host"
+                    class="modal-text-input"
+                    type="text"
+                    placeholder="deploy.example.com"
+                    spellcheck="false"
+                  />
+                </label>
+                <label class="modal-field config-server-field">
+                  <span class="modal-field-label">登录用户名</span>
+                  <input
+                    id="publish-config-ssh-user"
+                    class="modal-text-input"
+                    type="text"
+                    placeholder="deploy"
+                    spellcheck="false"
+                  />
+                </label>
+                <label class="modal-field config-server-field config-port-field">
+                  <span class="modal-field-label">端口（可选）</span>
+                  <input
+                    id="publish-config-ssh-port"
+                    class="modal-text-input"
+                    type="number"
+                    min="1"
+                    step="1"
+                    placeholder="22"
+                    spellcheck="false"
+                  />
+                </label>
+                <label class="modal-field config-server-field config-field-wide">
+                  <span class="modal-field-label">服务器发布目录</span>
+                  <input
+                    id="publish-config-remote-base-path"
+                    class="modal-text-input"
+                    type="text"
+                    placeholder="/var/www/prototypes"
+                    spellcheck="false"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div class="modal-footer">
+        <div class="publish-config-footer-meta">
+          <a
+            id="publish-config-service-agreement"
+            class="modal-footer-text-link"
+            href="https://protolink.cn/service-agreement?from=protolink-tool"
+            data-hosted-base-url="https://protolink.cn"
+            target="_blank"
+            rel="noopener noreferrer"
+          >服务协议</a>
+          <button
+        id="publish-config-support"
+        class="modal-secondary-button modal-support-button"
+        type="button"
+      >
+        服务支持
+      </button>
+        </div>
+        <div class="publish-config-footer-actions" id="settings-publish-actions" hidden>
+          <button id="submit-login-diagnostic" class="modal-secondary-button" type="button" hidden>提交登录故障报告</button>
+          <button id="publish-config-test-connection" class="modal-secondary-button" type="button" data-status="idle">
+            连接测试
+          </button>
+          <button id="publish-config-save" class="modal-primary-button" type="button">
+            保存设置
+          </button>
+        </div>
+      </div>
+    </section>
+    <section
+      id="page-delete-modal"
+      class="modal-panel modal-confirm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="page-delete-title"
+      aria-describedby="page-delete-message"
+      hidden
+    >
+      <div class="modal-header">
+        <h2 id="page-delete-title" class="modal-title">删除页面源文件</h2>
+        <button
+          id="page-delete-close"
+          class="modal-close-button"
+          type="button"
+          aria-label="关闭页面删除确认"
+        ></button>
+      </div>
+      <div class="modal-body modal-confirm-body">
+        <p id="page-delete-message" class="confirm-message"></p>
+      </div>
+      <div class="modal-footer">
+        <button id="page-delete-cancel" class="modal-secondary-button" type="button">
+          取消
+        </button>
+        <button id="page-delete-confirm" class="modal-danger-button" type="button">
+          删除页面
+        </button>
+      </div>
+    </section>
+    <section
+      id="iteration-delete-modal"
+      class="modal-panel modal-confirm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="iteration-delete-title"
+      aria-describedby="iteration-delete-message"
+      hidden
+    >
+      <div class="modal-header">
+        <h2 id="iteration-delete-title" class="modal-title">删除迭代</h2>
+        <button
+          id="iteration-delete-close"
+          class="modal-close-button"
+          type="button"
+          aria-label="关闭删除确认"
+        ></button>
+      </div>
+      <div class="modal-body modal-confirm-body">
+        <p id="iteration-delete-message" class="confirm-message"></p>
+      </div>
+      <div class="modal-footer">
+        <button id="iteration-delete-cancel" class="modal-secondary-button" type="button">
+          取消
+        </button>
+        <button id="iteration-delete-confirm" class="modal-danger-button" type="button">
+          删除迭代
+        </button>
+      </div>
+    </section>
+      <div id="tool-update-live-region" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+      <section id="preview-replaced-overlay" class="preview-replaced-overlay" aria-labelledby="preview-replaced-title" hidden>
+        <div class="preview-replaced-card">
+          <h2 id="preview-replaced-title">预览已更新</h2>
+          <p>当前页面已失效，请重新打开后继续使用</p>
+          <button id="preview-replaced-reopen" class="modal-primary-button" type="button">重新打开</button>
+        </div>
+      </section>
+    </div>
+    <aside id="operation-diagnostic" hidden role="status" style="position:fixed;bottom:14px;right:14px;z-index:2147483600"><button class="modal-secondary-button" id="submit-operation-diagnostic" type="button">提交此次故障报告</button></aside>
+    <script type="module" src="/__protolink_revisions__/04ec3d2c7463e2042922/antd-message.js?v=2b6674e0b67d&amp;protolinkPreview=project"></script>
+    <script type="module" src="/__protolink_revisions__/04ec3d2c7463e2042922/app.js?v=2b6674e0b67d&amp;protolinkPreview=project"></script>
+  </body>
+</html>

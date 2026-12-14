@@ -1,0 +1,710 @@
+{
+  "schemaVersion": "protolink.context-bundle.v1",
+  "id": "context_bundle_20261213162318_448bc95319",
+  "taskId": "task_ac67ed8526d45a40",
+  "createdAt": "2026-12-13T16:23:18.511Z",
+  "userIntent": "AIPRD：让产品经理在多种 IDE 中以对话沉淀业务规则，支持已有 Vue 前端与需求双向联动、原型标注、可编辑 PRD、版本管理、分享和 AI 编程对接。代码与已确认需求冲突由产品经理裁决。",
+  "budgetProfile": "deep",
+  "targetPages": [
+    {
+      "pageId": "src-pages-activity-detail-index",
+      "pageName": "【示例】活动详情页（移动端）",
+      "sourceRefs": [
+        {
+          "sourceId": "pl-source-page-page-src-pages-activity-detail-index-tsx-9be43bdc8e5f",
+          "anchor": "src/pages/activity-detail/index.tsx",
+          "hash": "052b637797da97229252f8638d4ccce23d0867923de972ea4b8a0294d1e6b62a"
+        },
+        {
+          "sourceId": "pl-source-registry-registry-src-pages-activity-detail-protolink-req-e89107d69f39",
+          "anchor": "src/pages/activity-detail/protolink.requirements.ts",
+          "hash": "3e14f00e02dc868cd8843cc456d859cf11c8403b170086859f11d3289d5e7ea7"
+        },
+        {
+          "sourceId": "pl-source-spec-spec-src-pages-activity-detail-spec-md-e8569704efde",
+          "anchor": "src/pages/activity-detail/spec.md",
+          "hash": "5857afff45fa2f1055d3a2df5973f4eafe67df20c3392aef72a79601e09582f2"
+        }
+      ]
+    },
+    {
+      "pageId": "src-pages-activity-detail-pc-index",
+      "pageName": "【示例】活动详情页（电脑端）",
+      "sourceRefs": [
+        {
+          "sourceId": "pl-source-page-page-src-pages-activity-detail-pc-index-tsx-ea41a8164d16",
+          "anchor": "src/pages/activity-detail-pc/index.tsx",
+          "hash": "6741476463dc8630f2e69b6ddc9d02d956c604545838337ff2cd2b822d440c6c"
+        },
+        {
+          "sourceId": "pl-source-registry-registry-src-pages-activity-detail-pc-protolink-7f1da58e9cfc",
+          "anchor": "src/pages/activity-detail-pc/protolink.requirements.ts",
+          "hash": "41d4cdad1168d16ae8ae0a0bd64d98ce12dcbb67c2749502f1ce22a66ebdefd4"
+        },
+        {
+          "sourceId": "pl-source-spec-spec-src-pages-activity-detail-pc-spec-md-5ebb48515537",
+          "anchor": "src/pages/activity-detail-pc/spec.md",
+          "hash": "db8205b674b4c1cc9a9da165c9be3641c3230cc11ea566b5698588af190a6973"
+        }
+      ]
+    },
+    {
+      "pageId": "src-pages-welcome-index",
+      "pageName": "欢迎使用 ProtoLink",
+      "sourceRefs": [
+        {
+          "sourceId": "pl-source-page-page-src-pages-welcome-index-tsx-d3434240cab1",
+          "anchor": "src/pages/welcome/index.tsx",
+          "hash": "0f936a4798512958933d8ab7dc7f13d04c853737c03b6281cadf3f0af40e72b6"
+        },
+        {
+          "sourceId": "pl-source-spec-spec-src-pages-welcome-spec-md-c68fc584baad",
+          "anchor": "src/pages/welcome/spec.md",
+          "hash": "4967dc66265e872fdc35cf483fb3b21ff8a085e71d849d02eabe41aa92122475"
+        }
+      ]
+    }
+  ],
+  "currentRequirements": [],
+  "designGrounding": {
+    "schemaVersion": "protolink.design-grounding-pack.v1",
+    "task": "AIPRD：让产品经理在多种 IDE 中以对话沉淀业务规则，支持已有 Vue 前端与需求双向联动、原型标注、可编辑 PRD、版本管理、分享和 AI 编程对接。代码与已确认需求冲突由产品经理裁决。",
+    "relatedPages": [],
+    "similarPages": [
+      {
+        "sourceId": "pl-source-page-page-src-pages-welcome-index-tsx-d3434240cab1",
+        "sourceKind": "page",
+        "sourcePath": "src/pages/welcome/index.tsx",
+        "sourceHash": "0f936a4798512958933d8ab7dc7f13d04c853737c03b6281cadf3f0af40e72b6",
+        "score": 151.7811,
+        "reason": "current-source,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "ro-label\">面向产品经理的 AI 原型工作流</p> <p className=\"hero-tagline\">从产品方案设计，<br /><em>到可交付的原型</em></p> <p className=\"hero-description\">在 AI 编辑器里设计方案、制作原型。用 ProtoLink 把原型页面、需求说明（spec.md）和页面资源放在同一个项目里，再通过需求标注和在线预览，把同一版成果分享给研发和测试。</p> </div> <aside cla",
+        "pageId": "src-pages-welcome-index",
+        "pageName": "欢迎使用 ProtoLink"
+      },
+      {
+        "sourceId": "pl-source-page-page-src-pages-activity-detail-pc-index-tsx-ea41a8164d16",
+        "sourceKind": "page",
+        "sourcePath": "src/pages/activity-detail-pc/index.tsx",
+        "sourceHash": "6741476463dc8630f2e69b6ddc9d02d956c604545838337ff2cd2b822d440c6c",
+        "score": 12.0432,
+        "reason": "current-source,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "r}</p>}</div>)}</section> </div> <aside className=\"detail-aside\"><div className=\"detail-signup-card protolink-requirement-anchor\" data-protolink-requirement-anchor=\"detail-signup-state\"><RequirementMarker anchorId=\"detail-signup-state\" anno",
+        "pageId": "src-pages-activity-detail-pc-index",
+        "pageName": "【示例】活动详情页（电脑端）"
+      },
+      {
+        "sourceId": "pl-source-page-page-src-pages-activity-detail-index-tsx-9be43bdc8e5f",
+        "sourceKind": "page",
+        "sourcePath": "src/pages/activity-detail/index.tsx",
+        "sourceHash": "052b637797da97229252f8638d4ccce23d0867923de972ea4b8a0294d1e6b62a",
+        "score": 10.5281,
+        "reason": "current-source,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "vronUp, CircleAlert, Clock3, Copy, Footprints, MapPin, Mountain, Route, Share2, ShieldCheck, UsersRound, X, } from 'lucide-react'; import { getActivityDetail, getRouteDiagram } from './data/activityDetailMock'; import '../../styles/app.css'",
+        "pageId": "src-pages-activity-detail-index",
+        "pageName": "【示例】活动详情页（移动端）"
+      }
+    ],
+    "reusableLayouts": [
+      {
+        "sourceId": "pl-source-page-page-src-pages-welcome-index-tsx-d3434240cab1",
+        "sourceKind": "page",
+        "sourcePath": "src/pages/welcome/index.tsx",
+        "sourceHash": "0f936a4798512958933d8ab7dc7f13d04c853737c03b6281cadf3f0af40e72b6",
+        "score": 151.7811,
+        "reason": "current-source,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "ro-label\">面向产品经理的 AI 原型工作流</p> <p className=\"hero-tagline\">从产品方案设计，<br /><em>到可交付的原型</em></p> <p className=\"hero-description\">在 AI 编辑器里设计方案、制作原型。用 ProtoLink 把原型页面、需求说明（spec.md）和页面资源放在同一个项目里，再通过需求标注和在线预览，把同一版成果分享给研发和测试。</p> </div> <aside cla",
+        "pageId": "src-pages-welcome-index",
+        "pageName": "欢迎使用 ProtoLink"
+      },
+      {
+        "sourceId": "pl-source-spec-spec-src-pages-activity-detail-spec-md-e8569704efde",
+        "sourceKind": "spec",
+        "sourcePath": "src/pages/activity-detail/spec.md",
+        "sourceHash": "5857afff45fa2f1055d3a2df5973f4eafe67df20c3392aef72a79601e09582f2",
+        "score": 53.7722,
+        "reason": "staged-source-advisory-only,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "应导航或可见结果；不把未实现操作伪装成成功。 | ## 5. 未决事项与原型差异 ### 当前原型的差异与演示范围 - 原型通过活动数据模型覆盖公开性、活动状态、候补开关、访问资格和传入活动标识；当前只配置一条公开、可报名的示例活动，其他状态需要替换 mock 数据观察。 - 登录返回、活动管理和受限访问资格仅以本地可见提示／数据状态表达，未接入真实登录、授权或管理服务。 - 移动端当前未知标识仍回退到示例活动，尚未实现“活动不存在或已不可访问”的独立页面；这不改变上方已确认",
+        "pageId": "src-pages-activity-detail-index",
+        "pageName": "【示例】活动详情页（移动端）"
+      },
+      {
+        "sourceId": "pl-source-spec-spec-src-pages-activity-detail-pc-spec-md-5ebb48515537",
+        "sourceKind": "spec",
+        "sourcePath": "src/pages/activity-detail-pc/spec.md",
+        "sourceHash": "db8205b674b4c1cc9a9da165c9be3641c3230cc11ea566b5698588af190a6973",
+        "score": 30.3327,
+        "reason": "staged-source-advisory-only,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "线、费用、报名和分享产生对应导航或可见结果；不把未实现操作伪装成成功。 | ## 5. 未决事项与原型差异 ### 当前原型的差异与演示范围 - 原型通过活动数据模型覆盖公开性、活动状态、候补开关、访问资格和传入活动标识；当前只配置一条公开、可报名的示例活动，其他状态需要替换 mock 数据观察。 - 登录返回、活动管理和受限访问资格仅以本地可见提示／数据状态表达，未接入真实登录、授权或管理服务。 - 报名、候补、名额竞争和分享均在页面会话内模拟；不新增持久化、支付、短信、身",
+        "pageId": "src-pages-activity-detail-pc-index",
+        "pageName": "【示例】活动详情页（电脑端）"
+      },
+      {
+        "sourceId": "pl-source-spec-spec-src-pages-welcome-spec-md-c68fc584baad",
+        "sourceKind": "spec",
+        "sourcePath": "src/pages/welcome/spec.md",
+        "sourceHash": "4967dc66265e872fdc35cf483fb3b21ff8a085e71d849d02eabe41aa92122475",
+        "score": 18.4374,
+        "reason": "current-source,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "# 展示与交互 - 首屏介绍品牌与工作流，展示微信二维码和添加备注。点击二维码可查看原图。 - 工作流总览展示定方案、做原型、标需求和交付迭代，链接定位到五个操作步骤。 - 步骤导航下方显示标题「跟着案例，走完从需求到交付的全流程」。它与上方工作流标题字号相同，在内容区居中，两者距各自上一模块的留白一致。标题下先显示「原型示例」链接条，再显示说明案例起点和交付目标的项目案例卡片。 - 「原型示例」链接条在标题下居中，宽度随内容变化。电脑端横条两端为圆弧，左侧显示完整网址和「复",
+        "pageId": "src-pages-welcome-index",
+        "pageName": "欢迎使用 ProtoLink"
+      },
+      {
+        "sourceId": "pl-source-page-page-src-pages-activity-detail-pc-index-tsx-ea41a8164d16",
+        "sourceKind": "page",
+        "sourcePath": "src/pages/activity-detail-pc/index.tsx",
+        "sourceHash": "6741476463dc8630f2e69b6ddc9d02d956c604545838337ff2cd2b822d440c6c",
+        "score": 12.0432,
+        "reason": "current-source,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "r}</p>}</div>)}</section> </div> <aside className=\"detail-aside\"><div className=\"detail-signup-card protolink-requirement-anchor\" data-protolink-requirement-anchor=\"detail-signup-state\"><RequirementMarker anchorId=\"detail-signup-state\" anno",
+        "pageId": "src-pages-activity-detail-pc-index",
+        "pageName": "【示例】活动详情页（电脑端）"
+      },
+      {
+        "sourceId": "pl-source-page-page-src-pages-activity-detail-index-tsx-9be43bdc8e5f",
+        "sourceKind": "page",
+        "sourcePath": "src/pages/activity-detail/index.tsx",
+        "sourceHash": "052b637797da97229252f8638d4ccce23d0867923de972ea4b8a0294d1e6b62a",
+        "score": 10.5281,
+        "reason": "current-source,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "vronUp, CircleAlert, Clock3, Copy, Footprints, MapPin, Mountain, Route, Share2, ShieldCheck, UsersRound, X, } from 'lucide-react'; import { getActivityDetail, getRouteDiagram } from './data/activityDetailMock'; import '../../styles/app.css'",
+        "pageId": "src-pages-activity-detail-index",
+        "pageName": "【示例】活动详情页（移动端）"
+      }
+    ],
+    "reusableComponents": [
+      {
+        "sourceId": "grounding-component-4afbf29d1659",
+        "sourceKind": "component",
+        "sourcePath": "src/pages/activity-detail-pc/components/RequirementMarker.tsx",
+        "sourceHash": "b58d77b551371690a47d5953389b887442769143c1d832959bf8989e674d6d61",
+        "score": 7,
+        "reason": "page-dependency-component-capability",
+        "excerpt": "export type ProtolinkRequirementAnnotation = { id: string; title: string; anchorId: string; }; type RequirementMarkerProps = { anchorId: string; annotations: readonly ProtolinkRequirementAnnotation[]; }; export function ",
+        "usedByPageIds": [
+          "src-pages-activity-detail-pc-index"
+        ],
+        "evidenceRefs": [
+          {
+            "sourceId": "prototype-dependency:src/pages/activity-detail-pc/components/RequirementMarker.tsx",
+            "anchor": "src/pages/activity-detail-pc/components/RequirementMarker.tsx#data-protolink-requirement-anchor:dynamic",
+            "hash": "b58d77b551371690a47d5953389b887442769143c1d832959bf8989e674d6d61"
+          }
+        ],
+        "confidence": "medium"
+      }
+    ],
+    "designTokens": [
+      {
+        "sourceId": "grounding-design-token-a362e8881957",
+        "sourceKind": "design-token",
+        "sourcePath": "src/styles/app.css",
+        "sourceHash": "7988e26c3f356661b5fa3258c09332bbfdbe668b8ca653e40264081180f6f355",
+        "score": 3,
+        "reason": "design-token-heuristic",
+        "excerpt": "@import \"./tokens.css\"; * { box-sizing: border-box; } body { margin: 0; min-width: 320px; background: var(--pl-bg); color: var(--pl-text); } .prototype-page { min-height: 100vh; } .prototype-header { display: flex; align"
+      },
+      {
+        "sourceId": "grounding-design-token-5f8d0b5da768",
+        "sourceKind": "design-token",
+        "sourcePath": "src/styles/tokens.css",
+        "sourceHash": "df7dbb473307baed5c4cac7f7fe35cb00674aeca994f5d8331d286dc4c17b27b",
+        "score": 3,
+        "reason": "design-token-heuristic",
+        "excerpt": ":root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; --pl-bg: #f9f9f8; --pl-surface: #ffffff; --pl-text: #17221d; --pl-muted: #687369; --pl"
+      }
+    ],
+    "componentLibrary": [
+      {
+        "sourceId": "grounding-component-4afbf29d1659",
+        "sourceKind": "component",
+        "sourcePath": "src/pages/activity-detail-pc/components/RequirementMarker.tsx",
+        "sourceHash": "b58d77b551371690a47d5953389b887442769143c1d832959bf8989e674d6d61",
+        "score": 7,
+        "reason": "page-dependency-component-capability",
+        "excerpt": "export type ProtolinkRequirementAnnotation = { id: string; title: string; anchorId: string; }; type RequirementMarkerProps = { anchorId: string; annotations: readonly ProtolinkRequirementAnnotation[]; }; export function ",
+        "usedByPageIds": [
+          "src-pages-activity-detail-pc-index"
+        ],
+        "evidenceRefs": [
+          {
+            "sourceId": "prototype-dependency:src/pages/activity-detail-pc/components/RequirementMarker.tsx",
+            "anchor": "src/pages/activity-detail-pc/components/RequirementMarker.tsx#data-protolink-requirement-anchor:dynamic",
+            "hash": "b58d77b551371690a47d5953389b887442769143c1d832959bf8989e674d6d61"
+          }
+        ],
+        "confidence": "medium"
+      }
+    ],
+    "interactionPatterns": [
+      {
+        "sourceId": "pl-source-spec-spec-src-pages-welcome-spec-md-c68fc584baad",
+        "sourceKind": "spec",
+        "sourcePath": "src/pages/welcome/spec.md",
+        "sourceHash": "4967dc66265e872fdc35cf483fb3b21ff8a085e71d849d02eabe41aa92122475",
+        "score": 18.4374,
+        "reason": "current-source,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "# 展示与交互 - 首屏介绍品牌与工作流，展示微信二维码和添加备注。点击二维码可查看原图。 - 工作流总览展示定方案、做原型、标需求和交付迭代，链接定位到五个操作步骤。 - 步骤导航下方显示标题「跟着案例，走完从需求到交付的全流程」。它与上方工作流标题字号相同，在内容区居中，两者距各自上一模块的留白一致。标题下先显示「原型示例」链接条，再显示说明案例起点和交付目标的项目案例卡片。 - 「原型示例」链接条在标题下居中，宽度随内容变化。电脑端横条两端为圆弧，左侧显示完整网址和「复",
+        "pageId": "src-pages-welcome-index",
+        "pageName": "欢迎使用 ProtoLink"
+      }
+    ],
+    "fieldDictionaries": [
+      {
+        "sourceId": "pl-source-registry-registry-src-pages-activity-detail-pc-protolink-7f1da58e9cfc",
+        "sourceKind": "registry",
+        "sourcePath": "src/pages/activity-detail-pc/protolink.requirements.ts",
+        "sourceHash": "41d4cdad1168d16ae8ae0a0bd64d98ce12dcbb67c2749502f1ce22a66ebdefd4",
+        "score": 35.2781,
+        "reason": "current-source,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "用时，仍保留路线示意、文字起终点和节点清单；不展示导航、轨迹、定位、离线地图或救援等未实现能力。 - 路线更新或关键字段冲突时，保留最后公开版本并提示「路线信息更新中」，同时暂停新报名。 ### 验收 1. 预览和完整路线均可打开与关闭。 2. 双向选择节点有可见联动，且路线文字在没有真实地图时仍能被理解。 `, }, { id: \"5\", order: 5, title: \"出发准备与风险说明\", anchorId: \"detail-preparation\", mappin",
+        "pageId": "src-pages-activity-detail-pc-index",
+        "pageName": "【示例】活动详情页（电脑端）"
+      },
+      {
+        "sourceId": "pl-source-registry-registry-src-pages-activity-detail-protolink-req-e89107d69f39",
+        "sourceKind": "registry",
+        "sourcePath": "src/pages/activity-detail/protolink.requirements.ts",
+        "sourceHash": "3e14f00e02dc868cd8843cc456d859cf11c8403b170086859f11d3289d5e7ea7",
+        "score": 35.2323,
+        "reason": "current-source,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "用时，仍保留路线示意、文字起终点和节点清单；不展示导航、轨迹、定位、离线地图或救援等未实现能力。 - 路线更新或关键字段冲突时，保留最后公开版本并提示「路线信息更新中」，同时暂停新报名。 ### 验收 1. 预览和完整路线均可打开与关闭。 2. 双向选择节点有可见联动，且路线文字在没有真实地图时仍能被理解。 `, }, { id: \"5\", order: 5, title: \"出发准备与风险说明\", anchorId: \"detail-preparation\", mappin",
+        "pageId": "src-pages-activity-detail-index",
+        "pageName": "【示例】活动详情页（移动端）"
+      }
+    ],
+    "enumRules": [
+      {
+        "sourceId": "pl-source-spec-spec-src-pages-activity-detail-spec-md-e8569704efde",
+        "sourceKind": "spec",
+        "sourcePath": "src/pages/activity-detail/spec.md",
+        "sourceHash": "5857afff45fa2f1055d3a2df5973f4eafe67df20c3392aef72a79601e09582f2",
+        "score": 53.7722,
+        "reason": "staged-source-advisory-only,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "应导航或可见结果；不把未实现操作伪装成成功。 | ## 5. 未决事项与原型差异 ### 当前原型的差异与演示范围 - 原型通过活动数据模型覆盖公开性、活动状态、候补开关、访问资格和传入活动标识；当前只配置一条公开、可报名的示例活动，其他状态需要替换 mock 数据观察。 - 登录返回、活动管理和受限访问资格仅以本地可见提示／数据状态表达，未接入真实登录、授权或管理服务。 - 移动端当前未知标识仍回退到示例活动，尚未实现“活动不存在或已不可访问”的独立页面；这不改变上方已确认",
+        "pageId": "src-pages-activity-detail-index",
+        "pageName": "【示例】活动详情页（移动端）"
+      },
+      {
+        "sourceId": "pl-source-spec-spec-src-pages-activity-detail-pc-spec-md-5ebb48515537",
+        "sourceKind": "spec",
+        "sourcePath": "src/pages/activity-detail-pc/spec.md",
+        "sourceHash": "db8205b674b4c1cc9a9da165c9be3641c3230cc11ea566b5698588af190a6973",
+        "score": 30.3327,
+        "reason": "staged-source-advisory-only,observed-source,bm25-lexical-match,workspace-text-fallback",
+        "excerpt": "线、费用、报名和分享产生对应导航或可见结果；不把未实现操作伪装成成功。 | ## 5. 未决事项与原型差异 ### 当前原型的差异与演示范围 - 原型通过活动数据模型覆盖公开性、活动状态、候补开关、访问资格和传入活动标识；当前只配置一条公开、可报名的示例活动，其他状态需要替换 mock 数据观察。 - 登录返回、活动管理和受限访问资格仅以本地可见提示／数据状态表达，未接入真实登录、授权或管理服务。 - 报名、候补、名额竞争和分享均在页面会话内模拟；不新增持久化、支付、短信、身",
+        "pageId": "src-pages-activity-detail-pc-index",
+        "pageName": "【示例】活动详情页（电脑端）"
+      }
+    ],
+    "entityRelations": [],
+    "visualConstraints": [
+      {
+        "sourceId": "grounding-design-token-a362e8881957",
+        "sourceKind": "design-token",
+        "sourcePath": "src/styles/app.css",
+        "sourceHash": "7988e26c3f356661b5fa3258c09332bbfdbe668b8ca653e40264081180f6f355",
+        "score": 3,
+        "reason": "design-token-heuristic",
+        "excerpt": "@import \"./tokens.css\"; * { box-sizing: border-box; } body { margin: 0; min-width: 320px; background: var(--pl-bg); color: var(--pl-text); } .prototype-page { min-height: 100vh; } .prototype-header { display: flex; align"
+      },
+      {
+        "sourceId": "grounding-design-token-5f8d0b5da768",
+        "sourceKind": "design-token",
+        "sourcePath": "src/styles/tokens.css",
+        "sourceHash": "df7dbb473307baed5c4cac7f7fe35cb00674aeca994f5d8331d286dc4c17b27b",
+        "score": 3,
+        "reason": "design-token-heuristic",
+        "excerpt": ":root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; --pl-bg: #f9f9f8; --pl-surface: #ffffff; --pl-text: #17221d; --pl-muted: #687369; --pl"
+      }
+    ],
+    "missingReferences": [],
+    "referenceReuseNotes": [
+      {
+        "sourcePath": "src/pages/welcome/index.tsx",
+        "reuseType": "layout",
+        "note": "优先复用该页面 / spec 的布局或信息架构。",
+        "confidence": "high"
+      },
+      {
+        "sourcePath": "src/pages/activity-detail/spec.md",
+        "reuseType": "layout",
+        "note": "优先复用该页面 / spec 的布局或信息架构。",
+        "confidence": "high"
+      },
+      {
+        "sourcePath": "src/pages/activity-detail-pc/spec.md",
+        "reuseType": "layout",
+        "note": "优先复用该页面 / spec 的布局或信息架构。",
+        "confidence": "high"
+      },
+      {
+        "sourcePath": "src/pages/activity-detail-pc/components/RequirementMarker.tsx",
+        "reuseType": "component",
+        "note": "优先检查该组件是否可直接复用。",
+        "confidence": "medium"
+      },
+      {
+        "sourcePath": "src/styles/app.css",
+        "reuseType": "token",
+        "note": "优先复用该 token / theme 来源中的颜色、间距和变量。",
+        "confidence": "medium"
+      },
+      {
+        "sourcePath": "src/styles/tokens.css",
+        "reuseType": "token",
+        "note": "优先复用该 token / theme 来源中的颜色、间距和变量。",
+        "confidence": "medium"
+      },
+      {
+        "sourcePath": "src/pages/activity-detail-pc/protolink.requirements.ts",
+        "reuseType": "field",
+        "note": "字段命名和表单结构需参考该来源。",
+        "confidence": "high"
+      },
+      {
+        "sourcePath": "src/pages/activity-detail/protolink.requirements.ts",
+        "reuseType": "field",
+        "note": "字段命名和表单结构需参考该来源。",
+        "confidence": "high"
+      },
+      {
+        "sourcePath": "src/pages/activity-detail/spec.md",
+        "reuseType": "enum",
+        "note": "枚举和状态文案需参考该来源。",
+        "confidence": "high"
+      },
+      {
+        "sourcePath": "src/pages/activity-detail-pc/spec.md",
+        "reuseType": "enum",
+        "note": "枚举和状态文案需参考该来源。",
+        "confidence": "high"
+      }
+    ]
+  },
+  "readiness": {
+    "schemaVersion": "protolink.context-readiness-report.v1",
+    "canProceed": "no",
+    "mode": "exploratory",
+    "phase": "write",
+    "strategyTask": {
+      "candidate": false,
+      "confirmed": false
+    },
+    "contextCoverageScore": 50,
+    "designGroundingReady": true,
+    "businessRuleConfidence": "medium",
+    "dataLineageCompleteness": "not_applicable",
+    "apiContractCoverage": "not_applicable",
+    "strategyEvidenceCoverage": "not_applicable",
+    "strategyRuleDefinitionCoverage": "not_applicable",
+    "evaluationDatasetReadiness": "not_applicable",
+    "requiredEvidenceMissing": [
+      {
+        "id": "context-readiness-accepted-conclusions-missing",
+        "severity": "P1",
+        "code": "context-accepted-conclusions-missing",
+        "message": "当前项目尚无可采纳的正式结论，不建议进入正式写入或交付。",
+        "sourceRefs": [],
+        "suggestedAction": "补充可引用的当前规格、决策或已确认项目事实后重新评估。"
+      }
+    ],
+    "blockingConflicts": [],
+    "warnings": [
+      {
+        "id": "truth-resolution-no-adopted-current-source",
+        "severity": "P2",
+        "code": "confirmed-source-missing",
+        "message": "当前没有可直接作为已确认项目规则的来源；只能保留候选证据，或等待产品经理确认。",
+        "sourceRefs": [
+          {
+            "sourceId": "pl-source-page-page-src-pages-welcome-index-tsx-d3434240cab1",
+            "anchor": "src/pages/welcome/index.tsx",
+            "hash": "0f936a4798512958933d8ab7dc7f13d04c853737c03b6281cadf3f0af40e72b6"
+          },
+          {
+            "sourceId": "pl-source-project-doc-project-doc-agents-md-2b2666247214",
+            "anchor": "AGENTS.md",
+            "hash": "367e4f849e05df53d3d6f29c5e5888d041a6892708cdb684063d19bb6ffd10dc"
+          },
+          {
+            "sourceId": "pl-source-spec-spec-src-pages-activity-detail-spec-md-e8569704efde",
+            "anchor": "src/pages/activity-detail/spec.md",
+            "hash": "5857afff45fa2f1055d3a2df5973f4eafe67df20c3392aef72a79601e09582f2"
+          }
+        ],
+        "suggestedAction": "补充当前规格说明或有效的确认记录，并处理仍有争议或已被替代的内容。"
+      },
+      {
+        "id": "context-retrieval-memory-empty",
+        "severity": "P2",
+        "code": "memory-records-missing",
+        "message": "当前项目尚未提交长期 memory records，已降级使用 workspace source inventory 做轻量文本召回。",
+        "sourceRefs": [],
+        "suggestedAction": "如需更稳定召回，请先运行 context init --scan 并在确认后执行 context init --commit。"
+      },
+      {
+        "id": "context-readiness-accepted-conclusions-missing",
+        "severity": "P1",
+        "code": "context-accepted-conclusions-missing",
+        "message": "当前项目尚无可采纳的正式结论，不建议进入正式写入或交付。",
+        "sourceRefs": [],
+        "suggestedAction": "补充可引用的当前规格、决策或已确认项目事实后重新评估。"
+      }
+    ],
+    "recommendedNextAction": "暂不要进入正式设计；可以先生成探索性候选方案，并补齐缺失证据或等待产品经理确认。"
+  },
+  "truthResolution": {
+    "schemaVersion": "protolink.truth-resolution.v1",
+    "acceptedConclusions": [],
+    "suppressedSources": [
+      {
+        "sourceId": "pl-source-page-page-src-pages-activity-detail-index-tsx-9be43bdc8e5f",
+        "reason": "observed source is advisory-only until confirmed"
+      },
+      {
+        "sourceId": "pl-source-page-page-src-pages-activity-detail-pc-index-tsx-ea41a8164d16",
+        "reason": "observed source is advisory-only until confirmed"
+      },
+      {
+        "sourceId": "pl-source-page-page-src-pages-welcome-index-tsx-d3434240cab1",
+        "reason": "observed source is advisory-only until confirmed"
+      },
+      {
+        "sourceId": "pl-source-project-doc-project-doc-agents-md-2b2666247214",
+        "reason": "observed source is advisory-only until confirmed"
+      },
+      {
+        "sourceId": "pl-source-registry-registry-src-pages-activity-detail-pc-protolink-7f1da58e9cfc",
+        "reason": "observed source is advisory-only until confirmed"
+      },
+      {
+        "sourceId": "pl-source-registry-registry-src-pages-activity-detail-protolink-req-e89107d69f39",
+        "reason": "observed source is advisory-only until confirmed"
+      },
+      {
+        "sourceId": "pl-source-spec-spec-src-pages-activity-detail-pc-spec-md-5ebb48515537",
+        "reason": "staged source is not current truth"
+      },
+      {
+        "sourceId": "pl-source-spec-spec-src-pages-activity-detail-spec-md-e8569704efde",
+        "reason": "staged source is not current truth"
+      },
+      {
+        "sourceId": "pl-source-spec-spec-src-pages-welcome-spec-md-c68fc584baad",
+        "reason": "observed source is advisory-only until confirmed"
+      }
+    ],
+    "unknowns": [
+      {
+        "id": "truth-resolution-no-adopted-current-source",
+        "severity": "P2",
+        "code": "confirmed-source-missing",
+        "message": "当前没有可直接作为已确认项目规则的来源；只能保留候选证据，或等待产品经理确认。",
+        "sourceRefs": [
+          {
+            "sourceId": "pl-source-page-page-src-pages-welcome-index-tsx-d3434240cab1",
+            "anchor": "src/pages/welcome/index.tsx",
+            "hash": "0f936a4798512958933d8ab7dc7f13d04c853737c03b6281cadf3f0af40e72b6"
+          },
+          {
+            "sourceId": "pl-source-project-doc-project-doc-agents-md-2b2666247214",
+            "anchor": "AGENTS.md",
+            "hash": "367e4f849e05df53d3d6f29c5e5888d041a6892708cdb684063d19bb6ffd10dc"
+          },
+          {
+            "sourceId": "pl-source-spec-spec-src-pages-activity-detail-spec-md-e8569704efde",
+            "anchor": "src/pages/activity-detail/spec.md",
+            "hash": "5857afff45fa2f1055d3a2df5973f4eafe67df20c3392aef72a79601e09582f2"
+          }
+        ],
+        "suggestedAction": "补充当前规格说明或有效的确认记录，并处理仍有争议或已被替代的内容。"
+      }
+    ],
+    "conflicts": [],
+    "requiresDecision": false,
+    "adopted": [],
+    "suppressed": [
+      {
+        "sourceId": "pl-source-page-page-src-pages-activity-detail-index-tsx-9be43bdc8e5f",
+        "reason": "observed source is advisory-only until confirmed"
+      },
+      {
+        "sourceId": "pl-source-page-page-src-pages-activity-detail-pc-index-tsx-ea41a8164d16",
+        "reason": "observed source is advisory-only until confirmed"
+      },
+      {
+        "sourceId": "pl-source-page-page-src-pages-welcome-index-tsx-d3434240cab1",
+        "reason": "observed source is advisory-only until confirmed"
+      },
+      {
+        "sourceId": "pl-source-project-doc-project-doc-agents-md-2b2666247214",
+        "reason": "observed source is advisory-only until confirmed"
+      },
+      {
+        "sourceId": "pl-source-registry-registry-src-pages-activity-detail-pc-protolink-7f1da58e9cfc",
+        "reason": "observed source is advisory-only until confirmed"
+      },
+      {
+        "sourceId": "pl-source-registry-registry-src-pages-activity-detail-protolink-req-e89107d69f39",
+        "reason": "observed source is advisory-only until confirmed"
+      },
+      {
+        "sourceId": "pl-source-spec-spec-src-pages-activity-detail-pc-spec-md-5ebb48515537",
+        "reason": "staged source is not current truth"
+      },
+      {
+        "sourceId": "pl-source-spec-spec-src-pages-activity-detail-spec-md-e8569704efde",
+        "reason": "staged source is not current truth"
+      },
+      {
+        "sourceId": "pl-source-spec-spec-src-pages-welcome-spec-md-c68fc584baad",
+        "reason": "observed source is advisory-only until confirmed"
+      }
+    ],
+    "decisionRequired": false,
+    "canProceed": "no"
+  },
+  "contextPlanRef": {
+    "artifactId": "context_plan_20261213162318_dd3259e2f5",
+    "kind": "context-plan",
+    "path": ".protolink/knowledge/sessions/context-plans/context_plan_20261213162318_dd3259e2f5.json",
+    "hash": "609891344c42107810ac43392c528ba11c0f7ce31efae451c49e6545fd2da375"
+  },
+  "conflicts": [],
+  "gaps": [
+    {
+      "id": "context-readiness-accepted-conclusions-missing",
+      "severity": "P1",
+      "code": "context-accepted-conclusions-missing",
+      "message": "当前项目尚无可采纳的正式结论，不建议进入正式写入或交付。",
+      "sourceRefs": [],
+      "suggestedAction": "补充可引用的当前规格、决策或已确认项目事实后重新评估。"
+    }
+  ],
+  "warnings": [
+    {
+      "id": "context-plan-source-verification-required",
+      "severity": "P2",
+      "code": "context-plan-source-verification-required",
+      "message": "deep 预算命中高风险业务语义；当前只生成计划，真正 source verification 留给后续校验流程。",
+      "sourceRefs": [],
+      "suggestedAction": "后续在写入 spec、review、handoff 或 publish 前执行来源校验。"
+    },
+    {
+      "id": "truth-resolution-no-adopted-current-source",
+      "severity": "P2",
+      "code": "confirmed-source-missing",
+      "message": "当前没有可直接作为已确认项目规则的来源；只能保留候选证据，或等待产品经理确认。",
+      "sourceRefs": [
+        {
+          "sourceId": "pl-source-page-page-src-pages-welcome-index-tsx-d3434240cab1",
+          "anchor": "src/pages/welcome/index.tsx",
+          "hash": "0f936a4798512958933d8ab7dc7f13d04c853737c03b6281cadf3f0af40e72b6"
+        },
+        {
+          "sourceId": "pl-source-project-doc-project-doc-agents-md-2b2666247214",
+          "anchor": "AGENTS.md",
+          "hash": "367e4f849e05df53d3d6f29c5e5888d041a6892708cdb684063d19bb6ffd10dc"
+        },
+        {
+          "sourceId": "pl-source-spec-spec-src-pages-activity-detail-spec-md-e8569704efde",
+          "anchor": "src/pages/activity-detail/spec.md",
+          "hash": "5857afff45fa2f1055d3a2df5973f4eafe67df20c3392aef72a79601e09582f2"
+        }
+      ],
+      "suggestedAction": "补充当前规格说明或有效的确认记录，并处理仍有争议或已被替代的内容。"
+    },
+    {
+      "id": "context-retrieval-memory-empty",
+      "severity": "P2",
+      "code": "memory-records-missing",
+      "message": "当前项目尚未提交长期 memory records，已降级使用 workspace source inventory 做轻量文本召回。",
+      "sourceRefs": [],
+      "suggestedAction": "如需更稳定召回，请先运行 context init --scan 并在确认后执行 context init --commit。"
+    },
+    {
+      "id": "context-readiness-accepted-conclusions-missing",
+      "severity": "P1",
+      "code": "context-accepted-conclusions-missing",
+      "message": "当前项目尚无可采纳的正式结论，不建议进入正式写入或交付。",
+      "sourceRefs": [],
+      "suggestedAction": "补充可引用的当前规格、决策或已确认项目事实后重新评估。"
+    }
+  ],
+  "citations": [
+    {
+      "sourceId": "grounding-component-4afbf29d1659",
+      "anchor": "src/pages/activity-detail-pc/components/RequirementMarker.tsx",
+      "excerpt": "export type ProtolinkRequirementAnnotation = { id: string; title: string; anchorId: string; }; type RequirementMarkerProps = { anchorId: string; annotations: readonly ProtolinkRequirementAnnotation[]; }; export function ",
+      "hash": "b58d77b551371690a47d5953389b887442769143c1d832959bf8989e674d6d61"
+    },
+    {
+      "sourceId": "grounding-design-token-5f8d0b5da768",
+      "anchor": "src/styles/tokens.css",
+      "excerpt": ":root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; --pl-bg: #f9f9f8; --pl-surface: #ffffff; --pl-text: #17221d; --pl-muted: #687369; --pl",
+      "hash": "df7dbb473307baed5c4cac7f7fe35cb00674aeca994f5d8331d286dc4c17b27b"
+    },
+    {
+      "sourceId": "grounding-design-token-a362e8881957",
+      "anchor": "src/styles/app.css",
+      "excerpt": "@import \"./tokens.css\"; * { box-sizing: border-box; } body { margin: 0; min-width: 320px; background: var(--pl-bg); color: var(--pl-text); } .prototype-page { min-height: 100vh; } .prototype-header { display: flex; align",
+      "hash": "7988e26c3f356661b5fa3258c09332bbfdbe668b8ca653e40264081180f6f355"
+    },
+    {
+      "sourceId": "pl-source-page-page-src-pages-activity-detail-index-tsx-9be43bdc8e5f",
+      "anchor": "src/pages/activity-detail/index.tsx",
+      "excerpt": "vronUp, CircleAlert, Clock3, Copy, Footprints, MapPin, Mountain, Route, Share2, ShieldCheck, UsersRound, X, } from 'lucide-react'; import { getActivityDetail, getRouteDiagram } from './data/activityDetailMock'; import '../../styles/app.css'",
+      "hash": "052b637797da97229252f8638d4ccce23d0867923de972ea4b8a0294d1e6b62a"
+    },
+    {
+      "sourceId": "pl-source-page-page-src-pages-activity-detail-pc-index-tsx-ea41a8164d16",
+      "anchor": "src/pages/activity-detail-pc/index.tsx",
+      "excerpt": "r}</p>}</div>)}</section> </div> <aside className=\"detail-aside\"><div className=\"detail-signup-card protolink-requirement-anchor\" data-protolink-requirement-anchor=\"detail-signup-state\"><RequirementMarker anchorId=\"detail-signup-state\" anno",
+      "hash": "6741476463dc8630f2e69b6ddc9d02d956c604545838337ff2cd2b822d440c6c"
+    },
+    {
+      "sourceId": "pl-source-page-page-src-pages-welcome-index-tsx-d3434240cab1",
+      "anchor": "src/pages/welcome/index.tsx",
+      "excerpt": "ro-label\">面向产品经理的 AI 原型工作流</p> <p className=\"hero-tagline\">从产品方案设计，<br /><em>到可交付的原型</em></p> <p className=\"hero-description\">在 AI 编辑器里设计方案、制作原型。用 ProtoLink 把原型页面、需求说明（spec.md）和页面资源放在同一个项目里，再通过需求标注和在线预览，把同一版成果分享给研发和测试。</p> </div> <aside cla",
+      "hash": "0f936a4798512958933d8ab7dc7f13d04c853737c03b6281cadf3f0af40e72b6"
+    },
+    {
+      "sourceId": "pl-source-project-doc-project-doc-agents-md-2b2666247214",
+      "anchor": "AGENTS.md",
+      "excerpt": "通配符；单文件与路由应用的规格／标注路径按对应技能，不强套目录页格式。 ## 产品事实与同步 - 新建页面默认交付可运行原型和有依据的 Spec；不为文件齐全创建空文档、假需求、默认 PRD 或注册表。 - Spec 是当前完整产品事实主源，Brief 是任务意图，注册表是派生标注；保留未变规则及条件、结果、例外，区分未决、演示和已确认未实现，不扩成数据库／接口或编码设计。 - 产品语义、路由或锚点变化时，在本次授权范围内同步相关原型、Spec、已有 Brief／PRD／注册",
+      "hash": "367e4f849e05df53d3d6f29c5e5888d041a6892708cdb684063d19bb6ffd10dc"
+    },
+    {
+      "sourceId": "pl-source-registry-registry-src-pages-activity-detail-pc-protolink-7f1da58e9cfc",
+      "anchor": "src/pages/activity-detail-pc/protolink.requirements.ts",
+      "excerpt": "用时，仍保留路线示意、文字起终点和节点清单；不展示导航、轨迹、定位、离线地图或救援等未实现能力。 - 路线更新或关键字段冲突时，保留最后公开版本并提示「路线信息更新中」，同时暂停新报名。 ### 验收 1. 预览和完整路线均可打开与关闭。 2. 双向选择节点有可见联动，且路线文字在没有真实地图时仍能被理解。 `, }, { id: \"5\", order: 5, title: \"出发准备与风险说明\", anchorId: \"detail-preparation\", mappin",
+      "hash": "41d4cdad1168d16ae8ae0a0bd64d98ce12dcbb67c2749502f1ce22a66ebdefd4"
+    },
+    {
+      "sourceId": "pl-source-registry-registry-src-pages-activity-detail-protolink-req-e89107d69f39",
+      "anchor": "src/pages/activity-detail/protolink.requirements.ts",
+      "excerpt": "用时，仍保留路线示意、文字起终点和节点清单；不展示导航、轨迹、定位、离线地图或救援等未实现能力。 - 路线更新或关键字段冲突时，保留最后公开版本并提示「路线信息更新中」，同时暂停新报名。 ### 验收 1. 预览和完整路线均可打开与关闭。 2. 双向选择节点有可见联动，且路线文字在没有真实地图时仍能被理解。 `, }, { id: \"5\", order: 5, title: \"出发准备与风险说明\", anchorId: \"detail-preparation\", mappin",
+      "hash": "3e14f00e02dc868cd8843cc456d859cf11c8403b170086859f11d3289d5e7ea7"
+    },
+    {
+      "sourceId": "pl-source-spec-spec-src-pages-activity-detail-pc-spec-md-5ebb48515537",
+      "anchor": "src/pages/activity-detail-pc/spec.md",
+      "excerpt": "线、费用、报名和分享产生对应导航或可见结果；不把未实现操作伪装成成功。 | ## 5. 未决事项与原型差异 ### 当前原型的差异与演示范围 - 原型通过活动数据模型覆盖公开性、活动状态、候补开关、访问资格和传入活动标识；当前只配置一条公开、可报名的示例活动，其他状态需要替换 mock 数据观察。 - 登录返回、活动管理和受限访问资格仅以本地可见提示／数据状态表达，未接入真实登录、授权或管理服务。 - 报名、候补、名额竞争和分享均在页面会话内模拟；不新增持久化、支付、短信、身",
+      "hash": "db8205b674b4c1cc9a9da165c9be3641c3230cc11ea566b5698588af190a6973"
+    },
+    {
+      "sourceId": "pl-source-spec-spec-src-pages-activity-detail-spec-md-e8569704efde",
+      "anchor": "src/pages/activity-detail/spec.md",
+      "excerpt": "应导航或可见结果；不把未实现操作伪装成成功。 | ## 5. 未决事项与原型差异 ### 当前原型的差异与演示范围 - 原型通过活动数据模型覆盖公开性、活动状态、候补开关、访问资格和传入活动标识；当前只配置一条公开、可报名的示例活动，其他状态需要替换 mock 数据观察。 - 登录返回、活动管理和受限访问资格仅以本地可见提示／数据状态表达，未接入真实登录、授权或管理服务。 - 移动端当前未知标识仍回退到示例活动，尚未实现“活动不存在或已不可访问”的独立页面；这不改变上方已确认",
+      "hash": "5857afff45fa2f1055d3a2df5973f4eafe67df20c3392aef72a79601e09582f2"
+    },
+    {
+      "sourceId": "pl-source-spec-spec-src-pages-welcome-spec-md-c68fc584baad",
+      "anchor": "src/pages/welcome/spec.md",
+      "excerpt": "# 展示与交互 - 首屏介绍品牌与工作流，展示微信二维码和添加备注。点击二维码可查看原图。 - 工作流总览展示定方案、做原型、标需求和交付迭代，链接定位到五个操作步骤。 - 步骤导航下方显示标题「跟着案例，走完从需求到交付的全流程」。它与上方工作流标题字号相同，在内容区居中，两者距各自上一模块的留白一致。标题下先显示「原型示例」链接条，再显示说明案例起点和交付目标的项目案例卡片。 - 「原型示例」链接条在标题下居中，宽度随内容变化。电脑端横条两端为圆弧，左侧显示完整网址和「复",
+      "hash": "4967dc66265e872fdc35cf483fb3b21ff8a085e71d849d02eabe41aa92122475"
+    }
+  ]
+}

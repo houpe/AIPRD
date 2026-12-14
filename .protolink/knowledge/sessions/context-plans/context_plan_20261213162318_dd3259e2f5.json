@@ -1,0 +1,140 @@
+{
+  "schemaVersion": "protolink.context-plan.v1",
+  "id": "context_plan_20261213162318_dd3259e2f5",
+  "generatedAt": "2026-12-13T16:23:18.511Z",
+  "task": {
+    "text": "AIPRD：让产品经理在多种 IDE 中以对话沉淀业务规则，支持已有 Vue 前端与需求双向联动、原型标注、可编辑 PRD、版本管理、分享和 AI 编程对接。代码与已确认需求冲突由产品经理裁决。",
+    "explicitBudget": "auto",
+    "selectedBudget": "deep",
+    "budgetReasonCode": "context-budget-deep-risk",
+    "riskEvidence": [
+      {
+        "code": "business-rule",
+        "matchedText": "业务规则"
+      },
+      {
+        "code": "business-rule",
+        "matchedText": "可编辑"
+      }
+    ],
+    "reason": "根据任务语义自动选择 deep。"
+  },
+  "summary": {
+    "selectedBudget": "deep",
+    "requiredSourceCount": 5,
+    "optionalSourceCount": 3,
+    "doNotReadSourceCount": 1,
+    "estimatedTokens": 12000,
+    "warningCount": 1
+  },
+  "sourcePlan": [
+    {
+      "sourceKind": "page",
+      "accessLevel": "required",
+      "maxItems": 5,
+      "reason": "读取目标页面和受影响页面实现。",
+      "availableCount": 3
+    },
+    {
+      "sourceKind": "related-page",
+      "accessLevel": "required",
+      "maxItems": 5,
+      "reason": "跨页面或跨端规则需要关联页面对照。",
+      "availableCount": 3
+    },
+    {
+      "sourceKind": "spec",
+      "accessLevel": "required",
+      "maxItems": 5,
+      "reason": "高风险规则必须读取 current spec。",
+      "availableCount": 3
+    },
+    {
+      "sourceKind": "registry",
+      "accessLevel": "required",
+      "maxItems": 5,
+      "reason": "检查标注和交付引用是否同步。",
+      "availableCount": 2
+    },
+    {
+      "sourceKind": "decision",
+      "accessLevel": "required",
+      "maxItems": 5,
+      "reason": "读取已确认 decision，避免覆盖 PM 裁决。",
+      "availableCount": 0
+    },
+    {
+      "sourceKind": "brief",
+      "accessLevel": "optional",
+      "maxItems": 5,
+      "reason": "如存在 Brief，读取变更意图和取舍记录。",
+      "availableCount": 0
+    },
+    {
+      "sourceKind": "project-doc",
+      "accessLevel": "optional",
+      "maxItems": 5,
+      "reason": "必要时读取项目级约束。",
+      "availableCount": 1
+    },
+    {
+      "sourceKind": "iteration",
+      "accessLevel": "optional",
+      "maxItems": 5,
+      "reason": "只作为历史背景，不自动提升为 current truth。",
+      "availableCount": 0
+    },
+    {
+      "sourceKind": "legacy-prd",
+      "accessLevel": "do-not-read",
+      "maxItems": 0,
+      "reason": "legacy PRD 默认不作为当前事实读取。",
+      "availableCount": 0
+    }
+  ],
+  "budgetReport": {
+    "estimatedTokens": 12000,
+    "sourceLimits": {
+      "page": 5,
+      "related-page": 5,
+      "spec": 5,
+      "registry": 5,
+      "decision": 5,
+      "brief": 5,
+      "project-doc": 5,
+      "iteration": 5,
+      "legacy-prd": 0
+    },
+    "expansionPolicy": "展开高风险规则相关页面、spec、registry 和 decision，并保留 source refs。",
+    "compressionPolicy": "当前只输出计划，不执行压缩；后续压缩流程再决定 expanded / summarized / omitted。",
+    "omittedSourceKinds": [
+      "legacy-prd"
+    ],
+    "precisionRisk": "high"
+  },
+  "warnings": [
+    {
+      "id": "context-plan-source-verification-required",
+      "severity": "P2",
+      "code": "context-plan-source-verification-required",
+      "message": "deep 预算命中高风险业务语义；当前只生成计划，真正 source verification 留给后续校验流程。",
+      "sourceRefs": [],
+      "suggestedAction": "后续在写入 spec、review、handoff 或 publish 前执行来源校验。"
+    }
+  ],
+  "nextActions": [
+    {
+      "id": "context-plan-run-explain",
+      "label": "Run project-context explain",
+      "command": "protolink context explain --query \"AIPRD：让产品经理在多种 IDE 中以对话沉淀业务规则，支持已有 Vue 前端与需求双向联动、原型标注、可编辑 PRD、版本管理、分享和 AI 编程对接。代码与已确认需求冲突由产品经理裁决。\" --summary",
+      "requiresUserConfirmation": false,
+      "description": "按本 Context Plan 继续执行现有 project-context explain；该计划不改变召回语义。"
+    },
+    {
+      "id": "context-plan-source-verification-next",
+      "label": "Prepare source verification",
+      "requiresUserConfirmation": false,
+      "description": "高风险上下文后续进入来源校验；当前仅保留提示和 source plan。"
+    }
+  ]
+}

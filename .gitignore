@@ -1,0 +1,8 @@
+node_modules
+dist
+.protolink/tmp
+.DS_Store
+open-codesign
+交付/**/*.dmg
+交付/**/*.app
+交付/**/*.asar

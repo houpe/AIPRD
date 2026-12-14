@@ -1,0 +1,25 @@
+{
+  "tool": "protolink",
+  "kind": "knowledge-store-manifest",
+  "schemaVersion": 1,
+  "createdAt": "2026-12-13T16:23:18.512Z",
+  "updatedAt": "2026-12-13T16:23:18.512Z",
+  "directories": {
+    "briefs": ".protolink/knowledge/briefs",
+    "specs": ".protolink/knowledge/specs",
+    "decisions": ".protolink/knowledge/decisions",
+    "contextBundles": ".protolink/knowledge/context-bundles",
+    "memory": ".protolink/knowledge/memory",
+    "sessions": ".protolink/knowledge/sessions",
+    "workingSets": ".protolink/knowledge/working-sets",
+    "traceability": ".protolink/knowledge/traceability",
+    "syncDecisions": ".protolink/knowledge/sync-decisions",
+    "prototypeDiffs": ".protolink/knowledge/prototype-diffs",
+    "semanticDiffs": ".protolink/knowledge/semantic-diffs",
+    "reviews": ".protolink/knowledge/reviews",
+    "handoff": ".protolink/knowledge/handoff",
+    "delivery": ".protolink/knowledge/delivery",
+    "index": ".protolink/knowledge/index",
+    "indexGenerated": ".protolink/knowledge/index/generated"
+  }
+}

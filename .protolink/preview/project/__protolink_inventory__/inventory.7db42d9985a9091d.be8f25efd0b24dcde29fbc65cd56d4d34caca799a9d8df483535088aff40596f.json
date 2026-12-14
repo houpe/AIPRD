@@ -1,0 +1,280 @@
+{
+  "schemaVersion": "protolink.preview-artifact-inventory.v1",
+  "runtime": {
+    "workspaceIdentity": {
+      "absolutePath": "/Users/houpe/开发项目新/AIPRD",
+      "canonicalPath": "/Users/houpe/开发项目新/AIPRD",
+      "device": 16777230,
+      "inode": 906984773
+    },
+    "previewRootIdentity": {
+      "absolutePath": "/Users/houpe/开发项目新/AIPRD/.protolink/preview",
+      "canonicalPath": "/Users/houpe/开发项目新/AIPRD/.protolink/preview",
+      "device": 16777230,
+      "inode": 907075472
+    },
+    "sessionGeneration": "44824e983d9e6b383f57145c4bb43c303fa629329a783434ec2bcdfeb88ed8f5",
+    "previewKey": "project",
+    "rootKind": "active"
+  },
+  "previewRevision": "c2314462201c317cf5cc447c70fe29967a54f808cebb9495ae4e187fb7e4d766",
+  "treeHash": "be8f25efd0b24dcde29fbc65cd56d4d34caca799a9d8df483535088aff40596f",
+  "artifacts": [
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/antd-message.js",
+      "kind": "javascript",
+      "byteLength": 837121,
+      "sha256": "6e1b5597a9d545b6d5ecc5d9015cc730dbb1746993a2e3acaf3484b22fcce30f",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/app.js",
+      "kind": "javascript",
+      "byteLength": 926204,
+      "sha256": "987f05709a51b030db0d61cb199e9dc3afc23a5e4784e38ca9603ecba538a390",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/assets/component-sidebar.js",
+      "kind": "javascript",
+      "byteLength": 66230,
+      "sha256": "67b2e2dd08645b768f73010ccf2428e8924c0bf4214637ae6f237cc6ff126832",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/assets/images/favicon.ico",
+      "kind": "image",
+      "byteLength": 9662,
+      "sha256": "e944be7724cfdade1131fe99c09d9d6cdcdd4f0e9bfcb7c0cf598aea074f6d4b",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/assets/images/protolink-logo.png",
+      "kind": "image",
+      "byteLength": 24158,
+      "sha256": "09c77adda1be098dd54c1843eccc865cc085eca849dfcdf3ac50a6227fe0ac6a",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/assets/images/wx.png",
+      "kind": "image",
+      "byteLength": 184881,
+      "sha256": "b03a5695419c850d8d70833e6ae60b29289ef02f6ffdf5198ba249020b6d8e41",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/assets/page-component.svg",
+      "kind": "image",
+      "byteLength": 627,
+      "sha256": "333f45b5a322404aa2590803841329615041ff65312a8e1e78bca524f6614a99",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/assets/standalone-page-links.js",
+      "kind": "javascript",
+      "byteLength": 9909,
+      "sha256": "742dcb6c9991775c0954b6d95aa117befd5e2daa31a0ac84f278f8b27fde7210",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/compatibility-report.json",
+      "kind": "json",
+      "byteLength": 2082,
+      "sha256": "0ca4ba44d49addebbd9f192b4c9e4d672788b30acfed8a56ad2a86960b14e192",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/index.html",
+      "kind": "html",
+      "byteLength": 53437,
+      "sha256": "d1d0759319e6d465af609ae7313c2ec8787c6c4f8c2356dc58c4a0395b4df1fc",
+      "owner": {
+        "kind": "shell"
+      },
+      "dependencies": [
+        "__protolink_revisions__/04ec3d2c7463e2042922/antd-message.js",
+        "__protolink_revisions__/04ec3d2c7463e2042922/app.js",
+        "__protolink_revisions__/04ec3d2c7463e2042922/assets/component-sidebar.js",
+        "__protolink_revisions__/04ec3d2c7463e2042922/assets/images/favicon.ico",
+        "__protolink_revisions__/04ec3d2c7463e2042922/assets/images/protolink-logo.png",
+        "__protolink_revisions__/04ec3d2c7463e2042922/assets/images/wx.png",
+        "__protolink_revisions__/04ec3d2c7463e2042922/assets/page-component.svg",
+        "__protolink_revisions__/04ec3d2c7463e2042922/styles.css"
+      ]
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/page-discovery-report.json",
+      "kind": "json",
+      "byteLength": 9460,
+      "sha256": "3f00179737cb1afabe3cd79521a86ca0a7d60e0c6f78629222fd2baebdee1d66",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/pages/src-pages-welcome-index.css",
+      "kind": "css",
+      "byteLength": 17890,
+      "sha256": "63bf5612ee312d79d3d29ec2558faa05a96d6a9627df8c091c9e9dab4b9dea9e",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": [
+        "pages/_assets/forest-ZBNSQAV3.jpg"
+      ]
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/pages/src-pages-welcome-index.html",
+      "kind": "html",
+      "byteLength": 8643,
+      "sha256": "0f7fbdf2d433bf46e1fac5b3e12683e24e371f6f3dc628449c8e6beabc8b17d5",
+      "owner": {
+        "kind": "page",
+        "pageId": "src-pages-welcome-index"
+      },
+      "dependencies": [
+        "__protolink_revisions__/04ec3d2c7463e2042922/assets/standalone-page-links.js",
+        "__protolink_revisions__/04ec3d2c7463e2042922/pages/src-pages-welcome-index.css",
+        "__protolink_revisions__/04ec3d2c7463e2042922/pages/src-pages-welcome-index.js"
+      ]
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/pages/src-pages-welcome-index.js",
+      "kind": "javascript",
+      "byteLength": 1089631,
+      "sha256": "330b2ccdfc36803df3a36fdd57e5d2181aedd7befd14047fb02a54ec1c4563e9",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": [
+        "pages/_assets/account-qr-MSIZEZ7K.png",
+        "pages/_assets/forest-ZBNSQAV3.jpg",
+        "pages/_assets/protolink-logo-C3KY3BLW.png",
+        "pages/_assets/prototype-preview-QBDIRXZR.webp"
+      ]
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/performance-report.json",
+      "kind": "json",
+      "byteLength": 5228,
+      "sha256": "5ef0937fa1bb1b1e0dca2c4cae38ba124936dc668bbb9401ab6adaacfa4f17a6",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "__protolink_revisions__/04ec3d2c7463e2042922/styles.css",
+      "kind": "css",
+      "byteLength": 191758,
+      "sha256": "f543a52fd5c00cc59ed1c37749b57b37b981aaf69b520b63c097381e4dba82b9",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "__protolink_revisions__/c47f4b10312172ff345c/pages/src-pages-activity-detail-pc-index.css",
+      "kind": "css",
+      "byteLength": 28003,
+      "sha256": "7ee8c8d8f53a3858a28d1d34b7f300150ff6aeecc4d37ad583b79da19ff363af",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "__protolink_revisions__/c47f4b10312172ff345c/pages/src-pages-activity-detail-pc-index.html",
+      "kind": "html",
+      "byteLength": 8696,
+      "sha256": "4581c2f99f95c033dd8f8f2d50e740357207e83a954c5b218db4adb8ec404a39",
+      "owner": {
+        "kind": "page",
+        "pageId": "src-pages-activity-detail-pc-index"
+      },
+      "dependencies": [
+        "__protolink_revisions__/04ec3d2c7463e2042922/assets/standalone-page-links.js",
+        "__protolink_revisions__/c47f4b10312172ff345c/pages/src-pages-activity-detail-pc-index.css",
+        "__protolink_revisions__/c47f4b10312172ff345c/pages/src-pages-activity-detail-pc-index.js"
+      ]
+    },
+    {
+      "relativePath": "__protolink_revisions__/c47f4b10312172ff345c/pages/src-pages-activity-detail-pc-index.js",
+      "kind": "javascript",
+      "byteLength": 1140129,
+      "sha256": "07bd5d5fe435f1b514cace6e1ba007e9d29a02c65c2e470485148958fa9e821c",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "pages/_assets/account-qr-MSIZEZ7K.png",
+      "kind": "image",
+      "byteLength": 184881,
+      "sha256": "b03a5695419c850d8d70833e6ae60b29289ef02f6ffdf5198ba249020b6d8e41",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "pages/_assets/forest-ZBNSQAV3.jpg",
+      "kind": "image",
+      "byteLength": 303841,
+      "sha256": "a134072db722f184f610d3215d24446005e2e2c0d4357646bafd584b22d3c643",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "pages/_assets/protolink-logo-C3KY3BLW.png",
+      "kind": "image",
+      "byteLength": 24158,
+      "sha256": "09c77adda1be098dd54c1843eccc865cc085eca849dfcdf3ac50a6227fe0ac6a",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    },
+    {
+      "relativePath": "pages/_assets/prototype-preview-QBDIRXZR.webp",
+      "kind": "image",
+      "byteLength": 89726,
+      "sha256": "40a6ca4f22be6f6dd0cc6cf4d054326d7438555635db43a91a40239debe72ae9",
+      "owner": {
+        "kind": "shared"
+      },
+      "dependencies": []
+    }
+  ]
+}

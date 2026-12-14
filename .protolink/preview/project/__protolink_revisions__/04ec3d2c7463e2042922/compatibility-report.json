@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "runtimeKind": "vite-app",
+  "localPreviewStrategy": "static-staging",
+  "publishStrategy": "module-esbuild",
+  "pages": [
+    {
+      "pageId": "src-pages-activity-detail-pc-index",
+      "pageName": "【示例】活动详情页（电脑端）",
+      "strategy": "module-esbuild",
+      "sourcePath": "src/pages/activity-detail-pc/index.tsx",
+      "diagnostics": [],
+      "riskLevel": "low",
+      "localPreviewImpact": "本地预览未发现资源或运行时兼容风险。",
+      "publishImpact": "发布静态产物未发现兼容风险。",
+      "suggestedFixOwner": "ai-agent",
+      "suggestedFiles": [
+        "src/pages/activity-detail-pc/index.tsx"
+      ],
+      "safeToAutoFix": false
+    },
+    {
+      "pageId": "src-pages-activity-detail-index",
+      "pageName": "【示例】活动详情页（移动端）",
+      "strategy": "module-esbuild",
+      "sourcePath": "src/pages/activity-detail/index.tsx",
+      "diagnostics": [],
+      "riskLevel": "low",
+      "localPreviewImpact": "本地预览未发现资源或运行时兼容风险。",
+      "publishImpact": "发布静态产物未发现兼容风险。",
+      "suggestedFixOwner": "ai-agent",
+      "suggestedFiles": [
+        "src/pages/activity-detail/index.tsx"
+      ],
+      "safeToAutoFix": false
+    },
+    {
+      "pageId": "src-pages-welcome-index",
+      "pageName": "欢迎使用 ProtoLink",
+      "strategy": "module-esbuild",
+      "sourcePath": "src/pages/welcome/index.tsx",
+      "diagnostics": [],
+      "riskLevel": "low",
+      "resourceSummary": {
+        "resourceCount": 7,
+        "emittedCount": 7,
+        "missingCount": 0,
+        "runtimeOnlyCount": 0,
+        "warningCount": 0,
+        "totalBytes": 1718297
+      },
+      "localPreviewImpact": "本地预览未发现资源或运行时兼容风险。",
+      "publishImpact": "发布静态产物未发现兼容风险。",
+      "suggestedFixOwner": "ai-agent",
+      "suggestedFiles": [
+        "src/pages/welcome/index.tsx"
+      ],
+      "safeToAutoFix": false
+    }
+  ],
+  "blockingDiagnostics": []
+}

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "protolink.page-reference-epochs.v1",
+  "epochs": {
+    "src-pages-activity-detail-pc-index": 4,
+    "src-pages-welcome-index": 7
+  },
+  "generations": {
+    "src-pages-activity-detail-index": 12,
+    "src-pages-activity-detail-pc-index": 12,
+    "src-pages-welcome-index": 12
+  },
+  "activeTokens": {
+    "src-pages-activity-detail-index": "a7e4f2f2129c93ea7bbf02b758de551d3ddd6ef08a2dff6dd0a94f878859a906",
+    "src-pages-activity-detail-pc-index": "a7e4f2f2129c93ea7bbf02b758de551d3ddd6ef08a2dff6dd0a94f878859a906"
+  },
+  "tokenSecret": "49358646c710b77d683c699606e28c321bbf6a4e15e633518d25ef69f452d326",
+  "identities": {
+    "src-pages-activity-detail-index": {
+      "identityHash": "d76415b4771b84a74e2960ac2fb774d46ea0e922e623ffa2f66f5f042d6ce6b9",
+      "status": "live"
+    },
+    "src-pages-activity-detail-pc-index": {
+      "identityHash": "8fe3891d1518fd85cdaea85a463cc003bcfb822b6c1ea4da4fa900a08a0906a8",
+      "status": "live"
+    },
+    "src-pages-welcome-index": {
+      "identityHash": "85af634282a70702e1b717226a3fdac1d7468f173d68fd0f5719907ca4d6b4d0",
+      "status": "live"
+    }
+  }
+}

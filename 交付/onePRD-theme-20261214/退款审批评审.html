@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>onePRD 退款审批 评审</title>
+<style>
+:root{--ink:#14211f;--muted:#5b6b68;--line:#dfe7e4;--bg:#f3f6f5;--card:#fff;--brand:#0f766e;--question:#b45309;--draft:#475569}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg)}
+header{padding:28px 32px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+h1{margin:6px 0 8px;font-size:22px;letter-spacing:-0.01em}
+p{margin:4px 0}
+.eyebrow{margin:0;color:var(--brand);font-size:12px;letter-spacing:.12em}
+.sub{color:var(--muted)}
+#issues{margin:10px 0 0;padding-left:18px;color:var(--question)}
+nav{display:flex;flex-direction:column;gap:6px;padding:20px 16px;border-right:1px solid var(--line);background:var(--card);min-height:60vh}
+nav button{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+nav button:hover{background:#eef4f2}
+nav button[aria-current="true"]{background:#e3f2ef;border-color:#bfe3dc;color:var(--brand);font-weight:600}
+nav .count{color:var(--muted);font-size:12px}
+main{display:grid;grid-template-columns:220px minmax(0,1fr) minmax(560px,640px);align-items:start}
+.preview{min-width:0;padding:20px;border-right:1px solid var(--line)}
+.preview iframe{width:100%;height:56vh;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+#page-title{margin:0 0 4px;font-size:15px;font-weight:600}
+#page-context{color:var(--muted);font-size:13px}
+.panel{display:grid;grid-template-columns:minmax(0,1fr) 300px;align-items:start;min-width:0}
+.rules-col{min-width:0;padding:20px;border-right:1px solid var(--line)}
+h2{font-size:15px;margin:4px 0 10px}
+h3{font-size:12px;margin:14px 0 4px;color:var(--muted);letter-spacing:.06em}
+#rules{display:flex;flex-direction:column;gap:8px}
+#rules .rule{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+#rules .rule:hover{border-color:#bfe3dc}
+#rules .rule[aria-current="true"]{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset}
+#rules .num{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;border-radius:999px;background:var(--brand);color:#fff;font-weight:600;font-size:13px}
+#rules .body{display:flex;flex-direction:column;gap:2px}
+#rules small{color:var(--muted)}
+aside{min-width:0;padding:20px;background:var(--card);min-height:56vh;position:sticky;top:0}
+aside h2{font-size:16px}
+.status{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
+.status.confirmed{color:var(--brand);border-color:#bfe3dc;background:#e3f2ef}
+.status.question{color:var(--question);border-color:#f3d6ac;background:#fdf5e7}
+.status.draft{color:var(--draft)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all}
+.hint{color:var(--muted)}
+#flow{margin:4px 0 0;padding-left:18px;color:var(--muted)}
+@media (max-width:1200px){main{grid-template-columns:220px minmax(0,1fr)}.panel{grid-column:1 / -1;border-top:1px solid var(--line)}.preview{border-right:0}}
+@media (max-width:900px){main{grid-template-columns:1fr}nav{border-right:0;border-bottom:1px solid var(--line);min-height:0;flex-direction:row;flex-wrap:wrap}.panel{grid-template-columns:1fr}.rules-col{border-right:0;border-bottom:1px solid var(--line)}aside{position:static;min-height:0}}
+</style>
+</head>
+<body>
+<header>
+<p class="eyebrow">onePRD 评审单</p>
+<h1>onePRD 退款审批</h1>
+<p class="sub">多页原型、需求规则与流程的离线评审</p>
+<ul id="issues" aria-label="待确认问题"></ul>
+</header>
+<main>
+<nav id="pages" aria-label="页面目录"></nav>
+<section class="preview">
+<p id="page-title"></p>
+<div id="page-context"></div>
+<iframe title="原型预览" sandbox="allow-scripts"></iframe>
+</section>
+<div class="panel">
+<section class="rules-col">
+<h2>需求规则</h2>
+<div id="rules"></div>
+<h2 style="margin-top:20px">流程</h2>
+<ul id="flow"></ul>
+</section>
+<aside id="detail" aria-live="polite"><p class="hint">点选左侧规则，或点原型中的标注，查看需求与验收。</p></aside>
+</div>
+</main>
+<script type="application/json" id="aiprd-data">{"title":"onePRD 退款审批","issues":[],"pages":[{"title":"退款审批","background":"鲸 Mall 商家后台的售后流程：客服从订单详情发起退款，金额与原因通过校验后，按 ¥5,000 阈值分给运营主管或财务总监审批。本例离开网络独立运行，只模拟流转，不产生真实退款。","goal":"让评审人打开就能真实走完「填写 → 校验 → 分流 → 审批 → 重置」，并把这条退款规则讲清楚，而不是看一张假数据截图。","html":"\u003c!doctype html\u003e\n\u003chtml lang=\"zh-CN\"\u003e\n\u003chead\u003e\n\u003cmeta charset=\"utf-8\"\u003e\n\u003cmeta name=\"viewport\" content=\"width=device-width, initial-scale=1\"\u003e\n\u003ctitle\u003e鲸 Mall 商家后台 · 退款审批\u003c/title\u003e\n\u003cstyle\u003e\n  :root {\n    --ink: #0f172b;\n    --muted: #66748c;\n    --line: #e4e9f2;\n    --bg: #f4f7fb;\n    --brand: #2f6bed;\n    --weak: #eef4ff;\n    --ok: #0c9b6e;\n    --okbg: #e9f9f1;\n    --warn: #b45309;\n    --warnbg: #fff6e6;\n    --bad: #d92d20;\n  }\n  * { box-sizing: border-box; }\n  body {\n    margin: 0;\n    background: radial-gradient(1200px 440px at 16% -240px, #e7efff 0, transparent 62%), var(--bg);\n    color: var(--ink);\n    font: 13.5px/1.55 -apple-system, \"PingFang SC\", \"Microsoft YaHei\", system-ui, sans-serif;\n    -webkit-font-smoothing: antialiased;\n  }\n  .topbar {\n    display: flex; align-items: center; justify-content: space-between; gap: 12px;\n    height: 54px; padding: 0 20px; position: sticky; top: 0; z-index: 2;\n    background: rgba(255, 255, 255, 0.9); border-bottom: 1px solid var(--line);\n    backdrop-filter: blur(6px);\n  }\n  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }\n  .logo {\n    width: 27px; height: 27px; border-radius: 9px; color: #fff;\n    display: flex; align-items: center; justify-content: center;\n    background: linear-gradient(135deg, #3d7bf5, #67a4ff);\n    box-shadow: 0 4px 10px -4px rgba(47, 107, 237, 0.75);\n  }\n  .brand strong { font-size: 14.5px; letter-spacing: 0.01em; }\n  .brand-sub { font-size: 12px; color: var(--muted); }\n  .topbar-right { display: flex; align-items: center; gap: 8px; min-width: 0; }\n  .demo {\n    font-size: 11px; color: #1f4fa8; background: var(--weak);\n    border: 1px solid #d5e3ff; border-radius: 999px; padding: 2px 9px; white-space: nowrap;\n  }\n  .store { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  .wrap { max-width: 1180px; margin: 0 auto; padding: 16px 20px 22px; }\n  .headline { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }\n  .crumb { margin: 0; font-size: 11px; letter-spacing: 0.06em; color: var(--muted); }\n  h1 { margin: 3px 0 0; font-size: 20px; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }\n  .state {\n    font-size: 11px; font-weight: 600; padding: 1px 9px; border-radius: 999px;\n    color: var(--warn); background: var(--warnbg); border: 1px solid #f6dfb4;\n  }\n  .state.ok { color: var(--ok); background: var(--okbg); border-color: #bfe9d5; }\n  .sub { margin: 5px 0 0; font-size: 12px; color: var(--muted); }\n  .hero { text-align: right; }\n  .hero span { display: block; font-size: 11px; color: var(--muted); }\n  .hero strong { font-size: 21px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }\n  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 14px; margin-top: 14px; align-items: start; }\n  .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }\n  .card {\n    min-width: 0; padding: 13px 15px; border-radius: 14px;\n    background: #fff; border: 1px solid var(--line);\n    box-shadow: 0 1px 2px rgba(15, 23, 43, 0.04), 0 14px 28px -24px rgba(15, 23, 43, 0.35);\n  }\n  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }\n  .card-head h2 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; letter-spacing: 0.01em; }\n  .ico {\n    display: inline-flex; width: 22px; height: 22px; border-radius: 7px;\n    align-items: center; justify-content: center; background: var(--weak); color: var(--brand);\n  }\n  .tag {\n    font-size: 11px; color: var(--muted); background: #f5f7fb;\n    border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; white-space: nowrap;\n  }\n  .kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 16px; margin: 0; }\n  .kv div { min-width: 0; }\n  .kv dt { font-size: 11px; color: var(--muted); }\n  .kv dd { margin: 1px 0 0; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n  .kv .wide { grid-column: span 2; }\n  .flow { list-style: none; margin: 0; padding: 2px 0 0; }\n  .step { position: relative; display: flex; gap: 9px; padding: 4px 0 8px; }\n  .step:not(:last-child)::after {\n    content: \"\"; position: absolute; left: 9.5px; top: 25px; bottom: 0;\n    width: 1.5px; background: var(--line);\n  }\n  .dot {\n    position: relative; z-index: 1; flex: 0 0 20px; width: 20px; height: 20px;\n    display: flex; align-items: center; justify-content: center; border-radius: 50%;\n    font-size: 10.5px; font-weight: 700; color: var(--muted);\n    background: #eef2f8; border: 1px solid var(--line);\n  }\n  .step strong { display: block; font-size: 12.5px; line-height: 20px; }\n  .step p { margin: 0; font-size: 11.5px; color: var(--muted); }\n  .step.on .dot { background: var(--brand); border-color: var(--brand); color: #fff; }\n  .step.done .dot { background: var(--okbg); border-color: #bfe9d5; color: var(--ok); }\n  .result {\n    display: flex; gap: 9px; align-items: flex-start; margin-top: 8px;\n    padding: 9px 12px; border-radius: 11px;\n    background: #f8fafd; border: 1px dashed #d9e2f0;\n  }\n  .res-icon { flex: 0 0 8px; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: #aeb9cc; }\n  .result.pending { background: #fffdf6; border-color: #f2dfb4; }\n  .result.pending .res-icon { background: #d99a2b; }\n  .result.ok { background: #f5fdf9; border-color: #bfe9d5; }\n  .result.ok .res-icon { background: var(--ok); }\n  .res-body strong { display: block; font-size: 12.5px; }\n  .res-body p { margin: 3px 0 0; font-size: 11.5px; color: var(--muted); }\n  .field { margin-top: 11px; }\n  .card-head + .field { margin-top: 0; }\n  label { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; font-size: 12px; color: #3a465e; }\n  .opt { font-size: 10.5px; color: var(--muted); background: #f5f7fb; border-radius: 5px; padding: 0 5px; }\n  .money {\n    display: flex; align-items: center; gap: 7px; padding: 0 12px; border-radius: 9px;\n    background: #fbfcfe; border: 1px solid var(--line);\n    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;\n  }\n  .money:focus-within { background: #fff; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(47, 107, 237, 0.12); }\n  .money.bad { border-color: var(--bad); box-shadow: 0 0 0 3px rgba(217, 45, 32, 0.1); }\n  .money span { font-size: 13px; color: var(--muted); }\n  .money input {\n    flex: 1; min-width: 0; padding: 9px 0; border: 0; outline: 0; background: transparent;\n    font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink);\n  }\n  .reasons { display: flex; flex-wrap: wrap; gap: 7px; }\n  .reasons button {\n    min-width: 84px; padding: 6px 13px; border-radius: 8px; cursor: pointer;\n    font: inherit; font-size: 12px; text-align: center; color: #33415c;\n    background: #fff; border: 1px solid var(--line); transition: 0.15s;\n  }\n  .reasons button:hover { border-color: #b8cdf4; color: var(--brand); }\n  .reasons button[aria-pressed=\"true\"] { background: var(--weak); border-color: var(--brand); color: #1f4fa8; font-weight: 600; }\n  .reasons button:disabled { opacity: 0.55; cursor: not-allowed; }\n  textarea {\n    width: 100%; min-width: 0; padding: 8px 11px; border-radius: 9px; resize: none;\n    font: inherit; font-size: 12.5px; color: var(--ink);\n    background: #fbfcfe; border: 1px solid var(--line); outline: 0;\n  }\n  textarea:focus { background: #fff; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(47, 107, 237, 0.12); }\n  .hint { margin: 6px 0 0; padding-right: 26px; font-size: 11px; color: var(--muted); }\n  .hint.director { color: #1f4fa8; }\n  .err { display: none; margin: 5px 0 0; font-size: 11.5px; color: var(--bad); }\n  .err.show { display: block; }\n  .actions { display: flex; align-items: center; gap: 9px; margin-top: 14px; flex-wrap: wrap; }\n  .actions button { height: 34px; padding: 0 20px; border-radius: 9px; font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; transition: 0.15s; }\n  .primary {\n    min-width: 108px; color: #fff; border: 1px solid #2f6bed;\n    background: linear-gradient(180deg, #3b7bf7, #2f6bed);\n    box-shadow: 0 6px 14px -8px rgba(47, 107, 237, 0.8);\n  }\n  .primary:hover { filter: brightness(1.05); }\n  .ghost { min-width: 80px; color: #41506a; background: #fff; border: 1px solid var(--line); }\n  .ghost:hover { color: var(--brand); border-color: #b8cdf4; }\n  .actions button:disabled { opacity: 0.5; cursor: not-allowed; filter: none; box-shadow: none; }\n  .locked { margin-left: auto; font-size: 11px; color: var(--muted); }\n  .approve {\n    margin-top: 8px; height: 30px; padding: 0 14px; border-radius: 8px; cursor: pointer;\n    font: inherit; font-size: 12px; color: #1f4fa8; background: #fff; border: 1px solid #c9dafb;\n  }\n  .approve:hover { background: var(--weak); }\n  .approve:disabled { opacity: 0.5; cursor: not-allowed; }\n  @media (max-width: 880px) {\n    .grid { grid-template-columns: minmax(0, 1fr); }\n  }\n  @media (max-width: 560px) {\n    .wrap { padding: 12px 12px 18px; }\n    .topbar { padding: 0 12px; }\n    .store { display: none; }\n    .hero { text-align: left; }\n    .kv { grid-template-columns: minmax(0, 1fr); }\n    .kv .wide { grid-column: span 1; }\n    .locked { margin-left: 0; }\n  }\n\u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n\u003cdiv class=\"topbar\"\u003e\n  \u003cdiv class=\"brand\"\u003e\n    \u003cspan class=\"logo\" aria-hidden=\"true\"\u003e\n      \u003csvg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\"\u003e\n        \u003cpath d=\"M4 15c2.4 0 3.4-3 5.8-3s3.4 3 5.8 3 3.4-3 4.4-3\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"\u003e\u003c/path\u003e\n        \u003cpath d=\"M4 9.5c2.4 0 3.4-3 5.8-3s3.4 3 5.8 3 3.4-3 4.4-3\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" opacity=\".5\"\u003e\u003c/path\u003e\n      \u003c/svg\u003e\n    \u003c/span\u003e\n    \u003cstrong\u003e鲸 Mall\u003c/strong\u003e\u003cspan class=\"brand-sub\"\u003e商家后台\u003c/span\u003e\n  \u003c/div\u003e\n  \u003cdiv class=\"topbar-right\"\u003e\n    \u003cspan class=\"demo\"\u003e离线示例 · 不产生真实交易\u003c/span\u003e\n    \u003cspan class=\"store\"\u003e华东三店\u003c/span\u003e\n  \u003c/div\u003e\n\u003c/div\u003e\n\u003cmain class=\"wrap\"\u003e\n  \u003cdiv class=\"headline\"\u003e\n    \u003cdiv\u003e\n      \u003cp class=\"crumb\"\u003e订单售后 / 退款审批\u003c/p\u003e\n      \u003ch1\u003e退款审批 \u003cspan class=\"state\" id=\"stateChip\"\u003e待提交\u003c/span\u003e\u003c/h1\u003e\n      \u003cp class=\"sub\"\u003e订单 SO20261214-0387 · 提交后仅在本页模拟审批流转\u003c/p\u003e\n    \u003c/div\u003e\n    \u003cdiv class=\"hero\"\u003e\u003cspan\u003e订单实付\u003c/span\u003e\u003cstrong\u003e¥ 6,480.00\u003c/strong\u003e\u003c/div\u003e\n  \u003c/div\u003e\n  \u003cdiv class=\"grid\"\u003e\n    \u003cdiv class=\"col\"\u003e\n      \u003csection class=\"card\"\u003e\n        \u003cdiv class=\"card-head\"\u003e\n          \u003ch2\u003e\n            \u003ci class=\"ico\" aria-hidden=\"true\"\u003e\n              \u003csvg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"none\"\u003e\u003cpath d=\"M6 3h12v18l-3-2-3 2-3-2-3 2z\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\"\u003e\u003c/path\u003e\u003cpath d=\"M9 8h6M9 12h4\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"\u003e\u003c/path\u003e\u003c/svg\u003e\n            \u003c/i\u003e\n            订单信息\n          \u003c/h2\u003e\n          \u003cspan class=\"tag\"\u003e待发货\u003c/span\u003e\n        \u003c/div\u003e\n        \u003cdl class=\"kv\"\u003e\n          \u003cdiv\u003e\u003cdt\u003e订单号\u003c/dt\u003e\u003cdd\u003eSO20261214-0387\u003c/dd\u003e\u003c/div\u003e\n          \u003cdiv\u003e\u003cdt\u003e支付方式\u003c/dt\u003e\u003cdd\u003e微信支付\u003c/dd\u003e\u003c/div\u003e\n          \u003cdiv\u003e\u003cdt\u003e下单时间\u003c/dt\u003e\u003cdd\u003e12-14 09:05\u003c/dd\u003e\u003c/div\u003e\n          \u003cdiv\u003e\u003cdt\u003e买家\u003c/dt\u003e\u003cdd\u003e张*宁 · 138****0921\u003c/dd\u003e\u003c/div\u003e\n          \u003cdiv class=\"wide\"\u003e\u003cdt\u003e商品\u003c/dt\u003e\u003cdd\u003e鲸选 · 冰感凉席 双人款 1.8m × 1\u003c/dd\u003e\u003c/div\u003e\n          \u003cdiv\u003e\u003cdt\u003e实付金额\u003c/dt\u003e\u003cdd\u003e¥ 6,480.00\u003c/dd\u003e\u003c/div\u003e\n          \u003cdiv\u003e\u003cdt\u003e售后类型\u003c/dt\u003e\u003cdd\u003e仅退款\u003c/dd\u003e\u003c/div\u003e\n        \u003c/dl\u003e\n      \u003c/section\u003e\n      \u003csection class=\"card\"\u003e\n        \u003cdiv class=\"card-head\"\u003e\n          \u003ch2\u003e\n            \u003ci class=\"ico\" aria-hidden=\"true\"\u003e\n              \u003csvg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"none\"\u003e\u003cpath d=\"M6 4v6a6 6 0 0 0 6 6h6\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"\u003e\u003c/path\u003e\u003cpath d=\"M14 12l4 4-4 4\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003c/path\u003e\u003ccircle cx=\"6\" cy=\"4\" r=\"2\" stroke=\"currentColor\" stroke-width=\"1.6\"\u003e\u003c/circle\u003e\u003c/svg\u003e\n            \u003c/i\u003e\n            审批流程\n          \u003c/h2\u003e\n          \u003cspan class=\"tag\"\u003e≤ ¥5,000 免总监\u003c/span\u003e\n        \u003c/div\u003e\n        \u003col class=\"flow\"\u003e\n          \u003cli class=\"step\" id=\"stepSubmit\"\u003e\u003cspan class=\"dot\"\u003e1\u003c/span\u003e\u003cdiv\u003e\u003cstrong\u003e提交申请\u003c/strong\u003e\u003cp\u003e校验退款金额与原因\u003c/p\u003e\u003c/div\u003e\u003c/li\u003e\n          \u003cli class=\"step\" id=\"stepRoute\"\u003e\u003cspan class=\"dot\"\u003e2\u003c/span\u003e\u003cdiv\u003e\u003cstrong\u003e金额分流\u003c/strong\u003e\u003cp\u003e按 ¥5,000 阈值判定审批人\u003c/p\u003e\u003c/div\u003e\u003c/li\u003e\n          \u003cli class=\"step\" id=\"stepApprove\"\u003e\u003cspan class=\"dot\"\u003e3\u003c/span\u003e\u003cdiv\u003e\u003cstrong\u003e审批\u003c/strong\u003e\u003cp\u003e运营主管，或转财务总监\u003c/p\u003e\u003c/div\u003e\u003c/li\u003e\n          \u003cli class=\"step\" id=\"stepDone\"\u003e\u003cspan class=\"dot\"\u003e4\u003c/span\u003e\u003cdiv\u003e\u003cstrong\u003e完成\u003c/strong\u003e\u003cp\u003e结果写回本页，不真实退款\u003c/p\u003e\u003c/div\u003e\u003c/li\u003e\n        \u003c/ol\u003e\n        \u003cdiv class=\"result\" id=\"result\" data-aiprd=\"a6\" aria-live=\"polite\"\u003e\n          \u003cspan class=\"res-icon\" aria-hidden=\"true\"\u003e\u003c/span\u003e\n          \u003cdiv class=\"res-body\"\u003e\n            \u003cstrong id=\"resTitle\"\u003e审批结果 · 待提交\u003c/strong\u003e\n            \u003cp id=\"resText\"\u003e提交后在此显示审批结果与流水号。\u003c/p\u003e\n            \u003cbutton type=\"button\" class=\"approve\" id=\"approveBtn\" hidden\u003e模拟财务总监同意\u003c/button\u003e\n          \u003c/div\u003e\n        \u003c/div\u003e\n      \u003c/section\u003e\n    \u003c/div\u003e\n    \u003csection class=\"card\"\u003e\n      \u003cdiv class=\"card-head\"\u003e\n        \u003ch2\u003e\n          \u003ci class=\"ico\" aria-hidden=\"true\"\u003e\n            \u003csvg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"none\"\u003e\u003cpath d=\"M4 10a8 8 0 1 1 2.5 5.8\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"\u003e\u003c/path\u003e\u003cpath d=\"M4 4v6h6\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\u003e\u003c/path\u003e\u003c/svg\u003e\n          \u003c/i\u003e\n          发起退款\n        \u003c/h2\u003e\n        \u003cspan class=\"tag\"\u003e原路退回\u003c/span\u003e\n      \u003c/div\u003e\n      \u003cdiv class=\"field\"\u003e\n        \u003clabel for=\"amount\"\u003e退款金额\u003c/label\u003e\n        \u003cdiv class=\"money\" id=\"moneyBox\"\u003e\n          \u003cspan aria-hidden=\"true\"\u003e¥\u003c/span\u003e\n          \u003cinput id=\"amount\" data-aiprd=\"a1\" type=\"text\" inputmode=\"decimal\" placeholder=\"0.00\" autocomplete=\"off\" aria-describedby=\"amountErr\"\u003e\n        \u003c/div\u003e\n        \u003cp class=\"hint\" id=\"routeHint\" data-aiprd=\"a5\"\u003e审批路径：金额有效后按 ¥5,000 自动分流\u003c/p\u003e\n        \u003cp class=\"err\" id=\"amountErr\" role=\"alert\"\u003e\u003c/p\u003e\n      \u003c/div\u003e\n      \u003cdiv class=\"field\"\u003e\n        \u003clabel\u003e退款原因\u003c/label\u003e\n        \u003cdiv class=\"reasons\" data-aiprd=\"a2\" role=\"group\" aria-label=\"退款原因\"\u003e\n          \u003cbutton type=\"button\" data-reason=\"尺码不合适\"\u003e尺码不合适\u003c/button\u003e\n          \u003cbutton type=\"button\" data-reason=\"商品破损\"\u003e商品破损\u003c/button\u003e\n          \u003cbutton type=\"button\" data-reason=\"少件漏发\"\u003e少件漏发\u003c/button\u003e\n          \u003cbutton type=\"button\" data-reason=\"其他原因\"\u003e其他原因\u003c/button\u003e\n        \u003c/div\u003e\n        \u003cp class=\"err\" id=\"reasonErr\" role=\"alert\"\u003e\u003c/p\u003e\n      \u003c/div\u003e\n      \u003cdiv class=\"field\"\u003e\n        \u003clabel for=\"remark\"\u003e补充说明 \u003cspan class=\"opt\"\u003e选填\u003c/span\u003e\u003c/label\u003e\n        \u003ctextarea id=\"remark\" rows=\"2\" placeholder=\"向审批人说明退款背景，最多 100 字\"\u003e\u003c/textarea\u003e\n      \u003c/div\u003e\n      \u003cdiv class=\"actions\"\u003e\n        \u003cbutton type=\"button\" class=\"primary\" id=\"submitBtn\" data-aiprd=\"a3\"\u003e提交审批\u003c/button\u003e\n        \u003cbutton type=\"button\" class=\"ghost\" id=\"resetBtn\" data-aiprd=\"a4\"\u003e重置\u003c/button\u003e\n        \u003cspan class=\"locked\"\u003e提交后本页仅模拟流转\u003c/span\u003e\n      \u003c/div\u003e\n    \u003c/section\u003e\n  \u003c/div\u003e\n\u003c/main\u003e\n\u003cscript\u003e\n  (function () {\n    var LIMIT = 5000;\n    var PAID = 6480;\n    var done = false;\n    var reason = '';\n    var serial = '';\n    var $ = function (id) { return document.getElementById(id); };\n    var amount = $('amount');\n    var money = $('moneyBox');\n    var amountErr = $('amountErr');\n    var reasonErr = $('reasonErr');\n    var hint = $('routeHint');\n    var stateChip = $('stateChip');\n    var submitBtn = $('submitBtn');\n    var resetBtn = $('resetBtn');\n    var approveBtn = $('approveBtn');\n    var result = $('result');\n    var resTitle = $('resTitle');\n    var resText = $('resText');\n    var pills = document.querySelectorAll('.reasons button');\n    var steps = { submit: $('stepSubmit'), route: $('stepRoute'), approve: $('stepApprove'), done: $('stepDone') };\n\n    function parseAmount() {\n      var text = amount.value.trim();\n      if (!text) return { err: '请输入退款金额' };\n      if (!/^\\d+(\\.\\d{1,2})?$/.test(text)) return { err: '金额需为数字，且最多两位小数' };\n      var value = Number(text);\n      if (value \u003c= 0) return { err: '退款金额需大于 0' };\n      if (value \u003e PAID) return { err: '不能超过订单实付 ¥6,480.00' };\n      return { value: value };\n    }\n    function showErr(node, text) {\n      node.textContent = text || '';\n      node.className = text ? 'err show' : 'err';\n    }\n    function updateHint() {\n      var parse = parseAmount();\n      var director = parse.value !== undefined && parse.value \u003e LIMIT;\n      hint.textContent = '审批路径：' + (parse.err ? '金额有效后按 ¥5,000 自动分流' : director ? '将转财务总监审批' : '由运营主管审批');\n      hint.className = director ? 'hint director' : 'hint';\n    }\n    function setStep(node, state) {\n      node.className = state ? 'step ' + state : 'step';\n    }\n    function submit() {\n      if (done) return;\n      var parse = parseAmount();\n      var amountText = parse.err || '';\n      var reasonText = reason ? '' : '请选择退款原因';\n      showErr(amountErr, amountText);\n      showErr(reasonErr, reasonText);\n      money.className = amountText ? 'money bad' : 'money';\n      amount.setAttribute('aria-invalid', amountText ? 'true' : 'false');\n      if (amountText) { amount.focus(); return; }\n      if (reasonText) return;\n      done = true;\n      serial = 'TK' + String(Date.now()).slice(-8);\n      var director = parse.value \u003e LIMIT;\n      amount.readOnly = true;\n      amount.blur();\n      submitBtn.disabled = true;\n      var i;\n      for (i = 0; i \u003c pills.length; i++) pills[i].disabled = true;\n      setStep(steps.submit, 'done');\n      setStep(steps.route, 'done');\n      if (director) {\n        setStep(steps.approve, 'on');\n        stateChip.textContent = '待财务总监审批';\n        stateChip.className = 'state';\n        result.className = 'result pending';\n        resTitle.textContent = '已转财务总监审批';\n        resText.textContent = '流水号 ' + serial + ' · 等待财务总监处理，可点击下方模拟同意。';\n        approveBtn.hidden = false;\n      } else {\n        setStep(steps.approve, 'done');\n        setStep(steps.done, 'done');\n        stateChip.textContent = '已通过';\n        stateChip.className = 'state ok';\n        result.className = 'result ok';\n        resTitle.textContent = '审批通过 · 运营主管';\n        resText.textContent = '流水号 ' + serial + ' · 仅本地模拟，未发生真实退款。';\n        approveBtn.hidden = true;\n      }\n    }\n    function approve() {\n      if (approveBtn.hidden) return;\n      approveBtn.disabled = true;\n      approveBtn.hidden = true;\n      setStep(steps.approve, 'done');\n      setStep(steps.done, 'done');\n      stateChip.textContent = '已通过';\n      stateChip.className = 'state ok';\n      result.className = 'result ok';\n      resTitle.textContent = '审批通过 · 财务总监';\n      resText.textContent = '流水号 ' + serial + ' · 仅本地模拟，未发生真实退款。';\n    }\n    function reset() {\n      done = false;\n      reason = '';\n      serial = '';\n      amount.value = '';\n      amount.readOnly = false;\n      amount.removeAttribute('aria-invalid');\n      $('remark').value = '';\n      showErr(amountErr, '');\n      showErr(reasonErr, '');\n      money.className = 'money';\n      submitBtn.disabled = false;\n      approveBtn.hidden = true;\n      approveBtn.disabled = false;\n      var i;\n      for (i = 0; i \u003c pills.length; i++) {\n        pills[i].disabled = false;\n        pills[i].setAttribute('aria-pressed', 'false');\n      }\n      stateChip.textContent = '待提交';\n      stateChip.className = 'state';\n      result.className = 'result';\n      resTitle.textContent = '审批结果 · 待提交';\n      resText.textContent = '提交后在此显示审批结果与流水号。';\n      setStep(steps.submit, '');\n      setStep(steps.route, '');\n      setStep(steps.approve, '');\n      setStep(steps.done, '');\n      updateHint();\n      amount.focus();\n    }\n    for (var i = 0; i \u003c pills.length; i++) {\n      (function (pill) {\n        pill.addEventListener('click', function () {\n          reason = pill.getAttribute('data-reason') || '';\n          for (var j = 0; j \u003c pills.length; j++) pills[j].setAttribute('aria-pressed', pills[j] === pill ? 'true' : 'false');\n          showErr(reasonErr, '');\n        });\n      })(pills[i]);\n    }\n    amount.addEventListener('input', function () {\n      money.className = 'money';\n      showErr(amountErr, '');\n      updateHint();\n    });\n    amount.addEventListener('keydown', function (event) {\n      if (event.key === 'Enter') submit();\n    });\n    submitBtn.addEventListener('click', submit);\n    resetBtn.addEventListener('click', reset);\n    approveBtn.addEventListener('click', approve);\n    updateHint();\n  })();\n\u003c/script\u003e\n\u003c/body\u003e\n\u003c/html\u003e","rules":[{"id":"r1","number":1,"title":"退款金额校验","detail":"退款金额必填，只能填数字且最多两位小数；须大于 0 且不超过订单实付 ¥6,480.00，超出时在输入框下方提示并阻止提交。","acceptance":"空值、非数字、三位小数、0 或超过 ¥6,480.00 均被拦截并显示对应提示，焦点回到金额输入框。","status":"confirmed","anchor":"a1"},{"id":"r2","number":2,"title":"退款原因必选","detail":"必须在尺码不合适、商品破损、少件漏发、其他原因中选择一项；未选择时提示「请选择退款原因」且不提交。","acceptance":"未选原因直接提交时被拦截，选中后提示消失，按钮保持可用。","status":"confirmed","anchor":"a2"},{"id":"r3","number":3,"title":"五千元审批分流","detail":"提交金额不超过 ¥5,000 由运营主管审批并直接通过；超过 ¥5,000 转财务总监审批，结果区显示当前审批人与待办状态。","acceptance":"输入 ¥5,000 走运营主管通过；¥5,000.01 显示待财务总监审批，并可执行总监同意。","status":"confirmed","anchor":"a5"},{"id":"r4","number":4,"title":"提交不产生真实交易","detail":"提交仅在本地模拟审批流转，给出流水号与状态，不调用任何支付或退款接口，也不发起网络请求。","acceptance":"提交后无网络请求，页面只更新本地状态、流水号与结果区文案。","status":"draft","anchor":"a3"},{"id":"r5","number":5,"title":"重置后的订单上下文","detail":"重置清空金额、原因、说明与提示，状态回到「待提交」；订单基础信息是否一并清空尚未确认，当前保留订单信息。","acceptance":"重置后表单为空、提示消失、状态回到待提交，订单信息区保持不变。","status":"question","anchor":"a4"},{"id":"r6","number":6,"title":"财务总监审批与结果","detail":"金额超过阈值时结果区出现「模拟财务总监同意」，点击后状态变为已通过并禁用再次操作；普通审批流程不出现该按钮。","acceptance":"超阈值提交后可点击同意，结果改为「审批通过 · 财务总监」；普通流程看不到该按钮。","status":"draft","anchor":"a6"}],"nodes":[{"id":"n1","label":"填写退款申请","ruleIds":["r1","r2"]},{"id":"n2","label":"提交校验","ruleIds":["r1","r2"]},{"id":"n3","label":"五千元分流","ruleIds":["r3"]},{"id":"n4","label":"运营主管通过","ruleIds":["r3"]},{"id":"n5","label":"财务总监审批","ruleIds":["r3","r6"]},{"id":"n6","label":"完成并展示结果","ruleIds":["r4","r6"]}],"edges":[{"from":"n1","to":"n2","label":"提交"},{"from":"n2","to":"n3","label":"校验通过"},{"from":"n3","to":"n4","label":"≤ ¥5,000"},{"from":"n3","to":"n5","label":"\u003e ¥5,000"},{"from":"n4","to":"n6","label":"通过"},{"from":"n5","to":"n6","label":"同意"}]}]}</script>
+<script>(function () {
+  var data = JSON.parse(document.getElementById('aiprd-data').textContent);
+  var labels = {"draft":"草稿","confirmed":"已确认","question":"待确认"};
+  var pages = data.pages || [];
+  var cards = [];
+  var pagesEl = document.getElementById('pages');
+  var rulesEl = document.getElementById('rules');
+  var detailEl = document.getElementById('detail');
+  var flowEl = document.getElementById('flow');
+  var issuesEl = document.getElementById('issues');
+  var titleEl = document.getElementById('page-title');
+  var contextEl = document.getElementById('page-context');
+  var previewEl = document.querySelector('.preview iframe');
+  function el(tag, cls, content) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (content != null) node.textContent = content;
+    return node;
+  }
+  function resetDetail() {
+    detailEl.textContent = '';
+    detailEl.appendChild(el('p', 'hint', '点选左侧规则，或点原型中的标注，查看需求与验收。'));
+  }
+  function showRule(rule) {
+    cards.forEach(function (item) {
+      item.card.setAttribute('aria-current', item.rule === rule ? 'true' : 'false');
+    });
+    detailEl.textContent = '';
+    detailEl.appendChild(el('p', 'eyebrow', '规则 ' + rule.number));
+    detailEl.appendChild(el('h2', null, rule.title));
+    detailEl.appendChild(el('p', 'status ' + rule.status, labels[rule.status]));
+    detailEl.appendChild(el('h3', null, '需求'));
+    detailEl.appendChild(el('p', null, rule.detail || '未写明'));
+    detailEl.appendChild(el('h3', null, '验收'));
+    detailEl.appendChild(el('p', null, rule.acceptance || '未写明'));
+    detailEl.appendChild(el('h3', null, '界面锚点'));
+    detailEl.appendChild(el('p', 'mono', rule.anchor || '仅文档，无界面锚点'));
+  }
+  function renderRules(rules) {
+    rulesEl.textContent = '';
+    cards = [];
+    if (rules.length === 0) {
+      rulesEl.appendChild(el('p', 'hint', '本页暂未关联规则。'));
+      return;
+    }
+    rules.forEach(function (rule) {
+      var card = el('button', 'rule');
+      card.type = 'button';
+      card.appendChild(el('span', 'num', String(rule.number)));
+      var body = el('span', 'body');
+      body.appendChild(el('strong', null, rule.title));
+      body.appendChild(el('small', null, labels[rule.status] + (rule.anchor ? ' · 锚点 ' + rule.anchor : ' · 仅文档')));
+      card.appendChild(body);
+      card.addEventListener('click', function () { showRule(rule); });
+      rulesEl.appendChild(card);
+      cards.push({ card: card, rule: rule });
+    });
+  }
+  function renderFlow(page) {
+    flowEl.textContent = '';
+    var names = {};
+    page.nodes.forEach(function (node) { names[node.id] = node.label; });
+    var items = page.edges.map(function (edge) {
+      return el('li', null, (names[edge.from] || edge.from) + ' → ' + (names[edge.to] || edge.to) + '（' + edge.label + '）');
+    });
+    if (items.length === 0) items.push(el('li', null, '暂无线条。'));
+    items.forEach(function (item) { flowEl.appendChild(item); });
+  }
+  function renderContext(page) {
+    titleEl.textContent = page.title;
+    contextEl.textContent = '';
+    contextEl.appendChild(el('p', null, '背景：' + (page.background || '未写明')));
+    contextEl.appendChild(el('p', null, '目标：' + (page.goal || '未写明')));
+  }
+  var bridgeCode = "(function(manual){function hit(node){while(node&&node.nodeType===1){var anchor=node.getAttribute(\"data-aiprd\");if(anchor)return anchor;for(var i=0;i<manual.length;i++){try{if(node.matches(manual[i]))return \"@\"+manual[i]}catch(e){}}node=node.parentElement;}return null;}document.addEventListener(\"click\",function(e){var anchor=hit(e.target);if(anchor)parent.postMessage({type:\"aiprd-anchor\",anchor:anchor},\"*\")},true);})";
+  function manualSelectors(page) {
+    var out = [];
+    (page.rules || []).forEach(function (rule) {
+      var anchor = rule && rule.anchor;
+      if (typeof anchor !== 'string' || anchor.charAt(0) !== '@' || anchor.length < 2) return;
+      var selector = anchor.slice(1);
+      if (out.indexOf(selector) < 0) out.push(selector);
+    });
+    return out;
+  }
+  function withBridge(html, selectors) {
+    // Escaped JSON keeps a selector from closing the script tag.
+    var list = JSON.stringify(selectors || []).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+    var script = '<scr' + 'ipt>' + bridgeCode + '(' + list + ');</scr' + 'ipt>';
+    return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, script + '</body>') : html + script;
+  }
+  function showPage(index) {
+    var page = pages[index];
+    if (!page) return;
+    for (var i = 0; i < pagesEl.children.length; i++) {
+      pagesEl.children[i].setAttribute('aria-current', i === index ? 'true' : 'false');
+    }
+    renderContext(page);
+    previewEl.srcdoc = withBridge(page.html, manualSelectors(page));
+    renderRules(page.rules);
+    renderFlow(page);
+    resetDetail();
+  }
+  pages.forEach(function (page, index) {
+    var button = el('button', 'page');
+    button.type = 'button';
+    button.setAttribute('data-page', String(index));
+    button.appendChild(el('span', null, page.title));
+    button.appendChild(el('span', 'count', String(page.rules.length)));
+    button.addEventListener('click', function () { showPage(index); });
+    pagesEl.appendChild(button);
+  });
+  (data.issues || []).forEach(function (issue) { issuesEl.appendChild(el('li', null, issue)); });
+  if (issuesEl.children.length === 0) issuesEl.hidden = true;
+  window.addEventListener('message', function (event) {
+    var payload = event.data || {};
+    if (payload.type !== 'aiprd-anchor' || typeof payload.anchor !== 'string') return;
+    var win = previewEl.contentWindow;
+    if (event.source && win && event.source !== win) return;
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].rule.anchor === payload.anchor) { showRule(cards[i].rule); return; }
+    }
+  });
+  if (pages[0]) showPage(0);
+})();</script>
+</body>
+</html>

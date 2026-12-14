@@ -1,0 +1,44 @@
+{
+  "title": "AIPRD",
+  "navigation": {
+    "items": [
+      {
+        "type": "folder",
+        "id": "folder-2d69031c-aad0-499c-8a57-80337ae95093",
+        "name": "新建文件夹",
+        "children": []
+      },
+      {
+        "type": "page",
+        "pageId": "src-pages-welcome-index"
+      },
+      {
+        "type": "folder",
+        "id": "folder-hiking-pc",
+        "name": "电脑端",
+        "children": [
+          {
+            "type": "page",
+            "pageId": "src-pages-activity-detail-pc-index"
+          }
+        ]
+      },
+      {
+        "type": "folder",
+        "id": "folder-hiking-mobile",
+        "name": "移动端",
+        "children": [
+          {
+            "type": "page",
+            "pageId": "src-pages-activity-detail-index"
+          }
+        ]
+      }
+    ]
+  },
+  "pagePreviewModes": {
+    "src-pages-activity-detail-index": "mobile",
+    "src-pages-activity-detail-pc-index": "pc",
+    "src-pages-welcome-index": "pc"
+  }
+}

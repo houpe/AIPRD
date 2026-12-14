@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "navigation": {
+    "items": [
+      {
+        "type": "folder",
+        "id": "5ec48eba-dc30-4ba8-afea-5751148ff365",
+        "name": "新建文件夹",
+        "children": []
+      },
+      {
+        "type": "folder",
+        "id": "f44ba9cb-ed0c-42dd-935e-ab590508fb73",
+        "name": "新建文件夹",
+        "children": []
+      }
+    ]
+  },
+  "names": {}
+}

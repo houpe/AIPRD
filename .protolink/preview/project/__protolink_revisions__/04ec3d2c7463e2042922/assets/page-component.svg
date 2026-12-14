@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+     fill="none" stroke="currentColor" stroke-width="1.8"
+     stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="页面组件">
+  <path d="M4.25 6.75H7.22Q7.64 6.75 7.4 6.39A2.8 2.8 0 1 1 12.1 6.39Q11.86 6.75 12.28 6.75H15.25
+           A2 2 0 0 1 17.25 8.75V11.72Q17.25 12.14 17.61 11.9A2.8 2.8 0 1 1 17.61 16.6Q17.25 16.36 17.25 16.78V19.75
+           A2 2 0 0 1 15.25 21.75H4.25A2 2 0 0 1 2.25 19.75V16.78
+           Q2.25 16.36 2.61 16.6A2.8 2.8 0 1 0 2.61 11.9Q2.25 12.14 2.25 11.72V8.75A2 2 0 0 1 4.25 6.75Z"/>
+</svg>

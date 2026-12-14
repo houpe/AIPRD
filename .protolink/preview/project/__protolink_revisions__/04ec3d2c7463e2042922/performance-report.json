@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "totalBytes": 4021566,
+  "assetBytes": 812272,
+  "imageBytes": 812272,
+  "fontBytes": 0,
+  "artifactCount": 17,
+  "topArtifacts": [
+    {
+      "path": "pages/src-pages-welcome-index.js",
+      "sizeBytes": 1089511,
+      "kind": "javascript",
+      "pageId": "src-pages-welcome-index",
+      "pageName": "欢迎使用 ProtoLink",
+      "warnings": [
+        "large-artifact"
+      ]
+    },
+    {
+      "path": "app.js",
+      "sizeBytes": 926204,
+      "kind": "javascript",
+      "warnings": [
+        "large-artifact"
+      ]
+    },
+    {
+      "path": "antd-message.js",
+      "sizeBytes": 837121,
+      "kind": "javascript",
+      "warnings": [
+        "large-artifact"
+      ]
+    },
+    {
+      "path": "pages/_assets/forest-ZBNSQAV3.jpg",
+      "sizeBytes": 303841,
+      "kind": "image"
+    },
+    {
+      "path": "styles.css",
+      "sizeBytes": 191758,
+      "kind": "css"
+    },
+    {
+      "path": "assets/images/wx.png",
+      "sizeBytes": 184881,
+      "kind": "image"
+    },
+    {
+      "path": "pages/_assets/account-qr-MSIZEZ7K.png",
+      "sizeBytes": 184881,
+      "kind": "image"
+    },
+    {
+      "path": "pages/_assets/prototype-preview-QBDIRXZR.webp",
+      "sizeBytes": 89726,
+      "kind": "image"
+    },
+    {
+      "path": "assets/component-sidebar.js",
+      "sizeBytes": 66230,
+      "kind": "javascript"
+    },
+    {
+      "path": "index.html",
+      "sizeBytes": 52719,
+      "kind": "html"
+    },
+    {
+      "path": "assets/images/protolink-logo.png",
+      "sizeBytes": 24158,
+      "kind": "image"
+    },
+    {
+      "path": "pages/_assets/protolink-logo-C3KY3BLW.png",
+      "sizeBytes": 24158,
+      "kind": "image"
+    },
+    {
+      "path": "pages/src-pages-welcome-index.css",
+      "sizeBytes": 17830,
+      "kind": "css",
+      "pageId": "src-pages-welcome-index",
+      "pageName": "欢迎使用 ProtoLink"
+    },
+    {
+      "path": "assets/standalone-page-links.js",
+      "sizeBytes": 9909,
+      "kind": "javascript"
+    },
+    {
+      "path": "assets/images/favicon.ico",
+      "sizeBytes": 9662,
+      "kind": "other"
+    },
+    {
+      "path": "pages/src-pages-welcome-index.html",
+      "sizeBytes": 8350,
+      "kind": "html",
+      "pageId": "src-pages-welcome-index",
+      "pageName": "欢迎使用 ProtoLink"
+    },
+    {
+      "path": "assets/page-component.svg",
+      "sizeBytes": 627,
+      "kind": "image"
+    }
+  ],
+  "pages": [
+    {
+      "pageId": "src-pages-welcome-index",
+      "pageName": "欢迎使用 ProtoLink",
+      "sourceKind": "file",
+      "totalBytes": 1115691,
+      "javascriptBytes": 1089511,
+      "cssBytes": 17830,
+      "inlineDataBytes": 0,
+      "artifactCount": 3,
+      "warnings": [
+        "large-page-artifacts"
+      ]
+    }
+  ],
+  "warnings": [
+    {
+      "code": "large-artifact",
+      "message": "产物 antd-message.js 超过 500 KiB，可能影响远程预览首屏加载。",
+      "path": "antd-message.js",
+      "sizeBytes": 837121
+    },
+    {
+      "code": "large-artifact",
+      "message": "产物 app.js 超过 500 KiB，可能影响远程预览首屏加载。",
+      "path": "app.js",
+      "sizeBytes": 926204
+    },
+    {
+      "code": "large-artifact",
+      "message": "产物 pages/src-pages-welcome-index.js 超过 500 KiB，可能影响远程预览首屏加载。",
+      "pageId": "src-pages-welcome-index",
+      "path": "pages/src-pages-welcome-index.js",
+      "sizeBytes": 1089511
+    },
+    {
+      "code": "large-page-artifacts",
+      "message": "页面 欢迎使用 ProtoLink 的发布产物合计超过 1 MiB。",
+      "pageId": "src-pages-welcome-index",
+      "sizeBytes": 1115691
+    }
+  ],
+  "thresholds": {
+    "largeArtifactBytes": 512000,
+    "largePageBytes": 1048576,
+    "largeInlineDataBytes": 256000
+  },
+  "compressionRecommendations": [
+    "Enable gzip for html, css, js, json, svg, and text assets.",
+    "Enable brotli for static html, css, js, json, svg, and font assets when nginx supports it.",
+    "Use long-lived immutable cache headers for hashed or content-addressed assets, and no-cache / short cache for iteration.json.",
+    "Keep iteration shell files cache-friendly, but avoid caching preview manifests aggressively during active review."
+  ],
+  "assetAttribution": [
+    {
+      "path": "pages/_assets/forest-ZBNSQAV3.jpg",
+      "sizeBytes": 303841,
+      "kind": "image",
+      "pageIds": [
+        "src-pages-welcome-index"
+      ],
+      "pageNames": [
+        "欢迎使用 ProtoLink"
+      ]
+    },
+    {
+      "path": "pages/_assets/account-qr-MSIZEZ7K.png",
+      "sizeBytes": 184881,
+      "kind": "image",
+      "pageIds": [
+        "src-pages-welcome-index"
+      ],
+      "pageNames": [
+        "欢迎使用 ProtoLink"
+      ]
+    },
+    {
+      "path": "pages/_assets/prototype-preview-QBDIRXZR.webp",
+      "sizeBytes": 89726,
+      "kind": "image",
+      "pageIds": [
+        "src-pages-welcome-index"
+      ],
+      "pageNames": [
+        "欢迎使用 ProtoLink"
+      ]
+    },
+    {
+      "path": "pages/_assets/protolink-logo-C3KY3BLW.png",
+      "sizeBytes": 24158,
+      "kind": "image",
+      "pageIds": [
+        "src-pages-welcome-index"
+      ],
+      "pageNames": [
+        "欢迎使用 ProtoLink"
+      ]
+    }
+  ]
+}

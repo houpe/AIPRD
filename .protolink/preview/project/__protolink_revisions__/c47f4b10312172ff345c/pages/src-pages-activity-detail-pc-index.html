@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <script data-protolink-frame-observer>try{if(parent!==window)parent.protolinkObserveLocalFrame?.(document)}catch{}</script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>【示例】活动详情页（电脑端）</title>
+    <link rel="modulepreload" href="/__protolink_revisions__/c47f4b10312172ff345c/pages/src-pages-activity-detail-pc-index.js?protolinkPreview=project" />
+    
+    <link rel="stylesheet" href="/__protolink_revisions__/c47f4b10312172ff345c/pages/src-pages-activity-detail-pc-index.css?protolinkPreview=project" />
+    <style>
+      :root { color-scheme: light; }
+      body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #ffffff; color: #111827; }
+      #root { min-height: 100vh; }
+      #runtime-error { margin: 0; padding: 16px; white-space: pre-wrap; color: #991b1b; background: #fef2f2; border-top: 1px solid #fecaca; }
+    </style>
+    <script data-protolink-page-links>
+if (window === window.parent) {
+  const script = document.createElement("script");
+  script.src = new URL("/__protolink_revisions__/04ec3d2c7463e2042922/assets/standalone-page-links.js?protolinkPreview=project", window.location.href).href;
+  document.head.appendChild(script);
+}
+</script>
+    <script id="protolink-standalone-requirement-visibility">
+(() => {
+  if (window.parent === window) {
+    document.documentElement.dataset.protolinkStandalonePreview = "true";
+  }
+})();
+</script>
+<style id="protolink-standalone-requirement-visibility-style">
+html[data-protolink-standalone-preview="true"] [data-protolink-requirement-marker="true"],
+html[data-protolink-standalone-preview="true"] .protolink-requirement-marker,
+html[data-protolink-standalone-preview="true"] .protolink-requirement-tooltip,
+html[data-protolink-standalone-preview="true"] [data-protolink-requirement-popover="true"],
+html[data-protolink-standalone-preview="true"] .req-badge,
+html[data-protolink-standalone-preview="true"] .req-tooltip-container {
+  display: none !important;
+}
+</style>
+<style id="protolink-requirement-popover-compat">
+@media (max-width: 520px) {
+  .protolink-requirement-tooltip,
+  [data-protolink-requirement-popover="true"] {
+    position: fixed !important;
+    inset: max(12px, env(safe-area-inset-top)) 12px auto 12px !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: calc(100dvh - 24px) !important;
+    box-sizing: border-box !important;
+    overflow: auto !important;
+    transform: none !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .protolink-requirement-tooltip *,
+  [data-protolink-requirement-popover="true"] * {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .protolink-requirement-tooltip table,
+  [data-protolink-requirement-popover="true"] table {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .protolink-requirement-tooltip .protolink-requirement-tooltip-header,
+  .protolink-requirement-tooltip [class*="header"] {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 2 !important;
+    background: inherit;
+  }
+
+  .protolink-requirement-tooltip .protolink-requirement-tooltip-body,
+  .protolink-requirement-tooltip [class*="body"] {
+    max-height: calc(100dvh - 76px) !important;
+    overflow: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .protolink-requirement-tooltip [class*="close"],
+  .protolink-requirement-tooltip button,
+  [data-protolink-requirement-popover="true"] [class*="close"] {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 1 !important;
+  }
+}
+</style>
+  </head>
+  <body data-protolink-producer-build="a6e43afd-b2c0-4536-8d88-c72b69dd7c9b" data-protolink-wrapper-revision="2dddef3b00bd95cbaa3924d81645b59ef48790dca19b75ace9a33ca1663f2294" data-protolink-module-page-wrapper="true" data-protolink-module-page-state="loading">
+    <div id="root"></div>
+    <pre id="runtime-error" hidden></pre>
+    <script type="module">
+      const root = document.getElementById('root');
+      const errorElement = document.getElementById('runtime-error');
+      const originalGetElementById = document.getElementById.bind(document);
+      const originalQuerySelector = document.querySelector.bind(document);
+      document.getElementById = (id) => id === 'app' ? root ?? originalGetElementById(id) : originalGetElementById(id);
+      document.querySelector = (selector) => selector === '#app' ? root ?? originalQuerySelector(selector) : originalQuerySelector(selector);
+
+      const appendValue = (container, value) => {
+        if (value === null || value === undefined || value === false || value === true) {
+          return;
+        }
+
+        if (Array.isArray(value)) {
+          value.forEach((nestedValue) => appendValue(container, nestedValue));
+          return;
+        }
+
+        if (value instanceof Node) {
+          container.appendChild(value);
+          return;
+        }
+
+        if (typeof value === 'object') {
+          return;
+        }
+
+        container.appendChild(document.createTextNode(String(value)));
+      };
+
+      const mountResult = (value) => {
+        root.replaceChildren();
+        appendValue(root, value);
+      };
+
+      const showError = (error) => {
+        console.error(error);
+        errorElement.hidden = false;
+        errorElement.textContent = error instanceof Error ? error.stack || error.message : String(error);
+      };
+
+      const setPageState = (value) => {
+        document.body.dataset.protolinkModulePageState = value;
+      };
+
+      // Capture built-in identities before importing page code. The bridge never
+      // reads a user-defined name/message/stack getter or transfers an error object.
+      const nativeIsError = Error.isError;
+      const originalGetPrototypeOf = Object.getPrototypeOf;
+      const exceptionPrototypes = [[Error.prototype, 'Error'], [TypeError.prototype, 'TypeError'],
+        [SyntaxError.prototype, 'SyntaxError'], [ReferenceError.prototype, 'ReferenceError'],
+        [RangeError.prototype, 'RangeError'], [URIError.prototype, 'URIError'], [EvalError.prototype, 'EvalError'],
+        [typeof AggregateError === 'function' ? AggregateError.prototype : null, 'AggregateError']];
+      const safeExceptionType = (error) => {
+        if (typeof nativeIsError !== 'function' || !nativeIsError(error)) return 'unknown';
+        const prototype = originalGetPrototypeOf(error);
+        return exceptionPrototypes.find(entry => entry[0] === prototype)?.[1] || 'unknown';
+      };
+
+      const run = async () => {
+        let state = 'ready';
+        let stage = 'import';
+        try {
+          const pageModule = await import("/__protolink_revisions__/c47f4b10312172ff345c/pages/src-pages-activity-detail-pc-index.js?protolinkPreview=project");
+          stage = 'execute';
+          await Promise.resolve();
+          await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+
+          const runner = typeof pageModule.mount === 'function'
+            ? pageModule.mount
+            : typeof pageModule.render === 'function'
+              ? pageModule.render
+              : typeof pageModule.default === 'function'
+                ? pageModule.default
+                : null;
+
+          // Hydrated markers and whitespace do not count as mounted content.
+          const hasMountedContent = () => Array.from(root.childNodes).some(node =>
+            node.nodeType === Node.ELEMENT_NODE || (node.nodeType === Node.TEXT_NODE && node.textContent.trim()));
+          if (hasMountedContent()) return;
+          if (!runner) {
+            return;
+          }
+
+          const result = await runner(root);
+          if (result !== undefined && !hasMountedContent()) {
+            mountResult(result);
+          }
+        } catch (error) {
+          state = 'error';
+          document.body.dataset.protolinkRenderFailure = stage === 'import' ? 'PAGE_MODULE_IMPORT_FAILED' : 'PAGE_MODULE_EXECUTION_FAILED';
+          try { document.dispatchEvent(new CustomEvent('protolink:module-failure', {detail:{
+            code:document.body.dataset.protolinkRenderFailure, exceptionType:safeExceptionType(error)
+          }})); } catch { /* Diagnostics cannot replace the original render failure. */ }
+          showError(error);
+        } finally {
+          await Promise.resolve();
+          await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+          setPageState(state);
+        }
+      };
+
+      run();
+    </script>
+	  </body>
+	</html>
+	

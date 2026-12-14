@@ -1,0 +1,59 @@
+@import "./tokens.css";
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--pl-bg);
+  color: var(--pl-text);
+}
+
+.prototype-page {
+  min-height: 100vh;
+}
+
+.prototype-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 28px;
+  border-bottom: 1px solid var(--pl-line);
+  background: var(--pl-surface);
+}
+
+.prototype-header h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+.prototype-header p {
+  margin: 4px 0 0;
+  color: var(--pl-muted);
+}
+
+.prototype-content {
+  width: min(1180px, calc(100vw - 32px));
+  margin: 24px auto;
+}
+
+.prototype-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+  gap: 16px;
+}
+
+@media (max-width: 860px) {
+  .prototype-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .prototype-grid {
+    grid-template-columns: 1fr;
+  }
+}
