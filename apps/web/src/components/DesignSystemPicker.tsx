@@ -115,6 +115,8 @@ export function DesignSystemPicker({
     [selectedPresetId],
   );
   const selectionLabel = selected?.title ?? presetInfo?.label ?? null;
+  const hasSelection = selectionLabel !== null;
+  const isNone = selectedId == null && presetInfo == null;
 
   // Map each `user:<id>` design system to its backing brand so a selected /
   // hovered brand previews the rich Brand Kit card instead of the thin
@@ -234,8 +236,8 @@ export function DesignSystemPicker({
   }, [filtered]);
 
   const selectDesignSystem = (id: string | null) => {
-    // 预设与设计系统单选：选了设计系统就放开预设，避免两者同时生效。
-    if (id != null) onPresetChange?.(null);
+    // 选设计系统或回到「不指定」时都清空预设，避免预设残留。
+    onPresetChange?.(null);
     onChange(id);
     setOpen(false);
   };
@@ -296,6 +298,7 @@ export function DesignSystemPicker({
   // jump to the standalone design-system creation page, closing the popover.
   const clearSelection = () => {
     setQuery('');
+    onPresetChange?.(null);
     onChange(null);
     inputRef.current?.focus();
   };
@@ -422,9 +425,9 @@ export function DesignSystemPicker({
                 ) : null}
                 <button
                   type="button"
-                  className={`project-ds-picker-option${selectedId == null ? ' active' : ''}`}
+                  className={`project-ds-picker-option${isNone ? ' active' : ''}`}
                   role="option"
-                  aria-selected={selectedId == null}
+                  aria-selected={isNone}
                   onMouseEnter={() => {
                     setHovered(null);
                     setHoveredNone(true);
@@ -441,7 +444,7 @@ export function DesignSystemPicker({
                 >
                   <div className="project-ds-picker-option-head">
                     <span className="project-ds-picker-option-title">{t('designSystemPicker.noneTitle')}</span>
-                    {selectedId == null ? (
+                    {isNone ? (
                       <span
                         className="project-ds-picker-option-check"
                         data-testid="project-ds-picker-option-none-check"
@@ -551,7 +554,7 @@ export function DesignSystemPicker({
         <button
           ref={triggerRef}
           type="button"
-          className={`icon-btn composer-ds-icon-trigger od-tooltip${open ? ' is-active' : ''}${selected ? ' is-picked' : ''}`}
+          className={`icon-btn composer-ds-icon-trigger od-tooltip${open ? ' is-active' : ''}${hasSelection ? ' is-picked' : ''}`}
           data-testid="composer-design-system-trigger"
           aria-haspopup="listbox"
           aria-expanded={open}
@@ -574,7 +577,7 @@ export function DesignSystemPicker({
 
   if (variant === 'home') {
     const triggerLabel = selectionLabel ?? t('newproj.designSystem');
-    const clearLabel = selected ? `${t('common.clear')}: ${selected.title}` : undefined;
+    const clearLabel = selectionLabel ? `${t('common.clear')}: ${selectionLabel}` : undefined;
     return (
       <div
         ref={wrapRef}
@@ -584,7 +587,7 @@ export function DesignSystemPicker({
         <button
           ref={triggerRef}
           type="button"
-          className={`home-hero__ds-row-trigger${selected ? ' is-selected' : ' is-icon-only od-tooltip'}`}
+          className={`home-hero__ds-row-trigger${hasSelection ? ' is-selected' : ' is-icon-only od-tooltip'}`}
           data-testid="home-hero-design-system-trigger"
           aria-haspopup="listbox"
           aria-expanded={open}
@@ -597,7 +600,7 @@ export function DesignSystemPicker({
              showed two different styles. Once a system is picked its name is
              on the pill, so the bubble would only repeat it (the "+" trigger
              drops its bubble for the same reason once it carries a label). */
-          {...(selected ? {} : { 'data-tooltip': triggerLabel })}
+          {...(hasSelection ? {} : { 'data-tooltip': triggerLabel })}
           aria-label={triggerLabel}
           onClick={() => setOpen((v) => !v)}
         >
@@ -613,7 +616,7 @@ export function DesignSystemPicker({
             <span className="home-hero__ds-row-trigger-label">{selectionLabel}</span>
           ) : null}
         </button>
-        {selected ? (
+        {hasSelection ? (
           <button
             type="button"
             className="home-hero__ds-row-clear"
@@ -622,6 +625,7 @@ export function DesignSystemPicker({
             disabled={triggerDisabled}
             onClick={() => {
               setOpen(false);
+              onPresetChange?.(null);
               onChange(null);
             }}
           >
@@ -680,7 +684,7 @@ export function DesignSystemPicker({
       <button
         ref={triggerRef}
         type="button"
-        className={`project-ds-picker-trigger${selected ? ' picked' : ''}`}
+        className={`project-ds-picker-trigger${hasSelection ? ' picked' : ''}`}
         data-testid="project-ds-picker-trigger"
         aria-haspopup="listbox"
         aria-expanded={open}

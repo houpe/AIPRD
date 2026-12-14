@@ -502,6 +502,7 @@ export function DesignFilesPanel({
   folders,
   liveArtifacts,
   onOpenFile,
+  onRefreshFiles,
   onOpenLiveArtifact,
   onRenameFile,
   onDeleteFile,
@@ -1900,6 +1901,10 @@ export function DesignFilesPanel({
                     files={files}
                     onOpenPage={onOpenFile}
                     viewerOnly={viewerOnly}
+                    onFileCopied={(path) => {
+                      void onRefreshFiles();
+                      onOpenFile(path);
+                    }}
                   />
                 </div>
               ) : null}

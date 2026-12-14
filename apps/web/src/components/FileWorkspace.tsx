@@ -54,6 +54,7 @@ import type { Dict } from '../i18n/types';
 import { STAGE_ATTACHMENT_EVENT, type StageAttachmentEventDetail } from './ChatComposer';
 import { setPendingDesignSystemCreateEntry } from '../analytics/ds-create-entry';
 import { navigate, registerNavigationGuard } from '../router';
+import { oneprdEditorText } from '../oneprd/editor-i18n';
 import { downloadDesignSystemArchive, downloadProjectArchive } from '../runtime/exports';
 import { finalizeBrandProject } from '../runtime/brands';
 import { deriveFileOps, type FileOpEntry } from '../runtime/file-ops';
@@ -1625,6 +1626,19 @@ export function FileWorkspace({
     if (handler) manualEditExitHandlersRef.current.set(fileName, handler);
     else manualEditExitHandlersRef.current.delete(fileName);
   }, []);
+  // onePRD 草稿的未保存标记（按文件）：关标签要确认，离开项目/刷新要拦。
+  const [oneprdDirtyFiles, setOneprdDirtyFiles] = useState<Set<string>>(() => new Set());
+  const oneprdDirtyFilesRef = useRef(oneprdDirtyFiles);
+  oneprdDirtyFilesRef.current = oneprdDirtyFiles;
+  const handleOneprdDirtyChange = useCallback((fileName: string, dirty: boolean) => {
+    setOneprdDirtyFiles((current) => {
+      if (current.has(fileName) === dirty) return current;
+      const next = new Set(current);
+      if (dirty) next.add(fileName);
+      else next.delete(fileName);
+      return next;
+    });
+  }, []);
   const settleManualEdit = useCallback((fileName: string): Promise<boolean> => {
     const exit = manualEditExitHandlersRef.current.get(fileName);
     if (!exit) return Promise.resolve(true);
@@ -1668,6 +1682,23 @@ export function FileWorkspace({
       window.removeEventListener('beforeunload', warnBeforeUnload);
     };
   }, [protectedHtmlViewerFileNames.size, settleProtectedManualEdits]);
+  // onePRD 草稿未保存时：应用内离开项目（导航守卫）和浏览器离开（beforeunload）都要拦。
+  useEffect(() => {
+    if (oneprdDirtyFiles.size === 0) return;
+    const unregisterNavigationGuard = registerNavigationGuard(() => {
+      if (oneprdDirtyFilesRef.current.size === 0) return true;
+      return confirm(oneprdEditorText(locale).leaveConfirm);
+    });
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => {
+      unregisterNavigationGuard();
+      window.removeEventListener('beforeunload', warnBeforeUnload);
+    };
+  }, [oneprdDirtyFiles.size, locale]);
 
   function afterActiveManualEditSettles(action: () => void) {
     const sourceTab = activeTabRef.current;
@@ -2393,6 +2424,7 @@ export function FileWorkspace({
     const isPending = sketchEntry && !sketchEntry.persisted;
     const hasUnsavedStrokes = sketchEntry && (sketchEntry.dirty || !sketchEntry.persisted);
     if (hasUnsavedStrokes && !confirm(t('sketch.closeConfirm'))) return;
+    if (oneprdDirtyFilesRef.current.has(name) && !confirm(oneprdEditorText(locale).leaveConfirm)) return;
     if (isPending) {
       setSketches((curr) => {
         const next = { ...curr };
@@ -3572,6 +3604,7 @@ export function FileWorkspace({
       workspaceActive={workspaceActive}
       onRetainActivityChange={handleHtmlViewerRetainActivityChange}
       onManualEditExitHandlerChange={handleManualEditExitHandlerChange}
+      onOneprdDirtyChange={handleOneprdDirtyChange}
       manualEditEntryAllowed={
         protectedHtmlViewerFileNames.size === 0 || protectedHtmlViewerFileNames.has(file.name)
       }

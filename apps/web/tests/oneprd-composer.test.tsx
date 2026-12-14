@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 
 import type { PrdBase, PrdRun, ProjectPrd } from '@open-design/contracts/studio';
 import { I18nProvider } from '../src/i18n';
@@ -121,6 +122,16 @@ describe('useOneprdComposer', () => {
     expect(result.current.context?.path).toBe('index.html');
   });
 
+  it('手动关闭生成后，保存和重新打开文件只更新基线，不再开启生成', () => {
+    const { result } = renderHook(() => useOneprdComposer({ projectId: 'p1' }));
+    act(() => { dispatchOneprd('context', contextDetail()); });
+    act(() => { result.current.setMode('off'); });
+    act(() => { dispatchOneprd('context', contextDetail({ base: BASE_B })); });
+    expect(result.current.buildRun()).toBeUndefined();
+    act(() => { result.current.setMode('generate'); });
+    expect(result.current.buildRun()?.base).toEqual(BASE_B);
+  });
+
   it('sync 只填输入框，不发送', () => {
     const fill = vi.fn();
     renderHook(() => useOneprdComposer({ projectId: 'p1', onFillInput: fill }));
@@ -215,6 +226,52 @@ describe('DesignSystemPicker 中通冷链预设', () => {
     expect(screen.getByTestId('project-ds-picker-preset-ztocc-jt').textContent).toContain('鲸天后台');
     fireEvent.mouseDown(screen.getByTestId('project-ds-picker-preset-ztocc-mini'));
     expect(onPresetChange).toHaveBeenCalledWith('ztocc-mini');
+    expect(onChange).toHaveBeenCalledWith(null);
+  });
+
+  // 回到「不指定」的三条路径都必须同时放开预设与设计系统，否则预设会卡住。
+  function renderPresetPicker(props: Partial<ComponentProps<typeof DesignSystemPicker>> = {}) {
+    const onChange = vi.fn();
+    const onPresetChange = vi.fn();
+    render(
+      <I18nProvider initial="zh-CN">
+        <DesignSystemPicker
+          designSystems={[]}
+          selectedId={null}
+          onChange={onChange}
+          selectedPresetId="ztocc-jt"
+          onPresetChange={onPresetChange}
+          {...props}
+        />
+      </I18nProvider>,
+    );
+    return { onChange, onPresetChange };
+  }
+
+  it('选中预设后点「不指定设计系统」同时清空预设与设计系统', () => {
+    const { onChange, onPresetChange } = renderPresetPicker();
+    fireEvent.click(screen.getByTestId('project-ds-picker-trigger'));
+    const noneOption = screen.getByRole('option', { name: '不指定设计系统' });
+    expect(noneOption.getAttribute('aria-selected')).toBe('false');
+    fireEvent.mouseDown(noneOption);
+    expect(onPresetChange).toHaveBeenCalledWith(null);
+    expect(onChange).toHaveBeenCalledWith(null);
+  });
+
+  it('选中预设后点「清除」同时清空预设与设计系统', () => {
+    const { onChange, onPresetChange } = renderPresetPicker();
+    fireEvent.click(screen.getByTestId('project-ds-picker-trigger'));
+    fireEvent.click(screen.getByTestId('project-ds-picker-clear'));
+    expect(onPresetChange).toHaveBeenCalledWith(null);
+    expect(onChange).toHaveBeenCalledWith(null);
+  });
+
+  it('首页选中预设时显示清理叉号，点击同时清空预设与设计系统', () => {
+    const { onChange, onPresetChange } = renderPresetPicker({ variant: 'home' });
+    const trigger = screen.getByTestId('home-hero-design-system-trigger');
+    expect(trigger.className).toContain('is-selected');
+    fireEvent.click(screen.getByRole('button', { name: '清除: 中通冷链 · 鲸天后台' }));
+    expect(onPresetChange).toHaveBeenCalledWith(null);
     expect(onChange).toHaveBeenCalledWith(null);
   });
 });

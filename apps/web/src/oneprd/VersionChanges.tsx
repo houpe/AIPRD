@@ -7,6 +7,7 @@ import { Button } from '@open-design/components';
 import { useI18n } from '../i18n';
 import { oneprdEditorText } from './editor-i18n';
 import { versionChangesText } from './version-text';
+import { copyName, copyVersion } from './version-copy';
 
 export interface VersionChangesProps {
   /** 选中的旧版本。 */
@@ -107,25 +108,6 @@ function diffFlow(previous: ProjectPrd, saved: ProjectPrd, linkedLabel: string):
   return lines;
 }
 
-function around(filePath: string, name: string): string {
-  const slash = filePath.lastIndexOf('/');
-  return `${slash === -1 ? '' : filePath.slice(0, slash + 1)}${name.replace(/^\/+/, '')}`;
-}
-
-function copyName(path: string, version: number): string {
-  const file = path.split('/').pop() ?? path;
-  return `${file.replace(/\.html?$/i, '')}-v${version}.html`;
-}
-
-async function failureText(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as { error?: { message?: string } };
-    return body.error?.message ? `: ${body.error.message}` : ` (${response.status})`;
-  } catch {
-    return ` (${response.status})`;
-  }
-}
-
 export function VersionChanges({ selected, previous, current, saved, path, send, onCopied }: VersionChangesProps) {
   const locale = useI18n().locale;
   const words = versionChangesText(locale);
@@ -184,27 +166,16 @@ export function VersionChanges({ selected, previous, current, saved, path, send,
     }
     setBusy(true);
     try {
-      const response = await send({ method: 'POST', body: JSON.stringify({ name: around(path, typed) }) });
-      if (response.status === 409) {
+      const outcome = await copyVersion(send, path, typed);
+      if (outcome.ok) {
+        onCopied(outcome.path);
+        setMessage({ tone: 'info', text: words.copySuccess(outcome.path) });
+        setName('');
+      } else if (outcome.kind === 'conflict') {
         setMessage({ tone: 'error', text: words.copyConflict });
-        return;
+      } else {
+        setMessage({ tone: 'error', text: `${words.copyFailed}${outcome.detail}` });
       }
-      if (!response.ok) {
-        setMessage({ tone: 'error', text: `${words.copyFailed}${await failureText(response)}` });
-        return;
-      }
-      let copied = around(path, typed);
-      try {
-        const body = (await response.json()) as { file?: { name?: string }; name?: string };
-        copied = body.file?.name ?? body.name ?? copied;
-      } catch {
-        // 服务端可能返回空正文，新名字就用请求里的相对路径。
-      }
-      onCopied(copied);
-      setMessage({ tone: 'info', text: words.copySuccess(copied) });
-      setName('');
-    } catch {
-      setMessage({ tone: 'error', text: words.copyFailed });
     } finally {
       setBusy(false);
     }
@@ -326,7 +297,7 @@ export function VersionChanges({ selected, previous, current, saved, path, send,
               disabled={busy}
             />
           </label>
-          <Button variant="primary" type="submit" disabled={busy}>
+          <Button variant="primary" type="submit" disabled={busy || !name.trim()}>
             {words.copyAction}
           </Button>
         </form>

@@ -28,6 +28,8 @@ export class DeliveryError extends Error {
 export type FrozenPage = {
   path: string;
   versionId: string;
+  /** Saved version number, so a review can name it without the version store. */
+  version?: number;
   title: string;
   bundle: StudioBundle;
 };
@@ -40,9 +42,16 @@ export type Delivery = {
   pages: FrozenPage[];
 };
 
+export type DeliveryPageSummary = {
+  path: string;
+  versionId: string;
+  version?: number;
+  title: string;
+};
+
 export type DeliverySummary = Omit<Delivery, 'pages'> & {
   pageCount: number;
-  pages: { path: string; versionId: string; title: string }[];
+  pages: DeliveryPageSummary[];
 };
 
 const STORE_DIR = '.oneprd';
@@ -93,6 +102,7 @@ function readDeliveryRow(raw: unknown): Delivery {
     return {
       path: page.path,
       versionId: page.versionId,
+      ...(typeof page.version === 'number' ? { version: page.version } : {}),
       title: typeof page.title === 'string' ? page.title : bundle.title,
       bundle,
     };
@@ -138,9 +148,10 @@ export function summarizeDelivery(delivery: Delivery): DeliverySummary {
   return {
     ...rest,
     pageCount: pages.length,
-    pages: pages.map(({ path: pagePath, versionId, title }) => ({
+    pages: pages.map(({ path: pagePath, versionId, version, title }) => ({
       path: pagePath,
       versionId,
+      ...(version === undefined ? {} : { version }),
       title,
     })),
   };

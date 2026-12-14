@@ -123,3 +123,44 @@
   color: var(--text);
   background: var(--bg-subtle);
 }
+
+.oneprd-page-ops button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.oneprd-page-copy {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 2px;
+}
+
+.oneprd-page-copy input {
+  height: 28px;
+  width: 160px;
+  padding: 0 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.oneprd-page-copy button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.oneprd-page-copy button[type='submit'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}

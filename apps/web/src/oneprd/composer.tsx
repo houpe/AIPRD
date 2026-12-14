@@ -99,19 +99,17 @@ export function useOneprdComposer(options: {
   onFillInput?: (prompt: string) => void;
 }) {
   const { projectId, onFillInput } = options;
-  const [mode, setMode] = useState<OneprdMode>('off');
+  const [choice, setMode] = useState<OneprdMode | null>(null);
   const [preset, setPreset] = useState<StudioPresetId | null>(null);
   const [context, setContext] = useState<OneprdDetail | null>(null);
   const contextRef = useRef<OneprdDetail | null>(null);
-  const modeRef = useRef<OneprdMode>('off');
+  // 默认值跟随当前文件，用户明确选择的 off 不被保存或刷新覆盖。
+  const mode: OneprdMode = choice ?? (context?.oneprd ? 'generate' : 'off');
   const fillRef = useRef(onFillInput);
   fillRef.current = onFillInput;
 
   useEffect(() => {
-    modeRef.current = mode;
-  }, [mode]);
-
-  useEffect(() => {
+    setMode(null);
     setContext(null);
     contextRef.current = null;
     if (typeof window === 'undefined') return undefined;
@@ -119,8 +117,6 @@ export function useOneprdComposer(options: {
       if (!projectId || detail.projectId !== projectId) return;
       contextRef.current = detail;
       setContext(detail);
-      // 已有需求的页面继续生成时默认沿用，普通对话仍默认关闭。
-      if (detail.oneprd && modeRef.current === 'off') setMode('generate');
     };
     const onContext = (event: Event) => {
       const detail = readOneprdDetail((event as CustomEvent).detail);

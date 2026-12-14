@@ -7,6 +7,7 @@ export interface PrdDeliveryText {
   title: string;
   exportZip: string;
   downloadReview: string;
+  downloadOffline: string;
   exportNeedsSave: string;
   freezeTitle: string;
   name: string;
@@ -38,6 +39,7 @@ const EN: PrdDeliveryText = {
   title: 'Freeze and deliver',
   exportZip: 'Export current version ZIP',
   downloadReview: 'Download review page',
+  downloadOffline: 'Download offline review',
   exportNeedsSave: 'Save the current version before exporting.',
   freezeTitle: 'Freeze iteration',
   name: 'Name',
@@ -69,6 +71,7 @@ const ZH_CN: PrdDeliveryText = {
   title: '冻结与交付',
   exportZip: '导出当前版本 ZIP',
   downloadReview: '下载离线评审页',
+  downloadOffline: '下载整轮离线页',
   exportNeedsSave: '当前有未保存修改，请先保存版本再导出。',
   freezeTitle: '冻结迭代',
   name: '名称',
@@ -100,6 +103,7 @@ const ZH_TW: PrdDeliveryText = {
   title: '凍結與交付',
   exportZip: '匯出目前版本 ZIP',
   downloadReview: '下載離線評審頁',
+  downloadOffline: '下載整輪離線頁',
   exportNeedsSave: '目前有未儲存的修改，請先儲存版本再匯出。',
   freezeTitle: '凍結迭代',
   name: '名稱',

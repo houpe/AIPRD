@@ -6009,6 +6009,10 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
     getProject: async (id) => getProject(db, id),
     resolveProjectDir: (id, metadata) => resolveProjectDir(PROJECTS_DIR, id, metadata),
     authorizeRead: (req, res, id) => authorizeProjectRequest(req, res, id, { mode: 'read' }),
+    // Frozen review pages open as browser navigations, where the workspace
+    // scope arrives as a query instead of headers.
+    authorizeReadNavigation: (req, res, id) =>
+      authorizeProjectRequest(req, res, id, { mode: 'read', allowNavigationQuery: true }),
     authorizeWrite: (req, res, id) => enforceWorkspaceProjectMutation(
       req, res, sendApiError, getWorkspaceProject, getWorkspaceProjectByProjectId, db, id, 'writeFiles',
     ),

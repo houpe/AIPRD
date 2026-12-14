@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { ProjectFileVersion } from '@open-design/contracts';
 import { useI18n } from '../i18n';
 import { useProjectCollabContext } from '../collab/collab-context';
-import { workspaceProjectHeaders } from '../collab/workspace-identity';
+import { workspaceProjectHeaders, workspaceResourceUrl } from '../collab/workspace-identity';
 import { pageDirectoryText } from './page-i18n';
+import { copyName, copyVersion } from './version-copy';
 import {
   addFolder,
   assignFolder,
@@ -30,6 +32,8 @@ export interface OneprdPagesPanelProps {
   /** 传了就不再请求交付列表（宿主已有数据时用）。 */
   deliveries?: PageDelivery[];
   viewerOnly?: boolean;
+  /** 另存副本成功后宿主刷新文件列表；不传就直接打开副本。 */
+  onFileCopied?: (path: string) => void;
 }
 
 const newFolderId = () => `g-${Math.random().toString(36).slice(2, 10)}`;
@@ -44,6 +48,7 @@ export function OneprdPagesPanel({
   onOpenFrozenUrl,
   deliveries: providedDeliveries,
   viewerOnly,
+  onFileCopied,
 }: OneprdPagesPanelProps) {
   const text = pageDirectoryText(useI18n().locale);
   const workspaceContext = useProjectCollabContext().workspaceContext;
@@ -55,6 +60,9 @@ export function OneprdPagesPanel({
   const [folderDraft, setFolderDraft] = useState('');
   const [fetched, setFetched] = useState<PageDelivery[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [copyFor, setCopyFor] = useState<{ path: string; versionId: string } | null>(null);
+  const [copyDraft, setCopyDraft] = useState('');
+  const [copyBusy, setCopyBusy] = useState(false);
 
   useEffect(() => {
     setMeta(readPageMeta(projectId));
@@ -107,12 +115,36 @@ export function OneprdPagesPanel({
     writePageMeta(projectId, next);
   };
 
+  // 冻结页是浏览器导航，工作区身份只能走 query，且必须落在 #page=N 之前，
+  // 否则 fragment 会把 query 吞掉。本地项目（无 workspaceContext）原样返回。
+  const scopeFrozenUrl = (url: string) => {
+    if (!workspaceContext) return url;
+    const cut = url.indexOf('#');
+    const base = cut === -1 ? url : url.slice(0, cut);
+    const hash = cut === -1 ? '' : url.slice(cut);
+    return `${workspaceResourceUrl(base, workspaceContext)}${hash}`;
+  };
+
+  // 版本路由按原始路径匹配，只能逐段转义，整路径转义会并成一段。
+  const versionsUrl = (path: string) =>
+    `/api/projects/${encodeURIComponent(projectId)}/files/${path.split('/').map(encodeURIComponent).join('/')}/versions`;
+
+  const sendJson = (url: string, init: RequestInit) =>
+    fetch(url, {
+      ...init,
+      headers: {
+        'content-type': 'application/json',
+        ...(workspaceContext ? workspaceProjectHeaders(workspaceContext) : {}),
+      },
+    });
+
+  // 交付页号取冻结时的原始顺序，搜索过滤不改变它。
+  const pageNumber = (page: FrozenDoc) => docs.indexOf(page) + 1;
+
   const openPage = (page: FrozenDoc) => {
-    // 交付页号取冻结时的原始顺序，搜索过滤不改变它。
-    const index = docs.indexOf(page);
     const plan = planPageOpen(
       projectId,
-      { path: page.path, versionId: page.versionId, pageNumber: index + 1 },
+      { path: page.path, versionId: page.versionId, pageNumber: pageNumber(page) },
       active ? { deliveryId: active.id } : null,
     );
     if (plan.kind === 'latest') {
@@ -121,8 +153,59 @@ export function OneprdPagesPanel({
     }
     setNotice(plan.kind === 'blocked' ? text.blocked : '');
     if (plan.kind !== 'frozen') return;
-    if (onOpenFrozenUrl) onOpenFrozenUrl(plan.url);
-    else window.open(plan.url, '_blank', 'noopener,noreferrer');
+    const url = scopeFrozenUrl(plan.url);
+    if (onOpenFrozenUrl) onOpenFrozenUrl(url);
+    else window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  // 副本永远基于该页最新已保存版本：没版本就没有可另存的内容。
+  const requestCopy = async (page: FrozenDoc) => {
+    setNotice('');
+    setCopyFor(null);
+    try {
+      const response = await fetch(versionsUrl(page.path), {
+        headers: workspaceContext ? workspaceProjectHeaders(workspaceContext) : {},
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      const body = (await response.json()) as { versions?: ProjectFileVersion[] };
+      const latest = [...(body.versions ?? [])].sort((a, b) => b.version - a.version)[0];
+      if (!latest) {
+        setNotice(text.copyNoVersion);
+        return;
+      }
+      setCopyFor({ path: page.path, versionId: latest.id });
+      setCopyDraft(copyName(page.path, latest.version));
+    } catch {
+      setNotice(text.copyFailed);
+    }
+  };
+
+  const submitCopy = async () => {
+    if (!copyFor) return;
+    setCopyBusy(true);
+    try {
+      const outcome = await copyVersion(
+        (init) => sendJson(`${versionsUrl(copyFor.path)}/${encodeURIComponent(copyFor.versionId)}/copy`, init),
+        copyFor.path,
+        copyDraft,
+      );
+      if (!outcome.ok) {
+        setNotice(
+          outcome.kind === 'conflict'
+            ? text.copyConflict
+            : outcome.kind === 'empty'
+              ? text.copyNameRequired
+              : `${text.copyFailed}${outcome.detail}`,
+        );
+        return;
+      }
+      setCopyFor(null);
+      setNotice(text.copySuccess(outcome.path));
+      if (onFileCopied) onFileCopied(outcome.path);
+      else onOpenPage(outcome.path);
+    } finally {
+      setCopyBusy(false);
+    }
   };
 
   const move = (page: PageDoc, delta: number) =>
@@ -137,6 +220,8 @@ export function OneprdPagesPanel({
   };
 
   const editable = !active && !viewerOnly;
+  // 搜索把邻居藏起来时，上移下移会把页面挪到看不见的位置，只在全量列表里开放。
+  const moveLocked = query.trim() !== '';
 
   return (
     <section className="oneprd-pages">
@@ -189,7 +274,11 @@ export function OneprdPagesPanel({
             </div>
           ) : null}
           {group.pages.map((page) => (
-            <div className="oneprd-page-row" data-testid={`oneprd-page-${page.path}`} key={page.path}>
+            <div
+              className="oneprd-page-row"
+              data-testid={`oneprd-page-${page.path}`}
+              key={active ? `${page.path}#${pageNumber(page)}` : page.path}
+            >
               <button
                 type="button"
                 className="oneprd-page-open"
@@ -204,11 +293,30 @@ export function OneprdPagesPanel({
               {active ? <span className="oneprd-page-badge">{text.frozen}</span> : null}
               {editable ? (
                 <div className="oneprd-page-ops">
-                  <button type="button" aria-label={text.moveUp} onClick={() => move(page, -1)}>
+                  <button
+                    type="button"
+                    aria-label={text.moveUp}
+                    disabled={moveLocked}
+                    onClick={() => move(page, -1)}
+                  >
                     ↑
                   </button>
-                  <button type="button" aria-label={text.moveDown} onClick={() => move(page, 1)}>
+                  <button
+                    type="button"
+                    aria-label={text.moveDown}
+                    disabled={moveLocked}
+                    onClick={() => move(page, 1)}
+                  >
                     ↓
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={text.copy}
+                    data-testid={`oneprd-copy-${page.path}`}
+                    disabled={copyBusy}
+                    onClick={() => void requestCopy(page)}
+                  >
+                    ⧉
                   </button>
                   <select
                     aria-label={text.folder}
@@ -223,6 +331,29 @@ export function OneprdPagesPanel({
                     ))}
                   </select>
                 </div>
+              ) : null}
+              {copyFor?.path === page.path ? (
+                <form
+                  className="oneprd-page-copy"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void submitCopy();
+                  }}
+                >
+                  <input
+                    aria-label={text.copyName}
+                    data-testid="oneprd-copy-name"
+                    value={copyDraft}
+                    disabled={copyBusy}
+                    onChange={(event) => setCopyDraft(event.target.value)}
+                  />
+                  <button type="submit" data-testid="oneprd-copy-submit" disabled={copyBusy}>
+                    {text.copyAction}
+                  </button>
+                  <button type="button" disabled={copyBusy} onClick={() => setCopyFor(null)}>
+                    {text.copyCancel}
+                  </button>
+                </form>
               ) : null}
             </div>
           ))}

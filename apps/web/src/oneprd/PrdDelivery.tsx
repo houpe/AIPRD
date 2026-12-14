@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useWorkspaceContext } from '../collab/useWorkspaceContext';
-import { workspaceProjectHeaders } from '../collab/workspace-identity';
+import { workspaceProjectHeaders, workspaceResourceUrl } from '../collab/workspace-identity';
 import { prdDeliveryText } from './PrdDelivery.i18n';
 import './PrdDelivery.css';
 
@@ -13,21 +13,18 @@ export interface PrdDeliveryProps {
   versionId: string | null;
 }
 
-type DeliveryPage = { path: string; versionId: string; title: string };
+type DeliveryPage = { path: string; versionId: string; title: string; version?: number };
 type DeliverySummary = {
   id: string;
   name: string;
   createdAt: number;
   pageCount: number;
+  issues: string[];
   pages: DeliveryPage[];
 };
 type PageRow = { path: string; versionId: string };
 type VersionRow = { id: string; version: number };
 type ProjectFile = { name: string; path?: string; kind: string };
-type DeliveryDetail = {
-  issues: string[];
-  pages: { path: string; versionId: string; title: string }[];
-};
 
 // The daemon drops lines past 50 when freezing; the panel blocks first so
 // nothing is lost without the author knowing.
@@ -83,7 +80,6 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
   const [freezeName, setFreezeName] = useState('');
   const [notes, setNotes] = useState('');
   const [selected, setSelected] = useState<DeliverySummary | null>(null);
-  const [detail, setDetail] = useState<{ for: string; body: DeliveryDetail } | null>(null);
   const [destination, setDestination] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [publishedUrl, setPublishedUrl] = useState('');
@@ -100,10 +96,20 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
     return response;
   }, [workspaceContext]);
 
+  // 老记录或旧响应可能缺字段：读取处统一补齐，渲染只认完整形状。
+  const toSummary = (body: Partial<DeliverySummary>): DeliverySummary => ({
+    id: String(body.id ?? ''),
+    name: String(body.name ?? ''),
+    createdAt: Number(body.createdAt ?? 0),
+    pageCount: Number(body.pageCount ?? body.pages?.length ?? 0),
+    issues: Array.isArray(body.issues) ? body.issues : [],
+    pages: Array.isArray(body.pages) ? body.pages : [],
+  });
+
   const loadDeliveries = useCallback(async () => {
     const response = await request(`${base}/deliveries`);
-    const body = (await response.json()) as { deliveries: DeliverySummary[] };
-    setDeliveries(body.deliveries);
+    const body = (await response.json()) as { deliveries: Partial<DeliverySummary>[] };
+    setDeliveries(body.deliveries.map(toSummary));
   }, [base, request]);
 
   const loadVersions = useCallback(async (filePath: string) => {
@@ -117,28 +123,13 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
     return body.versions;
   }, [projectId, request]);
 
-  const detailSeq = useRef(0);
-  const openDelivery = useCallback(async (summary: DeliverySummary) => {
+  // The list summary already carries the issues, the frozen pages and their
+  // version numbers, so opening a delivery needs no second request.
+  const openDelivery = useCallback((summary: DeliverySummary) => {
     setSelected(summary);
-    setDetail(null);
     setPublishedUrl('');
     setConfirmed(false);
-    const seq = ++detailSeq.current;
-    try {
-      const response = await request(`${base}/deliveries/${encodeURIComponent(summary.id)}`);
-      const body = (await response.json()) as Partial<DeliveryDetail>;
-      if (seq !== detailSeq.current) return;
-      const pages = Array.isArray(body.pages) ? body.pages : [];
-      setDetail({
-        for: summary.id,
-        body: { issues: Array.isArray(body.issues) ? body.issues : [], pages },
-      });
-      // A page's version label is its saved version number, not the internal id.
-      await Promise.allSettled(pages.map((page) => loadVersions(page.path)));
-    } catch (failure) {
-      if (seq === detailSeq.current) setError((failure as Error).message);
-    }
-  }, [base, loadVersions, request]);
+  }, []);
 
   // A different file or version is a different delivery target: nothing picked
   // for the previous one may carry over.
@@ -148,7 +139,6 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
     setFreezeName('');
     setNotes('');
     setSelected(null);
-    setDetail(null);
     setDestination('');
     setConfirmed(false);
     setPublishedUrl('');
@@ -273,6 +263,23 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
     }
   };
 
+  // 整轮离线包就是这次冻结交付的 review.html：所有冻结页都在里面，
+  // 不能退回 /oneprd/review.html?path 那样只拿当前页的最新内容。
+  const downloadOffline = async () => {
+    if (!selected) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await request(`${base}/deliveries/${encodeURIComponent(selected.id)}/review.html`);
+      const name = (selected.name.trim() || 'delivery').replace(/[\\/:*?"<>|]+/gu, '-');
+      saveBlob(await response.blob(), `${name}.review.html`);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submitFreeze = async () => {
     if (rows.length === 0 || rows.some((row) => !row.path || !row.versionId)) return;
     const issues = issueLines(notes);
@@ -288,10 +295,11 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
           pages: rows.map((row) => ({ path: row.path, versionId: row.versionId })),
         }),
       });
-      const created = (await response.json()) as DeliverySummary;
+      const created = (await response.json()) as Partial<DeliverySummary>;
       setFreezing(false);
       setRows([]);
-      await Promise.all([openDelivery(created), loadDeliveries()]);
+      openDelivery(toSummary(created));
+      await loadDeliveries();
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -318,7 +326,10 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
   };
 
   const reviewHref = selected
-    ? `${base}/deliveries/${encodeURIComponent(selected.id)}/review.html`
+    ? workspaceResourceUrl(
+      `${base}/deliveries/${encodeURIComponent(selected.id)}/review.html`,
+      workspaceContext,
+    )
     : '';
   const rowFiles = useMemo(
     () => (files.includes(currentPath) ? files : [currentPath, ...files]),
@@ -328,10 +339,8 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
   const tooManyIssues = issues.length > ISSUE_LIMIT;
   const destinationOk = isHttpsDestination(destination);
   const destinationHost = destinationOk ? new URL(destination.trim()).hostname : '';
-  const versionLabel = (row: { path: string; versionId: string }) => {
-    const saved = (versions[row.path] ?? []).find((entry) => entry.id === row.versionId);
-    return saved ? `v${saved.version}` : row.versionId;
-  };
+  const versionLabel = (page: DeliveryPage) =>
+    page.version === undefined ? page.versionId : `v${page.version}`;
 
   return (
     <section className="prd-delivery" aria-label={text.title}>
@@ -457,34 +466,37 @@ export function PrdDelivery({ projectId, path: currentPath, versionId }: PrdDeli
 
       {selected ? (
         <div className="prd-delivery__panel">
-          <a href={reviewHref} target="_blank" rel="noreferrer">
-            {text.review}
-          </a>
+          <div className="prd-delivery__row">
+            <a href={reviewHref} target="_blank" rel="noreferrer">
+              {text.review}
+            </a>
+            <button type="button" onClick={() => void downloadOffline()} disabled={busy}>
+              {text.downloadOffline}
+            </button>
+          </div>
 
-          {detail && detail.for === selected.id ? (
-            <div className="prd-delivery__scope" aria-label={text.scopeLabel}>
-              <p className="prd-delivery__label">{text.issuesLabel}</p>
-              {detail.body.issues.length === 0 ? (
-                <p className="prd-delivery__hint">{text.noIssues}</p>
-              ) : (
-                <ul className="prd-delivery__issues">
-                  {detail.body.issues.map((issue, index) => (
-                    <li key={`${index}-${issue}`}>{issue}</li>
-                  ))}
-                </ul>
-              )}
-              <p className="prd-delivery__label">{text.scopeLabel}</p>
-              <ul className="prd-delivery__list">
-                {detail.body.pages.map((page) => (
-                  <li className="prd-delivery__item" key={`${page.path}-${page.versionId}`}>
-                    <span>{page.title}</span>
-                    <span className="prd-delivery__hint">{page.path}</span>
-                    <span className="prd-delivery__hint">{versionLabel(page)}</span>
-                  </li>
+          <div className="prd-delivery__scope" aria-label={text.scopeLabel}>
+            <p className="prd-delivery__label">{text.issuesLabel}</p>
+            {selected.issues.length === 0 ? (
+              <p className="prd-delivery__hint">{text.noIssues}</p>
+            ) : (
+              <ul className="prd-delivery__issues">
+                {selected.issues.map((issue, index) => (
+                  <li key={`${index}-${issue}`}>{issue}</li>
                 ))}
               </ul>
-            </div>
-          ) : null}
+            )}
+            <p className="prd-delivery__label">{text.scopeLabel}</p>
+            <ul className="prd-delivery__list">
+              {selected.pages.map((page) => (
+                <li className="prd-delivery__item" key={`${page.path}-${page.versionId}`}>
+                  <span>{page.title}</span>
+                  <span className="prd-delivery__hint">{page.path}</span>
+                  <span className="prd-delivery__hint">{versionLabel(page)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
 
           <p className="prd-delivery__label">{text.publishTitle}</p>
           <label>

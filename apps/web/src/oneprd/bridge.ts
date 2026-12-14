@@ -1,3 +1,5 @@
+import { STUDIO_LIMITS } from '@open-design/contracts/studio';
+
 // onePRD 的 iframe 桥：只做点选和定位，不接管原型自身的交互。
 //
 // 协议（父窗口 ↔ 当前预览 iframe，全部走 window.postMessage）：
@@ -12,8 +14,10 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
   window.__oneprdBridge = true;
   var anchors = [];
   var picking = false;
+  // 锚点上限沿用 STUDIO_LIMITS.id（=120），注入进脚本，避免再写一份魔数。
+  var ANCHOR_MAX = ${STUDIO_LIMITS.id};
   var style = document.createElement('style');
-  style.textContent = '[data-oneprd-hover]{outline:2px solid #2f6feb !important;outline-offset:1px !important}' +
+  style.textContent = '[data-oneprd-hover],[data-oneprd-flash]{outline:2px solid #2f6feb !important;outline-offset:1px !important}' +
     'html[data-oneprd-pick],html[data-oneprd-pick] *{cursor:crosshair !important}';
   (document.head || document.documentElement).appendChild(style);
 
@@ -31,7 +35,7 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
 
   function simpleId(node) {
     var id = node && node.getAttribute ? node.getAttribute('id') : '';
-    return id && /^[A-Za-z][\\w-]*$/.test(id) ? id : '';
+    return id && /^[A-Za-z][\w-]*$/.test(id) ? id : '';
   }
 
   // <seg> = 标签名，同名兄弟多于一个时带 nth-of-type(n)。
@@ -60,30 +64,52 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
       node = node.parentElement;
     }
     var chain = parts.join('>');
-    if (!chain) return scope ? '@' + scope : '';
-    return scope ? '@' + scope + ' ' + chain : '@' + chain;
+    var full = !chain ? (scope ? '@' + scope : '') : (scope ? '@' + scope + ' ' + chain : '@' + chain);
+    // 过长的选择器会拖慢父侧解析、也超出锚点上限：回空串让父侧报错，不回传巨大路径。
+    return full.length > ANCHOR_MAX ? '' : full;
   }
 
-  function report() {
-    var rects = anchors.map(function (anchor) {
-      var list = matches(anchor);
-      var node = list[0];
-      var box = node ? node.getBoundingClientRect() : null;
-      var visible = false;
-      if (node && box && box.width > 0 && box.height > 0) {
-        var computed = window.getComputedStyle(node);
-        visible = computed.visibility !== 'hidden' && computed.display !== 'none';
+  function rectOf(anchor, list) {
+    var node = list[0];
+    var box = node ? node.getBoundingClientRect() : null;
+    var visible = false;
+    if (node && box && box.width > 0 && box.height > 0) {
+      var computed = window.getComputedStyle(node);
+      visible = computed.visibility !== 'hidden' && computed.display !== 'none';
+      // 标题块常占满整行，按文字定位，避免角标被挤到下一行的控件上。
+      if (visible && /^H[1-6]$/.test(node.tagName) && node.textContent.trim()) {
+        var range = document.createRange();
+        range.selectNodeContents(node);
+        var textBox = range.getBoundingClientRect?.();
+        if (textBox && textBox.width > 0 && textBox.height > 0) box = textBox;
       }
-      return {
-        anchor: anchor,
-        x: box ? box.left : 0,
-        y: box ? box.top : 0,
-        width: box ? box.width : 0,
-        height: box ? box.height : 0,
-        count: list.length,
-        visible: visible,
-      };
-    });
+    }
+    return {
+      anchor: anchor,
+      x: box ? box.left : 0,
+      y: box ? box.top : 0,
+      width: box ? box.width : 0,
+      height: box ? box.height : 0,
+      count: list.length,
+      visible: visible,
+    };
+  }
+
+  // 先报父侧给的锚点，再补扫文档自带的 data-aiprd：
+  // 重载那一瞬间父侧 probe 可能还没到，原型里写死的锚点也要能立刻出框。
+  function report() {
+    var seen = Object.create(null), rects = [];
+    function push(anchor, list) {
+      if (!anchor || seen[anchor]) return;
+      seen[anchor] = true;
+      rects.push(rectOf(anchor, list));
+    }
+    anchors.forEach(function (anchor) { push(anchor, matches(anchor)); });
+    var marked = document.querySelectorAll('[data-aiprd]');
+    for (var i = 0; i < marked.length; i++) {
+      var value = marked[i].getAttribute('data-aiprd');
+      if (value) push(value, matches(value));
+    }
     parent.postMessage({ type: 'oneprd:rects', rects: rects }, '*');
   }
 
@@ -103,6 +129,15 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
       attributes: true,
     });
   }
+
+  // 文档每次重建都是新脚本进程；ready 让父侧在 load 后重发 probe/pick，
+  // 消掉「父侧 postMessage 早于本监听器装载」那条竞态。
+  function announce() {
+    report();
+    parent.postMessage({ type: 'oneprd:ready' }, '*');
+  }
+  if (document.readyState === 'complete') announce();
+  else window.addEventListener('load', announce);
 
   function clearHover() {
     var previous = document.querySelector('[data-oneprd-hover]');
@@ -135,7 +170,20 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
       anchor = pathOf(target);
       if (anchor) target.setAttribute('data-aiprd', anchor);
     }
+    // 内置锚点本身超长也当失败：不回传非法 data-aiprd，回空串让父级报错。
+    if (anchor.length > ANCHOR_MAX) anchor = '';
     parent.postMessage({ type: 'oneprd:picked', anchor: anchor }, '*');
+  }, true);
+
+  // 只在点选态吃掉 Escape 回传取消；其余情况不拦，原型自己的 Esc 照样生效。
+  document.addEventListener('keydown', function (event) {
+    if (!picking || event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    picking = false;
+    clearHover();
+    document.documentElement.removeAttribute('data-oneprd-pick');
+    parent.postMessage({ type: 'oneprd:cancel' }, '*');
   }, true);
 
   window.addEventListener('message', function (event) {
@@ -152,7 +200,14 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
     }
     if (data.type === 'oneprd:focus') {
       var node = matches(data.anchor)[0];
-      if (node && node.scrollIntoView) node.scrollIntoView({ block: 'center', inline: 'center' });
+      if (node) {
+        if (node.scrollIntoView) node.scrollIntoView({ block: 'center', inline: 'center' });
+        // 短暂高亮：定位后 1s 自清，让父侧看得见又不残留污染原型。
+        node.setAttribute('data-oneprd-flash', '');
+        window.setTimeout(function () {
+          if (node.getAttribute) node.removeAttribute('data-oneprd-flash');
+        }, 1000);
+      }
       report();
     }
   });
@@ -171,7 +226,11 @@ export type OneprdRect = {
 
 export type OneprdBridgeMessage =
   | { type: 'rects'; rects: OneprdRect[] }
-  | { type: 'picked'; anchor: string };
+  | { type: 'picked'; anchor: string }
+  /** 点选态下按 Esc：父侧退出点选。 */
+  | { type: 'cancel' }
+  /** 文档（重新）加载完成：父侧重发 probe/pick，消除首帧竞态。 */
+  | { type: 'ready' };
 
 function toRect(raw: unknown): OneprdRect | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -196,6 +255,8 @@ function toRect(raw: unknown): OneprdRect | null {
 export function readOneprdMessage(raw: unknown): OneprdBridgeMessage | null {
   if (!raw || typeof raw !== 'object') return null;
   const row = raw as Record<string, unknown>;
+  if (row.type === 'oneprd:cancel') return { type: 'cancel' };
+  if (row.type === 'oneprd:ready') return { type: 'ready' };
   if (row.type === 'oneprd:picked') {
     if (typeof row.anchor !== 'string' || row.anchor.length > 500) return null;
     return { type: 'picked', anchor: row.anchor };

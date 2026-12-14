@@ -1835,6 +1835,8 @@ interface Props {
   ) => void;
   /** Prevent a second retained viewer from entering Manual Edit. */
   manualEditEntryAllowed?: boolean;
+  /** onePRD 草稿是否有未保存修改（按文件），宿主据此拦截关闭/离开。 */
+  onOneprdDirtyChange?: (fileName: string, dirty: boolean) => void;
 }
 
 function FileViewerLoadingSkeleton() {
@@ -1926,6 +1928,7 @@ export const FileViewer = memo(function FileViewer({
   onRetainActivityChange,
   onManualEditExitHandlerChange,
   manualEditEntryAllowed = true,
+  onOneprdDirtyChange,
 }: Props) {
   const t = useT();
   // Survives a temporary HtmlViewer unmount while workspace authority refreshes.
@@ -2037,6 +2040,7 @@ export const FileViewer = memo(function FileViewer({
         onRetainActivityChange={onRetainActivityChange}
         onManualEditExitHandlerChange={onManualEditExitHandlerChange}
         manualEditEntryAllowed={manualEditEntryAllowed}
+        onOneprdDirtyChange={onOneprdDirtyChange}
       />
     );
   }
@@ -7332,6 +7336,7 @@ function HtmlViewer({
   onRetainActivityChange,
   onManualEditExitHandlerChange,
   manualEditEntryAllowed = true,
+  onOneprdDirtyChange,
 }: {
   projectId: string;
   projectKind: TrackingProjectKind;
@@ -7382,6 +7387,7 @@ function HtmlViewer({
     handler: (() => Promise<boolean>) | null,
   ) => void;
   manualEditEntryAllowed?: boolean;
+  onOneprdDirtyChange?: (fileName: string, dirty: boolean) => void;
 }) {
   const { locale, t } = useI18n();
   // 需求模式的按钮文案跟宿主语言走，但键不进全局 Dict（19 个语言文件不在本任务范围）。
@@ -18485,6 +18491,7 @@ function HtmlViewer({
                 onCount={setOneprdCount}
                 workspaceContext={workspaceContext}
                 onClose={() => setOneprdOpen(false)}
+                onDirtyChange={(dirty) => onOneprdDirtyChange?.(file.name, dirty)}
               />
               {boardMode ? (
                 <CommentPreviewOverlays

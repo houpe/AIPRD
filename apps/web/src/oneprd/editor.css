@@ -1,28 +1,4 @@
 /* onePRD 面板与角标：只用宿主既有 token，不引入新设计变量。 */
-.oneprd-badges {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.oneprd-badge {
-  position: absolute;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-pill, 999px);
-  background: var(--accent);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  pointer-events: auto;
-  cursor: pointer;
-  box-shadow: var(--shadow-xs);
-}
-
 .oneprd-panel {
   position: absolute;
   top: 0;
@@ -37,6 +13,35 @@
   border-left: 1px solid var(--border);
   color: var(--text);
   font-size: 12px;
+}
+
+/* 画布视图的轻工具条：占满宿主顶部预留的 40px，不挡原型也不挡标注。 */
+.oneprd-panel--canvas {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: auto;
+  width: auto;
+  height: 40px;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-left: none;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.oneprd-panel--canvas .oneprd-button {
+  flex: 0 0 auto;
+}
+
+.oneprd-panel--canvas .oneprd-message {
+  margin: 0;
+}
+
+.oneprd-panel__spacer {
+  flex: 1;
 }
 
 .oneprd-panel__head {

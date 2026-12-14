@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WorkspaceCollabContext } from '@open-design/contracts';
+import { CollabProvider, type CollabContextValue } from '../src/collab/collab-context';
 import { I18nProvider } from '../src/i18n';
 import { OneprdPagesPanel } from '../src/oneprd/OneprdPagesPanel';
 import {
@@ -194,6 +196,90 @@ describe('OneprdPagesPanel', () => {
     );
   });
 
+  it('scopes a workspace frozen page before the #page fragment', () => {
+    const onOpenFrozenUrl = vi.fn();
+    const workspaceContext = {
+      workspaceId: 'ws-1',
+      workspaceMemberId: 'wm-1',
+    } as WorkspaceCollabContext;
+    const collab: CollabContextValue = {
+      workspaceContext,
+      workspaceContextLoading: false,
+      enabled: false,
+      member: null,
+      present: [],
+      publishedVersion: null,
+      syncState: null,
+      viewerOnly: false,
+      writerAuthority: 'allowed',
+      isOwner: true,
+      isEffectiveOwner: true,
+      isSharedNonOwner: false,
+      ownerDisplayName: null,
+      ownerRole: null,
+      downloadPending: false,
+      reportChange: () => {},
+      requestPublish: () => {},
+      refreshPresence: () => {},
+      checkStatusNow: () => {},
+    };
+    render(
+      <I18nProvider initial="zh-CN">
+        <CollabProvider value={collab}>
+          <OneprdPagesPanel
+            projectId="p1"
+            files={files}
+            deliveries={[delivery('d1', '第一轮', { 'index.html': 'v3' })]}
+            onOpenPage={vi.fn()}
+            onOpenFrozenUrl={onOpenFrozenUrl}
+          />
+        </CollabProvider>
+      </I18nProvider>,
+    );
+
+    fireEvent.change(screen.getByTestId('oneprd-iteration-select'), {
+      target: { value: 'd1' },
+    });
+    fireEvent.click(screen.getByTestId('oneprd-open-index.html'));
+    // The query has to land before the fragment, or #page=1 is swallowed.
+    expect(onOpenFrozenUrl.mock.calls[0]![0]).toBe(
+      '/api/projects/p1/oneprd/deliveries/d1/review.html?workspaceId=ws-1&workspaceMemberId=wm-1#page=1',
+    );
+  });
+
+  it('keeps two frozen versions of the same page distinct', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(
+      <I18nProvider initial="zh-CN">
+        <OneprdPagesPanel
+          projectId="p1"
+          files={files}
+          deliveries={[
+            {
+              id: 'd1',
+              name: '第一轮',
+              createdAt: 1,
+              pages: [
+                { path: 'index.html', versionId: 'v1', title: '首页' },
+                { path: 'index.html', versionId: 'v2', title: '首页' },
+              ],
+            },
+          ]}
+          onOpenPage={vi.fn()}
+          onOpenFrozenUrl={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    fireEvent.change(screen.getByTestId('oneprd-iteration-select'), {
+      target: { value: 'd1' },
+    });
+    expect(screen.getAllByTestId('oneprd-page-index.html')).toHaveLength(2);
+    // React 只会为重复 key 报一次：同名不同版本必须是两条独立行。
+    expect(errorSpy.mock.calls.flat().join(' ')).not.toContain('same key');
+    errorSpy.mockRestore();
+  });
+
   it('keeps the frozen page number when search filters the list', () => {
     const onOpenFrozenUrl = vi.fn();
     render(
@@ -297,6 +383,79 @@ describe('OneprdPagesPanel', () => {
     fireEvent.click(within(row).getByTestId('oneprd-open-index.html'));
     expect(onOpenFrozenUrl).not.toHaveBeenCalled();
     expect(onOpenPage).not.toHaveBeenCalled();
+  });
+
+  it('saves a copy of the latest saved version beside the page', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const jsonOf = (body: unknown, status = 200) => ({
+      ok: status < 400,
+      status,
+      json: async () => body,
+      text: async () => JSON.stringify(body),
+    });
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, init });
+      if (url.endsWith('/versions')) {
+        return jsonOf({ versions: [{ id: 'v1', version: 1 }, { id: 'v3', version: 3 }] }) as never;
+      }
+      return jsonOf({ file: { name: 'admin/users-v3.html' }, version: { id: 'v4', version: 1 } }) as never;
+    }) as never;
+    const onFileCopied = vi.fn();
+    render(
+      <I18nProvider initial="zh-CN">
+        <OneprdPagesPanel projectId="p1" files={files} onOpenPage={vi.fn()} onFileCopied={onFileCopied} />
+      </I18nProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('oneprd-copy-admin/users.html'));
+    const input = (await screen.findByTestId('oneprd-copy-name')) as HTMLInputElement;
+    // 默认名带上最新已保存版本号，副本和源页同目录。
+    expect(input.value).toBe('users-v3.html');
+    fireEvent.click(screen.getByTestId('oneprd-copy-submit'));
+
+    await waitFor(() => expect(onFileCopied).toHaveBeenCalledWith('admin/users-v3.html'));
+    const post = calls.find((call) => call.init?.method === 'POST');
+    expect(post?.url).toBe('/api/projects/p1/files/admin/users.html/versions/v3/copy');
+    expect(JSON.parse(String(post?.init?.body))).toEqual({ name: 'admin/users-v3.html' });
+    // 另存副本走服务端 copy，原页不会被覆盖。
+    expect(calls.filter((call) => call.init?.method === 'PUT')).toHaveLength(0);
+  });
+
+  it('says a page without a saved version cannot be copied', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), init });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ versions: [] }),
+        text: async () => '{}',
+      } as never;
+    }) as never;
+    render(
+      <I18nProvider initial="zh-CN">
+        <OneprdPagesPanel projectId="p1" files={files} onOpenPage={vi.fn()} />
+      </I18nProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('oneprd-copy-index.html'));
+    await screen.findByText('该页还没有已保存版本，不能另存副本');
+    expect(calls.filter((call) => call.init?.method === 'POST')).toHaveLength(0);
+  });
+
+  it('disables page moves while search filters out neighbours', () => {
+    render(
+      <I18nProvider initial="zh-CN">
+        <OneprdPagesPanel projectId="p1" files={files} onOpenPage={vi.fn()} />
+      </I18nProvider>,
+    );
+
+    expect(screen.getAllByLabelText('上移')[0]!.hasAttribute('disabled')).toBe(false);
+    fireEvent.change(screen.getByPlaceholderText('搜索页面'), { target: { value: 'users' } });
+    // 过滤后看不见的邻居不能参与排序，置灰比静默乱移安全。
+    expect(screen.getByLabelText('上移').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByLabelText('下移').hasAttribute('disabled')).toBe(true);
   });
 
   it('reads only html pages from the file list', () => {

@@ -12,6 +12,10 @@ import '../src/components/TestCampaignModal.module.css';
 import '../src/components/HoverTouchpointOverlay.module.css';
 import '../src/components/ProductionCampaignBadge.module.css';
 import '../src/components/OnboardingWelcome.module.css';
+import '../src/oneprd/editor.css';
+import '../src/oneprd/AnnotationOverlay.module.css';
+import '../src/oneprd/OneprdPages.css';
+import '../src/oneprd/PrdDelivery.css';
 
 export const metadata: Metadata = {
   title: 'oneDesign',

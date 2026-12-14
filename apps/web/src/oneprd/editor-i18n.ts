@@ -16,6 +16,8 @@ export interface OneprdEditorText {
   barHistory: string;
   close: string;
   confirmDiscard: string;
+  /** 关标签/离开项目/浏览器离开时的丢弃确认（区别于面板内的二次确认）。 */
+  leaveConfirm: string;
   save: string;
   saving: string;
   dirty: string;
@@ -33,7 +35,14 @@ export interface OneprdEditorText {
   readOnly: string;
   current: string;
   pick: string;
+  cancelPick: string;
+  discard: string;
+  refreshBlocked: string;
+  discardReload: string;
   pickManual: string;
+  pickTaken: string;
+  rebindTaken: string;
+  anchorTooLong: string;
   rebind: string;
   locate: string;
   remove: string;
@@ -82,6 +91,7 @@ const ZH_CN: OneprdEditorText = {
   barHistory: '版本历史',
   close: '关闭',
   confirmDiscard: '有未保存的修改，再点一次丢弃',
+  leaveConfirm: '有未保存的需求修改，继续将丢失这些修改，确定吗？',
   save: '保存',
   saving: '保存中…',
   dirty: '未保存',
@@ -99,7 +109,14 @@ const ZH_CN: OneprdEditorText = {
   readOnly: '只读',
   current: '当前',
   pick: '点选元素',
+  cancelPick: '取消点选',
+  discard: '撤销草稿',
+  refreshBlocked: '已有新版本，但你有未保存的修改；先保存或丢弃后再刷新',
+  discardReload: '丢弃我的修改并载入最新版',
   pickManual: '该元素缺少 data-aiprd，请手绑选择器',
+  pickTaken: '这个元素已经绑定过规则了',
+  rebindTaken: '这个元素已绑定其他规则，请先解除',
+  anchorTooLong: '锚点过长，换一个元素试试',
   rebind: '重绑',
   locate: '定位',
   remove: '删除',
@@ -149,6 +166,7 @@ const ZH_TW: OneprdEditorText = {
   barHistory: '版本歷史',
   close: '關閉',
   confirmDiscard: '有未儲存的修改，再點一次捨棄',
+  leaveConfirm: '有未儲存的需求修改，繼續將遺失這些修改，確定嗎？',
   save: '儲存',
   saving: '儲存中…',
   dirty: '未儲存',
@@ -166,6 +184,10 @@ const ZH_TW: OneprdEditorText = {
   readOnly: '唯讀',
   current: '目前',
   pick: '點選元素',
+  cancelPick: '取消點選',
+  discard: '撤銷草稿',
+  refreshBlocked: '已有新版本，但你有未儲存的修改；先儲存或捨棄後再重新整理',
+  discardReload: '捨棄我的修改並載入最新版',
   rebind: '重綁',
   locate: '定位',
   remove: '刪除',
@@ -214,6 +236,7 @@ const EN: OneprdEditorText = {
   barHistory: 'Versions',
   close: 'Close',
   confirmDiscard: 'Unsaved changes — click again to discard',
+  leaveConfirm: 'There are unsaved requirement changes. Continuing will discard them. Proceed?',
   save: 'Save',
   saving: 'Saving…',
   dirty: 'Unsaved',
@@ -231,7 +254,14 @@ const EN: OneprdEditorText = {
   readOnly: 'Read only',
   current: 'Current',
   pick: 'Pick element',
+  cancelPick: 'Cancel picking',
+  discard: 'Discard draft',
+  refreshBlocked: 'A newer version is ready, but you have unsaved changes. Save or discard first',
+  discardReload: 'Discard my changes and load the latest',
   pickManual: 'This element has no data-aiprd. Bind a selector manually',
+  pickTaken: 'This element is already annotated',
+  rebindTaken: 'This element is bound to another rule. Unlink it first',
+  anchorTooLong: 'Anchor is too long. Try another element',
   rebind: 'Rebind',
   locate: 'Locate',
   remove: 'Delete',

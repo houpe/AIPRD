@@ -32,7 +32,8 @@ import {
   ruleVisibility,
 } from './editor-model';
 import { oneprdEditorText } from './editor-i18n';
-import { NODE_SIZE, buildSyncPrompt, graphLayout } from './flow-model';
+import { NODE_SIZE, anchorFits, buildSyncPrompt, changedRuleIds, graphLayout } from './flow-model';
+import { AnnotationOverlay } from './AnnotationOverlay';
 import type { OneprdTab } from './OneprdTabs';
 import { PrdDelivery } from './PrdDelivery';
 import { VersionChanges } from './VersionChanges';
@@ -56,6 +57,8 @@ export interface OneprdEditorProps {
   workspaceContext?: WorkspaceCollabContext | null;
   onClose: () => void;
   onFileSaved?: () => Promise<void> | void;
+  /** 草稿有未保存修改时上抛，宿主据此在关标签/离开项目/刷新时拦截。 */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 type Tab = OneprdTab;
@@ -98,6 +101,7 @@ export function OneprdEditor({
   workspaceContext = null,
   onClose,
   onFileSaved,
+  onDirtyChange,
 }: OneprdEditorProps) {
   const text = oneprdEditorText(useI18n().locale);
   const [base, setBase] = useState<PrdBase | null>(null);
@@ -115,6 +119,10 @@ export function OneprdEditor({
   const [focusRule, setFocusRule] = useState<string | null>(null);
   const [edgeDraft, setEdgeDraft] = useState({ from: '', to: '', label: '' });
   const [activeNode, setActiveNode] = useState<string | null>(null);
+  const [overlaySelected, setOverlaySelected] = useState<string | null>(null);
+  const [stage, setStage] = useState<{ width: number; height: number } | null>(null);
+  // 上一次保存前的版本（含 null）：保存后「本次已存变化」靠它比出来。
+  const [previousSaved, setPreviousSaved] = useState<{ value: ProjectPrd | null } | null>(null);
   const setTab = (next: Tab) => {
     setTabState(next);
     onView?.(next);
@@ -140,6 +148,17 @@ export function OneprdEditor({
   baseRef.current = base;
 
   const dirty = prdDirty(draft, saved);
+  // 上抛未保存状态：宿主据此在关标签/离开项目/刷新时拦截。回调走 ref 保持稳定，
+  // 避免父层每次重渲染都触发清理、误发 false。
+  const dirtyCallbackRef = useRef(onDirtyChange);
+  dirtyCallbackRef.current = onDirtyChange;
+  useEffect(() => {
+    dirtyCallbackRef.current?.(dirty);
+  }, [dirty]);
+  useEffect(() => () => dirtyCallbackRef.current?.(false), []);
+  // 同步基线：草稿态比当前已存版本（只同步未保存改动）；
+  // 刚保存完比该次保存前（含 null，首次从空保存也能整份同步）。
+  const syncBaseline = dirty ? saved : previousSaved ? previousSaved.value : saved;
   // 草稿保护：有未保存修改时关闭要点两次，避免误丢草稿。
   useEffect(() => setConfirmClose(false), [draft]);
   const handleClose = () => {
@@ -147,6 +166,13 @@ export function OneprdEditor({
       setConfirmClose(true);
       setMessage({ tone: 'info', text: text.confirmDiscard });
       return;
+    }
+    // 二次确认即明确丢弃草稿：组件常挂，不丢的话重新打开还是旧草稿。
+    if (dirty) {
+      setDraft(saved ?? null);
+      setMessage(null);
+      setPickTarget(null);
+      setOverlaySelected(null);
     }
     onClose();
   };
@@ -170,8 +196,11 @@ export function OneprdEditor({
 
   const load = useCallback(async () => {
     const mine = ++epoch.current;
+    // 记下开始载入时的草稿引用；等待期间用户再编辑会换引用，就放弃这次覆盖。
+    const startDraft = draftRef.current;
     historyRequest.current++;
     setHistoryView(null);
+    setPreviousSaved(null);
     try {
       const response = await send(versionsUrl(projectId, path));
       if (!response.ok) throw new Error(String(response.status));
@@ -182,25 +211,33 @@ export function OneprdEditor({
       if (mine !== epoch.current) return;
       setVersions([...(list.versions ?? [])].sort((a, b) => b.version - a.version));
       const nextBase = list.prdBase ?? { versionId: null, digest: '' };
-      setBase(nextBase);
       if (!nextBase.versionId) {
+        if (draftRef.current !== startDraft) return;
+        setBase(nextBase);
         setSaved(null);
         setDraft(null);
+        setConflict(false);
         return;
       }
       const detailResponse = await send(
         `${versionsUrl(projectId, path)}/${encodeURIComponent(nextBase.versionId)}`,
       );
+      if (mine !== epoch.current) return;
       if (!detailResponse.ok) {
-        // 版本读不出来（需求数据损坏）才算损坏；只有 HTML 的老版本是正常情况。
-        if (mine !== epoch.current) return;
-        setSaved(null);
-        setDraft(null);
-        setMessage({ tone: 'error', text: text.corrupt });
+        // 详情读失败：已有本地稿（如 409 后丢弃载入）不能清空，保留草稿和旧基线，可重试；
+        // 首次就无稿才按数据损坏提示。
+        if (draftRef.current === null && savedRef.current === null) {
+          setMessage({ tone: 'error', text: text.corrupt });
+        } else {
+          setMessage({ tone: 'error', text: text.loadFailed });
+        }
         return;
       }
       const detail = (await detailResponse.json()) as { oneprd?: ProjectPrd };
       if (mine !== epoch.current) return;
+      if (draftRef.current !== startDraft) return;
+      // 只有成功才和草稿一起换基线，载入期间的新编辑不会被旧基线覆盖。
+      setBase(nextBase);
       if (!detail.oneprd) {
         setSaved(null);
         setDraft(null);
@@ -256,7 +293,12 @@ export function OneprdEditor({
     });
     const offRefresh = subscribeOneprd(ONEPRD_EVENT.refresh, (detail) => {
       if (detail.projectId !== projectId || detail.path !== path) return;
-      if (!prdDirty(draftRef.current, savedRef.current)) void load();
+      if (prdDirty(draftRef.current, savedRef.current)) {
+        // 脏草稿不覆盖，明确提示，等用户保存或丢弃后再刷新。
+        setMessage({ tone: 'info', text: text.refreshBlocked });
+        return;
+      }
+      void load();
     });
     return () => {
       offProposal();
@@ -275,6 +317,8 @@ export function OneprdEditor({
     (anchor: string) => {
       const target = pickRef.current;
       if (target === null) return;
+      // 点选一次就收起点选态，失败也要收，免得工具挂住下不去。
+      setPickTarget(null);
       // 老文件还没有需求：第一次点选就从空清单起步。
       const current = draftRef.current ?? (baseRef.current ? emptyPrd(stemOf(path)) : null);
       if (!current) return;
@@ -285,17 +329,38 @@ export function OneprdEditor({
       if (target === '') {
         const { prd, rule } = addRuleAt(current, anchor);
         if (!rule) {
-          setMessage({ tone: 'error', text: text.pickManual });
+          // 已被占用和锚点非法要分开提示，别把「已绑定」误报成「缺少 data-aiprd」。
+          const taken = current.rules.some((item) => item.anchor === anchor);
+          setMessage({
+            tone: 'error',
+            text: taken ? text.pickTaken : !anchorFits(anchor) ? text.anchorTooLong : text.pickManual,
+          });
           return;
         }
         setDraft(prd);
         setMessage({ tone: 'info', text: `#${rule.number}` });
+        // 新建成功后直接进文档聚焦这条规则，接着补说明。
+        setTab('doc');
+        setFocusRule(rule.id);
       } else {
-        setDraft(rebindRule(current, target, anchor));
+        const before = current.rules.find((item) => item.id === target);
+        const next = rebindRule(current, target, anchor);
+        if (next === current) {
+          // rebindRule 失败原样退回：同一元素重复点选按已关联处理，
+          // 其余情况分别提示「已占 / 过长」，绝不误改草稿。
+          if (before && before.anchor !== anchor) {
+            setMessage({
+              tone: 'error',
+              text: !anchorFits(anchor) ? text.anchorTooLong : text.rebindTaken,
+            });
+          }
+          return;
+        }
+        setDraft(next);
       }
-      setPickTarget(null);
+      setOverlaySelected(null);
     },
-    [text],
+    [path, text],
   );
 
   useEffect(() => {
@@ -306,6 +371,19 @@ export function OneprdEditor({
       if (!incoming) return;
       if (incoming.type === 'rects') {
         setRects(incoming.rects);
+        return;
+      }
+      if (incoming.type === 'ready') {
+        // 文档重载后新的脚本进程还没收到父侧的 probe/pick，这里补发一次。
+        const list = (draftRef.current?.rules ?? [])
+          .map((rule) => rule.anchor.trim())
+          .filter((anchor) => anchor !== '');
+        probeOneprd(frame.contentWindow, list);
+        setOneprdPicking(frame.contentWindow, pickRef.current !== null, list);
+        return;
+      }
+      if (incoming.type === 'cancel') {
+        setPickTarget(null);
         return;
       }
       handlePicked(incoming.anchor);
@@ -323,6 +401,53 @@ export function OneprdEditor({
     setOneprdPicking(activeFrame()?.contentWindow, active && pickTarget !== null, anchors);
   }, [active, activeFrame, pickTarget, anchorKey]);
 
+  // 宿主量到的舞台尺寸给角标避边用；没量到（jsdom/首帧）按 Infinity，避免把角标算丢。
+  useEffect(() => {
+    if (!host) {
+      setStage(null);
+      return;
+    }
+    const measure = () => {
+      const width = host.clientWidth;
+      const height = host.clientHeight;
+      setStage(width > 0 && height > 0 ? { width, height } : null);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [host]);
+
+  // 文档重载：旧位置全部作废，等子文档重新上报。
+  useEffect(() => {
+    setRects(null);
+  }, [reloadKey]);
+
+  // 离开画布视图（或收起工具）就退出点选并收起清单，别留 stale 的十字光标和面板。
+  useEffect(() => {
+    if (tab !== 'rules' || !active) {
+      setPickTarget(null);
+      setOverlaySelected(null);
+    }
+  }, [tab, active]);
+
+  // 父窗口按 Esc 也退出点选（子文档里按 Esc 会走 bridge 的 cancel 消息）。
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && pickRef.current !== null) setPickTarget(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // 流程里点规则、或新建规则后要聚焦时，把对应的流程节点选中。
+  useEffect(() => {
+    if (tab !== 'flow' || !focusRule || !draft) return;
+    const owner = draft.nodes.find((node) => node.ruleIds.includes(focusRule));
+    if (owner) setActiveNode(owner.id);
+  }, [tab, focusRule, draft]);
+
   const save = async () => {
     if (!draft || !base) return;
     setBusy(true);
@@ -338,6 +463,7 @@ export function OneprdEditor({
       }
       if (!response.ok) throw new Error(String(response.status));
       const created = (await response.json()) as { version?: ProjectFileVersion; oneprd?: ProjectPrd };
+      setPreviousSaved({ value: saved });
       setSaved(draft);
       // 基线只认自己刚建的版本：此刻别人若也保存过，下一次保存必须撞 409，
       // 不能拿别人的最新版本当基线把他的改动覆盖掉。
@@ -411,14 +537,31 @@ export function OneprdEditor({
 
   const syncToChat = () => {
     if (!draft) return;
+    // 只同步本次改动（对比基线）；没有变更就不发，避免整份重推。
+    const changed = changedRuleIds(syncBaseline, draft);
+    if (changed.length === 0) return;
     dispatchOneprd('sync', {
       projectId,
       path,
       ...(base ? { base } : {}),
       oneprd: draft,
-      prompt: buildSyncPrompt(draft, draft.rules.map((rule) => rule.id)),
+      prompt: buildSyncPrompt(draft, changed),
     });
     setMessage({ tone: 'info', text: text.sync });
+  };
+
+  const discardDraft = () => {
+    setDraft(saved ?? null);
+    setPickTarget(null);
+    setOverlaySelected(null);
+    setMessage(null);
+  };
+
+  // 409 后丢弃本地草稿并载入服务器最新版；成功才清冲突，失败保留原稿与旧基线可重试。
+  const discardAndReload = () => {
+    setPickTarget(null);
+    setOverlaySelected(null);
+    void load();
   };
 
   const patchRule = (ruleId: string, patch: Partial<StudioRule>) => {
@@ -501,7 +644,16 @@ export function OneprdEditor({
     setFocusRule(null);
   }, [focusRule]);
 
-  const badges = badgeLayout(draft?.rules ?? [], rects);
+  const badges = badgeLayout(draft?.rules ?? [], rects, stage ?? undefined);
+  const changedIds = draft ? changedRuleIds(syncBaseline, draft) : [];
+  const canSync = changedIds.length > 0;
+  // 有锚点却落不了角标（缺失/重复/手绑未命中）才是要提示重绑的对象。
+  const missing = rects === null
+    ? []
+    : (draft?.rules ?? []).filter((rule) => {
+        const visibility = ruleVisibility(rule, rects);
+        return visibility === 'missing' || visibility === 'duplicate' || visibility === 'manual';
+      });
 
   const visibilityText = (rule: StudioRule): string => {
     const visibility = ruleVisibility(rule, rects);
@@ -580,7 +732,24 @@ export function OneprdEditor({
                 <button type="button" className="oneprd-link" disabled={!rule.anchor} onClick={() => locate(rule.anchor)}>
                   {text.locate}
                 </button>
-                <button type="button" className="oneprd-link" onClick={() => setPickTarget(rule.id)}>
+                <button
+                  type="button"
+                  className="oneprd-link"
+                  onClick={() => {
+                    setTab('flow');
+                    setFocusRule(rule.id);
+                  }}
+                >
+                  {text.tabFlow}
+                </button>
+                <button
+                  type="button"
+                  className="oneprd-link"
+                  onClick={() => {
+                    setTab('rules');
+                    setPickTarget(rule.id);
+                  }}
+                >
                   {text.rebind}
                 </button>
                 <button type="button" className="oneprd-link" onClick={() => dropRule(rule.id)}>
@@ -708,7 +877,15 @@ export function OneprdEditor({
               if (!rule) return null;
               const label = `#${rule.number} ${rule.title}`;
               return rule.anchor ? (
-                <button type="button" key={ruleId} className="oneprd-node__rule" onClick={() => locate(rule.anchor)}>
+                <button
+                  type="button"
+                  key={ruleId}
+                  className="oneprd-node__rule"
+                  onClick={() => {
+                    setTab('doc');
+                    setFocusRule(rule.id);
+                  }}
+                >
                   {label}
                 </button>
               ) : (
@@ -907,103 +1084,179 @@ export function OneprdEditor({
         <p>{text.empty}</p>
         <p className="oneprd-hint">{text.emptyHint}</p>
       </div>
-    ) : tab === 'rules' ? (
-      ruleList
     ) : tab === 'doc' ? (
-      docPanel
-    ) : (
+      <>
+        {docPanel}
+        {ruleList}
+      </>
+    ) : tab === 'flow' ? (
       flowPanel
+    ) : (
+      ruleList
     );
 
   if (!active) return null;
+
+  const messages = (
+    <>
+      {conflict ? (
+        <p className="oneprd-message oneprd-message--error" role="alert">
+          {text.conflict}
+          <button type="button" className="oneprd-link" onClick={discardAndReload}>
+            {text.discardReload}
+          </button>
+        </p>
+      ) : null}
+      {message ? (
+        <p className={`oneprd-message oneprd-message--${message.tone}`} role={message.tone === 'error' ? 'alert' : 'status'}>
+          {message.text}
+        </p>
+      ) : null}
+    </>
+  );
+
+  // 画布视图（rules）没有常驻侧栏：只有一条轻工具条，清单靠点角标开。
+  const toolbar = (
+    <div className="oneprd-panel oneprd-panel--canvas" data-testid="oneprd-panel">
+      <button
+        type="button"
+        className="oneprd-button"
+        disabled={(!draft && !base) || pickTarget !== null}
+        onClick={() => setPickTarget('')}
+      >
+        {text.pick}
+      </button>
+      {pickTarget !== null ? (
+        <button type="button" className="oneprd-button" onClick={() => setPickTarget(null)}>
+          {text.cancelPick}
+        </button>
+      ) : null}
+      {dirty ? <span className="oneprd-chip oneprd-chip--dirty">{text.dirty}</span> : null}
+      {dirty ? (
+        <button type="button" className="oneprd-button" onClick={discardDraft}>
+          {text.discard}
+        </button>
+      ) : null}
+      {messages}
+      <span className="oneprd-panel__spacer" />
+      <button type="button" className="oneprd-button" disabled={!canSync} onClick={syncToChat}>
+        {text.sync}
+      </button>
+      <button
+        type="button"
+        className="oneprd-button oneprd-button--primary"
+        disabled={!dirty || busy}
+        onClick={() => void save()}
+      >
+        {busy ? text.saving : text.save}
+      </button>
+      <button
+        type="button"
+        className="oneprd-icon"
+        aria-label={confirmClose ? text.confirmDiscard : text.close}
+        onClick={handleClose}
+      >
+        ×
+      </button>
+    </div>
+  );
 
   return (
     <>
       {host
         ? createPortal(
-            <div className="oneprd-badges" aria-hidden={badges.length === 0 ? true : undefined}>
-              {badges.map((badge) => (
-                <button
-                  key={badge.ruleId}
-                  type="button"
-                  className="oneprd-badge"
-                  style={{ left: badge.x, top: badge.y }}
-                  onClick={() => {
-                    setTab('rules');
-                    setFocusRule(badge.ruleId);
-                  }}
-                >
-                  {badge.number}
-                </button>
-              ))}
-            </div>,
+            <AnnotationOverlay
+              rules={draft?.rules ?? []}
+              badges={badges}
+              missing={missing}
+              selected={overlaySelected}
+              onSelect={setOverlaySelected}
+              onLocate={(rule) => {
+                setTab('rules');
+                locate(rule.anchor);
+              }}
+              onDoc={(rule) => {
+                setOverlaySelected(null);
+                setTab('doc');
+                setFocusRule(rule.id);
+              }}
+              onFlow={(rule) => {
+                setOverlaySelected(null);
+                setTab('flow');
+                setFocusRule(rule.id);
+              }}
+              onRebind={(rule) => {
+                setOverlaySelected(null);
+                setTab('rules');
+                setPickTarget(rule.id);
+              }}
+            />,
             host,
           )
         : null}
-      <aside
-        ref={panelRef}
-        className="oneprd-panel"
-        aria-label={text.panelTitle}
-        data-testid="oneprd-panel"
-      >
-        <header className="oneprd-panel__head">
-          <span className="oneprd-panel__title">{text.panelTitle}</span>
-          {dirty ? <span className="oneprd-chip oneprd-chip--dirty">{text.dirty}</span> : null}
-          <button
-            type="button"
-            className="oneprd-icon"
-            aria-label={confirmClose ? text.confirmDiscard : text.close}
-            onClick={handleClose}
-          >
-            ×
-          </button>
-        </header>
-        <nav className="oneprd-tabs" role="tablist">
-          {(['rules', 'doc', 'flow', 'history'] as const).map((item) => (
+      {tab === 'rules' ? (
+        toolbar
+      ) : (
+        <aside
+          ref={panelRef}
+          className="oneprd-panel"
+          aria-label={text.panelTitle}
+          data-testid="oneprd-panel"
+        >
+          <header className="oneprd-panel__head">
+            <span className="oneprd-panel__title">{text.panelTitle}</span>
+            {dirty ? <span className="oneprd-chip oneprd-chip--dirty">{text.dirty}</span> : null}
             <button
-              key={item}
               type="button"
-              role="tab"
-              aria-selected={tab === item}
-              className={`oneprd-tab${tab === item ? ' is-active' : ''}`}
-              onClick={() => setTab(item)}
+              className="oneprd-icon"
+              aria-label={confirmClose ? text.confirmDiscard : text.close}
+              onClick={handleClose}
             >
-              {item === 'rules' ? text.tabRules : item === 'doc' ? text.tabDoc : item === 'flow' ? text.tabFlow : text.tabHistory}
+              ×
             </button>
-          ))}
-        </nav>
-        {conflict ? <p className="oneprd-message oneprd-message--error" role="alert">{text.conflict}</p> : null}
-        {message ? (
-          <p className={`oneprd-message oneprd-message--${message.tone}`} role={message.tone === 'error' ? 'alert' : 'status'}>
-            {message.text}
-          </p>
-        ) : null}
-        <div className="oneprd-panel__body">{body}</div>
-        <footer className="oneprd-panel__foot">
-          <button
-            type="button"
-            className="oneprd-button"
-            disabled={!draft && !base}
-            onClick={() => {
-              setTab('rules');
-              setPickTarget('');
-            }}
-          >
-            {text.pick}
-          </button>
-          <button type="button" className="oneprd-button" disabled={!dirty} onClick={syncToChat}>
-            {text.sync}
-          </button>
-          <button
-            type="button"
-            className="oneprd-button oneprd-button--primary"
-            disabled={!dirty || busy}
-            onClick={() => void save()}
-          >
-            {busy ? text.saving : text.save}
-          </button>
-        </footer>
-      </aside>
+          </header>
+          <nav className="oneprd-tabs" role="tablist">
+            {(['rules', 'doc', 'flow', 'history'] as const).map((item) => (
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={tab === item}
+                className={`oneprd-tab${tab === item ? ' is-active' : ''}`}
+                onClick={() => setTab(item)}
+              >
+                {item === 'rules' ? text.tabRules : item === 'doc' ? text.tabDoc : item === 'flow' ? text.tabFlow : text.tabHistory}
+              </button>
+            ))}
+          </nav>
+          {messages}
+          <div className="oneprd-panel__body">{body}</div>
+          <footer className="oneprd-panel__foot">
+            <button
+              type="button"
+              className="oneprd-button"
+              disabled={!draft && !base}
+              onClick={() => {
+                setTab('rules');
+                setPickTarget('');
+              }}
+            >
+              {text.pick}
+            </button>
+            <button type="button" className="oneprd-button" disabled={!canSync} onClick={syncToChat}>
+              {text.sync}
+            </button>
+            <button
+              type="button"
+              className="oneprd-button oneprd-button--primary"
+              disabled={!dirty || busy}
+              onClick={() => void save()}
+            >
+              {busy ? text.saving : text.save}
+            </button>
+          </footer>
+        </aside>
+      )}
     </>
   );
 }

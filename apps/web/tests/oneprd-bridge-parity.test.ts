@@ -1,0 +1,277 @@
+// 独立测试：对照旧 Canvas 复原 iframe 内标注桥的 hover/点选/定位/取消/重载可靠性。
+// 每个用例在全新 jsdom 里执行注入脚本，postMessage 换成同步收集，行为可断言。
+import { describe, expect, it } from 'vitest';
+import { JSDOM } from 'jsdom';
+
+import { ONEPRD_BRIDGE_SCRIPT, readOneprdMessage } from '../src/oneprd/bridge';
+
+// 注入脚本是 `<script ...>…</script>` 包裹的一段 IIFE，取内部 JS 执行。
+const BRIDGE_JS = ONEPRD_BRIDGE_SCRIPT.replace(/^<script[^>]*>/, '').replace(/<\/script>\s*$/, '');
+
+const HTML =
+  '<!doctype html><html><head></head><body>' +
+  '<div id="card" data-aiprd="hero"><button id="btn">go</button></div>' +
+  '<p id="loose">loose</p>' +
+  '</body></html>';
+
+function boot(html: string = HTML) {
+  const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://example.test/' });
+  const win = dom.window as unknown as Window & typeof globalThis;
+  const posted: Array<Record<string, unknown>> = [];
+  // parent === window（顶层），覆写成同步收集器，避免 postMessage 异步落空。
+  (win as unknown as { postMessage: (m: unknown) => void }).postMessage = (m) => {
+    posted.push(m as Record<string, unknown>);
+  };
+  win.eval(BRIDGE_JS);
+  return { win, doc: win.document, posted };
+}
+
+function send(win: any, data: Record<string, unknown>) {
+  win.dispatchEvent(new win.MessageEvent('message', { data }));
+}
+
+function click(win: any, selector: string) {
+  const el = win.document.querySelector(selector);
+  el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }));
+}
+
+function keydown(win: any, key: string) {
+  win.document.body.dispatchEvent(
+    new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+  );
+}
+
+const has = (posted: Array<Record<string, unknown>>, type: string) =>
+  posted.some((m) => m.type === type);
+
+describe('readOneprdMessage 解析', () => {
+  it('解析 picked / rects（回归）', () => {
+    expect(readOneprdMessage({ type: 'oneprd:picked', anchor: 'hero' })).toEqual({
+      type: 'picked',
+      anchor: 'hero',
+    });
+    const rects = readOneprdMessage({
+      type: 'oneprd:rects',
+      rects: [{ anchor: 'hero', x: 1, y: 2, width: 3, height: 4, count: 1, visible: true }],
+    });
+    expect(rects?.type).toBe('rects');
+  });
+
+  it('解析 cancel 与 ready', () => {
+    expect(readOneprdMessage({ type: 'oneprd:cancel' })).toEqual({ type: 'cancel' });
+    expect(readOneprdMessage({ type: 'oneprd:ready' })).toEqual({ type: 'ready' });
+  });
+
+  it('丢弃不认识的消息', () => {
+    expect(readOneprdMessage(null)).toBeNull();
+    expect(readOneprdMessage({ type: 'other' })).toBeNull();
+  });
+});
+
+describe('iframe 内桥行为', () => {
+  it('整行标题按实际文字上报位置，空标题和按钮仍按元素框上报', () => {
+    const { win, doc, posted } = boot('<h1>退款审批</h1><h2></h2><button>通过</button>');
+    for (const node of doc.querySelectorAll('h1,h2,button')) {
+      node.getBoundingClientRect = () => new win.DOMRect(8, 21, 703, 45);
+    }
+    win.Range.prototype.getBoundingClientRect = function () {
+      return new win.DOMRect(24, 25, this.toString() ? 128 : 0, 36);
+    };
+    send(win, { type: 'oneprd:probe', anchors: ['@h1', '@h2', '@button'] });
+    const message = readOneprdMessage(posted.find((m) => m.type === 'oneprd:rects'));
+    expect(message?.type === 'rects' && message.rects).toMatchObject([
+      { anchor: '@h1', x: 24, y: 25, width: 128, height: 36 },
+      { anchor: '@h2', width: 703 },
+      { anchor: '@button', width: 703 },
+    ]);
+  });
+
+  it('hover 高亮已有 data-aiprd 块', () => {
+    const { win, doc } = boot();
+    send(win, { type: 'oneprd:pick', on: true, anchors: [] });
+    doc.querySelector('#btn')!.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true }));
+    expect(doc.querySelector('#card')!.getAttribute('data-oneprd-hover')).toBe('');
+  });
+
+  it('点选命中已有锚点，不进入原型交互', () => {
+    const { win, posted } = boot();
+    send(win, { type: 'oneprd:pick', on: true, anchors: [] });
+    click(win, '#card');
+    expect(posted).toContainEqual({ type: 'oneprd:picked', anchor: 'hero' });
+  });
+
+  it('没有 data-aiprd 的元素回退 @ 选择器并写回锚点', () => {
+    const { win, doc, posted } = boot();
+    send(win, { type: 'oneprd:pick', on: true, anchors: [] });
+    click(win, '#loose');
+    const picked = posted.find((m) => m.type === 'oneprd:picked') as { anchor: string };
+    expect(picked.anchor.startsWith('@')).toBe(true);
+    expect(doc.querySelector('#loose')!.getAttribute('data-aiprd')).toBe(picked.anchor);
+  });
+
+  it('进入点选显示十字光标，取消后移除', () => {
+    const { win, doc } = boot();
+    send(win, { type: 'oneprd:pick', on: true, anchors: [] });
+    expect(doc.documentElement.hasAttribute('data-oneprd-pick')).toBe(true);
+    keydown(win, 'Escape');
+    expect(doc.documentElement.hasAttribute('data-oneprd-pick')).toBe(false);
+  });
+
+  it('点选态下 Escape 回传 cancel', () => {
+    const { win, doc, posted } = boot();
+    send(win, { type: 'oneprd:pick', on: true, anchors: [] });
+    keydown(win, 'Escape');
+    expect(has(posted, 'oneprd:cancel')).toBe(true);
+    expect(doc.querySelector('[data-oneprd-hover]')).toBeNull();
+  });
+
+  it('非点选态下 Escape 不打扰原型', () => {
+    const { win, posted } = boot();
+    keydown(win, 'Escape');
+    expect(has(posted, 'oneprd:cancel')).toBe(false);
+  });
+
+  it('probe 按父侧锚点上报视口矩形（含 @ 选择器重载后定位）', () => {
+    const { win, posted } = boot();
+    send(win, { type: 'oneprd:probe', anchors: ['hero', '@#loose'] });
+    const rects = posted.find((m) => m.type === 'oneprd:rects') as { rects: Array<{ anchor: string; count: number }> };
+    const anchors = rects.rects.map((r) => r.anchor);
+    expect(anchors).toContain('hero');
+    expect(anchors).toContain('@#loose');
+  });
+
+  it('加载完成即上报 ready，并补扫文档自带锚点', () => {
+    const { win, posted } = boot();
+    win.dispatchEvent(new win.Event('load'));
+    expect(has(posted, 'oneprd:ready')).toBe(true);
+    const rects = posted.find((m) => m.type === 'oneprd:rects') as { rects: Array<{ anchor: string }> };
+    expect(rects.rects.map((r) => r.anchor)).toContain('hero');
+  });
+
+  it('focus 滚动到锚点', () => {
+    const { win, doc } = boot();
+    let scrolled = false;
+    (doc.querySelector('#card') as any).scrollIntoView = () => {
+      scrolled = true;
+    };
+    send(win, { type: 'oneprd:focus', anchor: 'hero' });
+    expect(scrolled).toBe(true);
+  });
+});
+
+// 重载保命：点击生成的锚点、写死锚点，换一个新文档后仍能 probe/focus。
+const RELOAD_HTML =
+  '<!doctype html><html><head></head><body>' +
+  '<div id="refundItem2"><span class="amount">¥</span></div>' +
+  '<div data-aiprd="hero">H</div>' +
+  '</body></html>';
+
+// 纵深 90 层，拼出的选择器会超出上限。
+function deepHtml(depth: number) {
+  let inner = '<span>x</span>';
+  for (let i = 0; i < depth; i++) inner = '<div>' + inner + '</div>';
+  return '<!doctype html><html><head></head><body>' + inner + '</body></html>';
+}
+
+function pickAnchor(posted: Array<Record<string, unknown>>): string {
+  return (posted.find((m) => m.type === 'oneprd:picked') as { anchor: string }).anchor;
+}
+
+describe('锚点生成与重载', () => {
+  it('String.raw 下普通 id 也命中：scope 落到 #refundItem2', () => {
+    const { win, posted } = boot(RELOAD_HTML);
+    send(win, { type: 'oneprd:pick', on: true, anchors: [] });
+    click(win, '#refundItem2 .amount');
+    expect(pickAnchor(posted)).toContain('#refundItem2');
+  });
+
+  it('点击生成的 @ 选择器，换新文档后仍能 probe 与 focus', () => {
+    const first = boot(RELOAD_HTML);
+    send(first.win, { type: 'oneprd:pick', on: true, anchors: [] });
+    click(first.win, '#refundItem2 .amount');
+    const anchor = pickAnchor(first.posted);
+    expect(anchor.startsWith('@')).toBe(true);
+
+    const second = boot(RELOAD_HTML); // 重载：新文档，元素上没有 data-aiprd
+    let scrolled = false;
+    (second.doc.querySelector('#refundItem2 .amount') as any).scrollIntoView = () => {
+      scrolled = true;
+    };
+    send(second.win, { type: 'oneprd:probe', anchors: [anchor] });
+    const rects = second.posted.find((m) => m.type === 'oneprd:rects') as {
+      rects: Array<{ anchor: string; count: number }>;
+    };
+    const hit = rects.rects.find((r) => r.anchor === anchor);
+    expect(hit?.count).toBeGreaterThan(0);
+    send(second.win, { type: 'oneprd:focus', anchor });
+    expect(scrolled).toBe(true);
+  });
+
+  it('写死的 data-aiprd 重载后由父侧锚点定位', () => {
+    const second = boot(RELOAD_HTML);
+    send(second.win, { type: 'oneprd:probe', anchors: ['hero'] });
+    const rects = second.posted.find((m) => m.type === 'oneprd:rects') as {
+      rects: Array<{ anchor: string; count: number }>;
+    };
+    expect(rects.rects.find((r) => r.anchor === 'hero')?.count).toBeGreaterThan(0);
+  });
+
+  it('定位时短暂高亮命中元素', () => {
+    const { win, doc } = boot(RELOAD_HTML);
+    send(win, { type: 'oneprd:focus', anchor: 'hero' });
+    expect(doc.querySelector('[data-aiprd="hero"]')!.hasAttribute('data-oneprd-flash')).toBe(true);
+  });
+
+  it('过长选择器回空串，不写锚点、不拖死父侧', () => {
+    const { win, doc, posted } = boot(deepHtml(90));
+    send(win, { type: 'oneprd:pick', on: true, anchors: [] });
+    const span = doc.querySelector('span')!;
+    span.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(pickAnchor(posted)).toBe('');
+    expect(span.hasAttribute('data-aiprd')).toBe(false);
+  });
+
+  it('路径 121..300 也视为过长（按权威上限 120，而非 300）', () => {
+    // depth=35 → 'body>div>…>span' 约 149 字符，落在 121..300；旧 300 上限会放过它。
+    const html = deepHtml(35);
+    const { win, doc, posted } = boot(html);
+    send(win, { type: 'oneprd:pick', on: true, anchors: [] });
+    const span = doc.querySelector('span')!;
+    span.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(pickAnchor(posted)).toBe('');
+    expect(span.hasAttribute('data-aiprd')).toBe(false);
+  });
+
+  it('超长内置 data-aiprd 点选回空串、且不改写它', () => {
+    const long = 'a'.repeat(140);
+    const { win, doc, posted } = boot(
+      `<!doctype html><html><head></head><body><div id="x" data-aiprd="${long}">x</div></body></html>`,
+    );
+    send(win, { type: 'oneprd:pick', on: true, anchors: [] });
+    click(win, '#x');
+    // 父级拿到空串即知点选失败；元素上那份超长锚点原样保留，不被写成新的非法值。
+    expect(pickAnchor(posted)).toBe('');
+    expect(doc.querySelector('#x')!.getAttribute('data-aiprd')).toBe(long);
+  });
+
+  it('改上限后 Esc 取消仍不丢', () => {
+    const { win, posted } = boot();
+    send(win, { type: 'oneprd:pick', on: true, anchors: [] });
+    keydown(win, 'Escape');
+    expect(has(posted, 'oneprd:cancel')).toBe(true);
+  });
+
+  it('seen 不被原型属性影响：constructor/toString 锚点照常上报', () => {
+    const { win, posted } = boot(
+      '<!doctype html><html><head></head><body>' +
+        '<div data-aiprd="constructor">c</div>' +
+        '<div data-aiprd="toString">t</div>' +
+        '</body></html>',
+    );
+    send(win, { type: 'oneprd:probe', anchors: [] });
+    const rects = posted.find((m) => m.type === 'oneprd:rects') as { rects: Array<{ anchor: string }> };
+    const anchors = rects.rects.map((r) => r.anchor);
+    expect(anchors).toContain('constructor');
+    expect(anchors).toContain('toString');
+  });
+});

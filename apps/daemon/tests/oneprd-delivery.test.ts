@@ -59,6 +59,7 @@ describe('onePRD frozen delivery', () => {
   let aV1 = '';
   let bV2 = '';
   const published: { destination: string; html: string }[] = [];
+  const navigationReads: string[] = [];
   let publishFailure: Error | null = null;
   const allow = { read: true, write: true };
 
@@ -71,6 +72,12 @@ describe('onePRD frozen delivery', () => {
       if (allow.read) return true;
       res.status(403).json({ error: 'FORBIDDEN' });
       return false;
+    },
+    // Frozen review pages are opened by browser navigation, so their workspace
+    // identity arrives as a query instead of headers.
+    authorizeReadNavigation: async (req) => {
+      navigationReads.push(req.path);
+      return true;
     },
     authorizeWrite: async (_req, res) => {
       if (allow.write) return true;
@@ -167,6 +174,8 @@ describe('onePRD frozen delivery', () => {
 
     const review = await call('GET', `/api/projects/${PROJECT_ID}/oneprd/deliveries/${delivery.id}/review.html`);
     expect(review.status).toBe(200);
+    // Opened as a navigation: authorized through the query-scoped reader.
+    expect(navigationReads.some((read) => read.endsWith('/review.html'))).toBe(true);
     const first = await review.text();
     expect(first).toContain('b-v2-marker');
     expect(first).toContain('a-v1-marker');
@@ -317,6 +326,64 @@ describe('onePRD frozen delivery', () => {
 
     const unknown = await call('GET', '/api/projects/other-project/oneprd/deliveries');
     expect(unknown.status).toBe(404);
+  });
+
+  it('returns the frozen scope as a summary with version numbers, even for old records', async () => {
+    const created = await call('POST', `/api/projects/${PROJECT_ID}/oneprd/deliveries`, {
+      name: '摘要用',
+      issues: ['审批'],
+      pages: [
+        { path: 'a.html', versionId: aV1 },
+        { path: 'b.html', versionId: bV2 },
+      ],
+    });
+    const delivery = (await created.json()) as {
+      id: string;
+      pages: { path: string; version?: number }[];
+    };
+    expect(delivery.pages.map((page) => page.version)).toEqual([1, 2]);
+
+    // The number is persisted at freeze time, so it survives a later rename.
+    const store = path.join(projectsRoot, PROJECT_ID, '.oneprd', 'deliveries.json');
+    const raw = JSON.parse(await readFile(store, 'utf8')) as {
+      deliveries: { id: string; pages: { version?: number }[] }[];
+    };
+    const frozen = raw.deliveries.find((row) => row.id === delivery.id)!;
+    expect(frozen.pages.map((page) => page.version)).toEqual([1, 2]);
+
+    const detail = await call('GET', `/api/projects/${PROJECT_ID}/oneprd/deliveries/${delivery.id}`);
+    expect(detail.status).toBe(200);
+    const body = (await detail.json()) as {
+      pageCount?: number;
+      issues: string[];
+      pages: { path: string; version?: number; bundle?: { html?: string } }[];
+    };
+    // The detail keeps its old contract: the frozen bundles are still there.
+    expect(body.issues).toEqual(['审批']);
+    expect(body.pages).toHaveLength(2);
+    expect(body.pages.every((page) => typeof page.bundle?.html === 'string')).toBe(true);
+    expect(body.pages.map((page) => page.version)).toEqual([1, 2]);
+
+    // A delivery frozen before the version number was stored only knows its id.
+    const legacy = JSON.parse(await readFile(store, 'utf8')) as typeof raw;
+    for (const row of legacy.deliveries) {
+      for (const page of row.pages) delete page.version;
+    }
+    await writeFile(store, JSON.stringify(legacy));
+
+    const list = await call('GET', `/api/projects/${PROJECT_ID}/oneprd/deliveries`);
+    const listed = (await list.json()) as {
+      deliveries: {
+        id: string;
+        issues?: string[];
+        pages: { path: string; version?: number; bundle?: unknown }[];
+      }[];
+    };
+    const old = listed.deliveries.find((row) => row.id === delivery.id)!;
+    // The list is a summary that still carries the issues and the versions.
+    expect(old.issues).toEqual(['审批']);
+    expect(old.pages.every((page) => page.bundle === undefined)).toBe(true);
+    expect(old.pages.map((page) => page.version)).toEqual([1, 2]);
   });
 
   it('reports a corrupted delivery store instead of returning an empty list', async () => {

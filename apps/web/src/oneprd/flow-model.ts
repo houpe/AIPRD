@@ -1,8 +1,9 @@
 // 流程图与规则新建的纯函数：Studio 目录即将下线，oneprd 自带一份。
-import type { StudioRule } from '@open-design/contracts/studio';
+import { STUDIO_LIMITS } from '@open-design/contracts/studio';
+import type { ProjectPrd, StudioRule } from '@open-design/contracts/studio';
 
 export const NODE_SIZE = { width: 176, height: 60 } as const;
-export const ANCHOR_MAX = 120;
+export const ANCHOR_MAX = STUDIO_LIMITS.id;
 const LAYER_GAP = 36;
 const GAP_X = 72;
 const PAD = 24;
@@ -90,4 +91,15 @@ export function buildSyncPrompt(next: { rules: readonly StudioRule[] }, ruleIds:
         `- 规则${rule.number}「${rule.title}」：${rule.detail}${rule.acceptance ? `（验收：${rule.acceptance}）` : ''}`,
     );
   return ['把原型同步到最新需求，只改动下列规则涉及的范围，其他已确认内容保持不变。', ...lines].join('\n');
+}
+
+// 本次改了哪些规则：按正文和验收条件对比，新增的规则也算变更。
+export function changedRuleIds(previous: ProjectPrd | null, next: ProjectPrd): string[] {
+  const before = new Map((previous?.rules ?? []).map((rule) => [rule.id, rule]));
+  return next.rules
+    .filter((rule) => {
+      const old = before.get(rule.id);
+      return !old || old.detail !== rule.detail || old.acceptance !== rule.acceptance;
+    })
+    .map((rule) => rule.id);
 }

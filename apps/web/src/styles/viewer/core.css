@@ -48,7 +48,14 @@
     background: var(--bg-panel);
   }
 }
-.viewer-toolbar-left { display: inline-flex; align-items: center; gap: 8px; }
+.viewer-toolbar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
 .viewer-toolbar-actions { display: inline-flex; gap: 2px; align-items: center; }
 /* Wraps the icon-action group (screenshot/comment/mark/edit/comment-count/
    zoom) as a single unit `.viewer-toolbar-actions` can hide via the 600px
@@ -1599,6 +1606,10 @@
   overflow: hidden;
   background: var(--bg);
   isolation: isolate;
+}
+/* onePRD 标注：工具条占用独立一行，iframe 和角标一起下移。 */
+.comment-preview-canvas:has(> .oneprd-panel--canvas) > .comment-frame-clip {
+  top: 40px;
 }
 /* While the draw toolbar is open in a tablet/mobile device frame, reserve room at the
    bottom of the preview's scroll area so the device frame (and the page's scrollbar)

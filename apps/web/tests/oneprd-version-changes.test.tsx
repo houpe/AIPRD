@@ -194,6 +194,10 @@ describe('oneprd version changes', () => {
     expect(calls[0]?.init?.method).toBe('POST');
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ name: 'pages/index-copy.html' });
     expect(section('version-copy-message').textContent).toContain('已复制到 pages/index-copy.html');
+    const submit = within(copy).getByRole('button', { name: '复制此版本' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: 'another.html' } });
+    expect(submit.disabled).toBe(false);
   });
 
   it('同名冲突 409 可见，不回调成功', async () => {

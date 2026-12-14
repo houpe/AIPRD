@@ -5,7 +5,7 @@
 import type { Express, Request, Response } from 'express';
 import type { ProjectPrd } from '@open-design/contracts/studio';
 import { readProjectFile } from '../../projects.js';
-import { readProjectFileVersion } from '../../project-file-versions.js';
+import { listProjectFileVersions, readProjectFileVersion } from '../../project-file-versions.js';
 import { archiveFilename, buildStudioArchive } from '../../studio/export.js';
 import { publishReviewHtml } from '../../studio/publish.js';
 import {
@@ -16,6 +16,7 @@ import {
   listDeliveries,
   readDelivery,
   summarizeDelivery,
+  type DeliverySummary,
   type FrozenPage,
 } from '../../oneprd-delivery.js';
 
@@ -24,6 +25,8 @@ export interface PrdRoutesContext {
   getProject: (projectId: string) => Promise<{ metadata?: unknown } | null | undefined>;
   resolveProjectDir: (projectId: string, metadata?: unknown) => string;
   authorizeRead: (req: Request, res: Response, projectId: string) => Promise<boolean>;
+  /** Review pages open as browser navigations, so their workspace scope rides in the query. */
+  authorizeReadNavigation?: (req: Request, res: Response, projectId: string) => Promise<boolean>;
   authorizeWrite: (req: Request, res: Response, projectId: string) => Promise<boolean>;
   sendApiError: (res: Response, status: number, code: string, message: string) => unknown;
   /** Test seam; production publishing goes through publishReviewHtml. */
@@ -90,7 +93,13 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
       ...(prd ? { prd } : {}),
       readAsset: assetReader({ metadata }, projectId),
     });
-    return { path: page.path, versionId: page.versionId, title: bundle.title, bundle };
+    return {
+      path: page.path,
+      versionId: page.versionId,
+      version: detail.version.version,
+      title: bundle.title,
+      bundle,
+    };
   };
 
   const readPages = (raw: unknown): { path: string; versionId: string }[] => {
@@ -107,13 +116,35 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
     });
   };
 
+  // Deliveries frozen before the version number was stored only know the
+  // version id; resolve it from the manifest while the file still has one.
+  const fillVersions = async (
+    projectId: string,
+    metadata: unknown,
+    deliveries: DeliverySummary[],
+  ): Promise<DeliverySummary[]> =>
+    Promise.all(deliveries.map(async (delivery) => ({
+      ...delivery,
+      pages: await Promise.all(delivery.pages.map(async (page) => {
+        if (page.version !== undefined) return page;
+        try {
+          const versions = await listProjectFileVersions(ctx.projectsRoot, projectId, page.path, metadata);
+          const saved = versions.find((entry) => entry.id === page.versionId);
+          return saved ? { ...page, version: saved.version } : page;
+        } catch {
+          return page;
+        }
+      })),
+    })));
+
   app.get('/api/projects/:id/oneprd/deliveries', async (req, res) => {
     const projectId = String(req.params.id);
     try {
       const project = await projectFor(projectId);
       if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
       if (!await ctx.authorizeRead(req, res, projectId)) return;
-      res.json({ deliveries: await listDeliveries(project.dir) });
+      const deliveries = await listDeliveries(project.dir);
+      res.json({ deliveries: await fillVersions(projectId, project.metadata, deliveries) });
     } catch (error) {
       fail(res, error);
     }
@@ -125,18 +156,25 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
       const project = await projectFor(projectId);
       if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
       if (!await ctx.authorizeRead(req, res, projectId)) return;
-      res.json(await readDelivery(project.dir, String(req.params.deliveryId)));
+      const delivery = await readDelivery(project.dir, String(req.params.deliveryId));
+      // The detail keeps its original contract, frozen bundles included; the
+      // browser reads the list summary instead of downloading them.
+      res.json(delivery);
     } catch (error) {
       fail(res, error);
     }
   });
+
+  // Review pages open as browser navigations, where the workspace scope rides
+  // in the query instead of the usual headers.
+  const authorizeNavigation = ctx.authorizeReadNavigation ?? ctx.authorizeRead;
 
   app.get('/api/projects/:id/oneprd/deliveries/:deliveryId/review.html', async (req, res) => {
     const projectId = String(req.params.id);
     try {
       const project = await projectFor(projectId);
       if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
-      if (!await ctx.authorizeRead(req, res, projectId)) return;
+      if (!await authorizeNavigation(req, res, projectId)) return;
       const delivery = await readDelivery(project.dir, String(req.params.deliveryId));
       res.setHeader('Content-Security-Policy', 'sandbox allow-scripts');
       res.type('text/html').send(deliveryReviewHtml(delivery));

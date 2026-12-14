@@ -215,6 +215,42 @@ describe('PrdDelivery', () => {
     expect(call.init?.method ?? 'GET').toBe('GET');
   });
 
+  it('downloads the whole frozen iteration as offline HTML', async () => {
+    responds = (url) => {
+      if (url.endsWith('/oneprd/deliveries')) {
+        return ok({
+          deliveries: [
+            {
+              id: 'd1',
+              name: '迭代一',
+              pageCount: 2,
+              issues: [],
+              pages: [
+                { path: 'pages/a.html', versionId: 'v1', title: '首页' },
+                { path: 'pages/b.html', versionId: 'b2', title: '列表' },
+              ],
+            },
+          ],
+        });
+      }
+      return ok({});
+    };
+    const downloads: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push(this.download);
+    });
+    renderDelivery('v2');
+    fireEvent.click(await screen.findByRole('button', { name: /迭代一/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download offline review' }));
+
+    await waitFor(() => expect(downloads).toEqual(['迭代一.review.html']));
+    // 整轮离线包就是冻结交付的 review.html：两页都在里面，不退回只看当前页最新版本。
+    expect(oneprdCalls().map((call) => call.url)).toContain(
+      '/api/projects/p1/oneprd/deliveries/d1/review.html',
+    );
+    expect(oneprdCalls().some((call) => call.url.includes('/oneprd/review.html?path='))).toBe(false);
+  });
+
   it('drops the confirmation when the destination changes', async () => {
     responds = (url) => {
       if (url.endsWith('/deliveries')) {
@@ -314,26 +350,21 @@ describe('PrdDelivery', () => {
     );
   });
 
-  it('shows the frozen iteration scope read-only from the delivery endpoint', async () => {
+  it('shows the frozen iteration scope from the delivery summary without refetching', async () => {
     responds = (url) => {
-      if (url.endsWith('/files/pages/a.html/versions')) {
-        return ok({ file: {}, versions: [{ id: 'v1', version: 1 }, { id: 'v3', version: 3 }] });
-      }
-      if (url.endsWith('/files/pages/b.html/versions')) {
-        return ok({ file: {}, versions: [{ id: 'b2', version: 2 }] });
-      }
       if (url.endsWith('/oneprd/deliveries')) {
-        return ok({ deliveries: [{ id: 'd1', name: '迭代一', pageCount: 2, pages: [] }] });
-      }
-      if (url.endsWith('/oneprd/deliveries/d1')) {
         return ok({
-          id: 'd1',
-          name: '迭代一',
-          createdAt: 1,
-          issues: ['审批', '退款'],
-          pages: [
-            { path: 'pages/a.html', versionId: 'v1', title: '首页' },
-            { path: 'pages/b.html', versionId: 'b2', title: '列表' },
+          deliveries: [
+            {
+              id: 'd1',
+              name: '迭代一',
+              pageCount: 2,
+              issues: ['审批', '退款'],
+              pages: [
+                { path: 'pages/a.html', versionId: 'v1', title: '首页', version: 1 },
+                { path: 'pages/b.html', versionId: 'b2', title: '列表', version: 2 },
+              ],
+            },
           ],
         });
       }
@@ -348,7 +379,10 @@ describe('PrdDelivery', () => {
     expect(screen.getByText('v1')).toBeTruthy();
     expect(screen.getByText('v2')).toBeTruthy();
     expect(screen.queryByLabelText('Page 1 version')).toBeNull();
-    expect(calls.some((call) => call.url === '/api/projects/p1/oneprd/deliveries/d1')).toBe(true);
+    // The list summary already carries the scope and the version numbers: the
+    // detail fetch and the per-page version lookups must not happen.
+    expect(calls.some((call) => call.url === '/api/projects/p1/oneprd/deliveries/d1')).toBe(false);
+    expect(calls.some((call) => call.url.includes('/versions'))).toBe(false);
   });
 
   it('requires an https destination and shows its host before publishing', async () => {
