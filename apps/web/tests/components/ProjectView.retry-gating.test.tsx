@@ -1243,6 +1243,7 @@ describe('2026-09-14 retry replaces the old error surface without erasing histor
     expect(chatSurface.props?.messages.filter((message) => message.role === 'assistant'))
       .toHaveLength(1);
     expect(screen.queryByText('chat.sendTargetMissing')).toBeNull();
+    expect(await screen.findByText('chat.sendFailedRetryAria')).toBeTruthy();
     expectOriginalFailurePreserved();
   });
 

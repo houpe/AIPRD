@@ -1,4 +1,5 @@
 import { STUDIO_LIMITS } from '@open-design/contracts/studio';
+import { MANUAL_EDIT_DISCOVERY_SELECTOR } from '../edit-mode/bridge';
 
 // onePRD 的 iframe 桥：只做点选和定位，不接管原型自身的交互。
 //
@@ -81,13 +82,13 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
     var parts = [], node = el, scope = '';
     while (node && node.nodeType === 1) {
       var id = simpleId(node);
-      if (id) { scope = '#' + id; break; }
+      if (id && document.querySelectorAll('#' + id).length === 1) { scope = '#' + id; break; }
       if (node === document.body) { parts.unshift('body'); break; }
       parts.unshift(segOf(node));
       node = node.parentElement;
     }
     var chain = parts.join('>');
-    var full = !chain ? (scope ? '@' + scope : '') : (scope ? '@' + scope + ' ' + chain : '@' + chain);
+    var full = !chain ? (scope ? '@' + scope : '') : (scope ? '@' + scope + '>' + chain : '@' + chain);
     // 过长的选择器会拖慢父侧解析、也超出锚点上限：回空串让父侧报错，不回传巨大路径。
     return full.length > (editing ? 4096 : ANCHOR_MAX) ? '' : full;
   }
@@ -181,14 +182,15 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
     if (!selected) guide.remove();
   }
 
-  function owns(node) {
-    return !editing && node && node.closest ? node.closest('[data-aiprd]') : null;
+  function pickTarget(node) {
+    if (!node || !node.closest || node === document.body || node === document.documentElement) return null;
+    return node.closest('${MANUAL_EDIT_DISCOVERY_SELECTOR}, input, select, textarea, video, canvas') || node;
   }
 
   document.addEventListener('mouseover', function (event) {
     if (!picking) return;
     clearHover();
-    var node = owns(event.target) || (event.target && event.target.nodeType === 1 ? event.target : null);
+    var node = pickTarget(event.target);
     if (node) node.setAttribute('data-oneprd-hover', '');
     drawGuide();
   }, true);
@@ -199,14 +201,14 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
 
   document.addEventListener('click', function (event) {
     if (!picking) return;
-    var owned = owns(event.target);
-    var target = owned || (event.target && event.target.nodeType === 1 ? event.target : null);
+    var target = pickTarget(event.target);
     event.preventDefault();
     event.stopPropagation();
+    if (!target) return;
     clearHover();
     picking = false;
     document.documentElement.removeAttribute('data-oneprd-pick');
-    if (editing && target) {
+    if (editing) {
       var selector = pathOf(target);
       if (!selector) {
         picking = true;
@@ -224,9 +226,10 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
       parent.postMessage({ type: 'oneprd:edit', anchor: selector, html: html.slice(0, 12000), truncated: html.length > 12000 }, '*');
       return;
     }
-    var anchor = owned ? owned.getAttribute('data-aiprd') || '' : '';
+    var anchor = target.getAttribute('data-aiprd') || '';
+    if (anchor && matches(anchor).length !== 1) anchor = pathOf(target);
     // 手工标注：没有 data-aiprd 就生成 @ 选择器并写回元素，后续定位复用同一个锚点。
-    if (!anchor && target) {
+    if (!anchor) {
       anchor = pathOf(target);
       if (anchor) target.setAttribute('data-aiprd', anchor);
     }

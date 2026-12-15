@@ -4166,6 +4166,35 @@ body.entry-resizing { cursor: col-resize; user-select: none; }
   transform-origin: top right;
   animation: pop-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
+/* Docked chat header owns a row with the collapse control after the history
+   button; anchor the menu to the history button, not the row's far edge. */
+.split-chat-tabs-dock .chat-history-menu {
+  right: 44px;
+  width: min(320px, calc(100% - 52px));
+  z-index: 150;
+}
+/* Structural fallback for the search + new-session row so it stays one line
+   even if the CSS-module chunk arrives late. */
+.chat-history-menu > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 8px 3px;
+}
+.chat-history-menu > div:first-child .chat-history-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+.chat-history-menu > div:first-child .chat-new-conversation {
+  flex: 0 0 28px;
+  margin: 0;
+  background: transparent;
+}
+.chat-history-menu > div:first-child .chat-new-conversation:hover:not(:disabled) {
+  background: var(--chat-bg-subtle, var(--bg-subtle));
+}
+
 .chat-history-search {
   display: flex;
   align-items: center;

@@ -29,6 +29,7 @@ import type { PluginFolderAgentAction } from './design-files/pluginFolderActions
 import { getPluginFolderCandidates } from './design-files/pluginFolders';
 import { FileSyncBadge } from '../collab/FileSyncBadge';
 import { Icon } from './Icon';
+import { SketchPreview } from './SketchPreview';
 import { LiveArtifactBadges } from './LiveArtifactBadges';
 import { RemixIcon } from './RemixIcon';
 import {
@@ -636,6 +637,11 @@ export function DesignFilesPanel({
     );
   }, [filesAtCurrentDir]);
 
+  const allFiles = useMemo(
+    () => [...filesAtCurrentDir].sort((a, b) => b.mtime - a.mtime),
+    [filesAtCurrentDir],
+  );
+
   // Active category tab (null = default). Declared before the reset effect
   // below that clears it on directory change.
   const [activeTab, setActiveTab] = useState<string | null>(null);
@@ -685,6 +691,9 @@ export function DesignFilesPanel({
   // simply has no tab.
   const availableTabs = useMemo(() => {
     const tabs: Array<{ id: string; label: string; count: number }> = [];
+    if (filesAtCurrentDir.length > 0) {
+      tabs.push({ id: 'all', label: t('common.all'), count: filesAtCurrentDir.length });
+    }
     if (liveArtifacts.length > 0) {
       tabs.push({
         id: 'live-artifacts',
@@ -713,14 +722,14 @@ export function DesignFilesPanel({
       });
     }
     return tabs;
-  }, [liveArtifacts, pluginFolders, dirsAtCurrentDir, pageDirectory, sections, pageText.title, t]);
-  // Pages are the primary artifact — land on them by default. Derived (not
-  // synced through an effect) so a picked tab that empties out (last file
-  // deleted, directory change) falls back instantly without a stale frame.
+  }, [filesAtCurrentDir, liveArtifacts, pluginFolders, dirsAtCurrentDir, pageDirectory, sections, pageText.title, t]);
+  // 默认显示全部文件（带分类标签和预览卡片）；用户切到某个分类后保持分类过滤。
+  // Derived (not synced through an effect) so a picked tab that empties out
+  // (last file deleted, directory change) falls back instantly without a stale frame.
   const resolvedTab = useMemo(() => {
     if (activeTab && availableTabs.some((tab) => tab.id === activeTab)) return activeTab;
-    const pages = availableTabs.find((tab) => tab.id === 'cat:html');
-    return (pages ?? availableTabs[0])?.id ?? null;
+    const all = availableTabs.find((tab) => tab.id === 'all');
+    return (all ?? availableTabs[0])?.id ?? null;
   }, [activeTab, availableTabs]);
 
   // Incremental grid rendering (see GRID_RENDER_BATCH). Only one card grid is
@@ -1127,11 +1136,33 @@ export function DesignFilesPanel({
           title={openLabel}
           aria-label={openLabel}
         >
-          <HtmlCardThumbnail
-            projectId={projectId}
-            file={f}
-            filesRefreshKey={filesRefreshKey}
-          />
+          {category === 'html' ? (
+            <HtmlCardThumbnail
+              projectId={projectId}
+              file={f}
+              filesRefreshKey={filesRefreshKey}
+            />
+          ) : category === 'sketch' ? (
+            <SketchPreview
+              projectId={projectId}
+              file={f}
+              workspaceContext={workspaceContext}
+            />
+          ) : category === 'image' ? (
+            <img
+              className="df-card-image-preview"
+              src={appendResourceQuery(
+                projectRawUrl(projectId, f.name, workspaceContext),
+                `v=${Math.round(f.mtime)}`,
+              )}
+              alt=""
+              loading="lazy"
+            />
+          ) : (
+            <div className="df-preview-placeholder" title={f.name}>
+              {categoryGlyph(category)}
+            </div>
+          )}
         </button>
         <div className="df-card-meta">
           <div className="df-card-meta-text">
@@ -1783,6 +1814,14 @@ export function DesignFilesPanel({
                   ))}
                 </div>
               ) : null}
+              {resolvedTab === 'all' ? (
+                <div className="df-section" key="all">
+                  <div className="df-card-grid" data-testid="design-files-all-grid">
+                    {limitGridEntries(allFiles).map((f) => renderPageCard(f, fileCategory(f)))}
+                    {renderGridSentinel(allFiles)}
+                  </div>
+                </div>
+              ) : null}
               {resolvedTab === 'live-artifacts' ? (
                 <div className="df-section" key="live-artifacts">
                   {liveArtifacts.map((artifact) => (
@@ -1911,9 +1950,9 @@ export function DesignFilesPanel({
               {sections.map(([category, sectionFiles]) =>
                 resolvedTab === `cat:${category}` ? (
                   <div className="df-section" key={`cat:${category}`}>
-                    {category === 'html' ? (
-                      // Page cards are self-describing — a straight grid
-                      // under the tab bar.
+                    {category === 'html' || category === 'sketch' ? (
+                      // HTML pages and sketches render as preview cards under
+                      // their category tab as well.
                       <div className="df-card-grid">
                         {limitGridEntries(sectionFiles).map((f) => renderPageCard(f, category))}
                         {renderGridSentinel(sectionFiles)}

@@ -124,6 +124,7 @@ interface OdNextInitialPromptBundleServiceDeps {
 
 export interface PrepareOdNextInitialPromptBundleInput {
   meta: OdNextInitialPromptMeta;
+  oneprdDirective?: string;
   frozenSkillPackage: FrozenSkillPackageV1;
   taskInputSnapshot: OdNextTaskInputSnapshotDescriptor;
 }
@@ -183,7 +184,7 @@ export async function resolveOdNextPromptRecipeForRun(input: {
 export function createOdNextInitialPromptBundleService(
   deps: OdNextInitialPromptBundleServiceDeps,
 ): (input: PrepareOdNextInitialPromptBundleInput) => Promise<PreparedOdNextInitialPromptBundle> {
-  return async ({ meta, frozenSkillPackage, taskInputSnapshot }) => {
+  return async ({ meta, oneprdDirective, frozenSkillPackage, taskInputSnapshot }) => {
     const {
       agentId,
       message,
@@ -362,6 +363,7 @@ export function createOdNextInitialPromptBundleService(
           stringValue(locale),
         ).text,
         typeof systemPrompt === 'string' ? systemPrompt : '',
+        oneprdDirective,
       ].filter(Boolean).join('\n\n---\n\n'),
       cwdReference: '',
       linkedDirectoryReferences: '',

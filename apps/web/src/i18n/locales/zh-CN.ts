@@ -3162,7 +3162,7 @@ export const zhCN: Dict = {
   "misc.savedTemplate": "已保存的模板",
   "misc.primary": "主体系",
   "misc.designSystem": "设计体系",
-  "workspace.designFiles": "设计文件",
+  "workspace.designFiles": "项目文件",
   "workspace.focusMode": "专注工作区",
   "workspace.showChat": "显示聊天",
   "workspace.closeTab": "关闭标签页",

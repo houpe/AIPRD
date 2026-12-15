@@ -509,6 +509,9 @@ function migrate(db: SqliteDb): void {
   if (!messageCols.some((c: DbRow) => c.name === 'trace_object_files_json')) {
     db.exec(`ALTER TABLE messages ADD COLUMN trace_object_files_json TEXT`);
   }
+  if (!messageCols.some((c: DbRow) => c.name === 'send_failed')) {
+    db.exec('ALTER TABLE messages ADD COLUMN send_failed INTEGER NOT NULL DEFAULT 0');
+  }
   if (!messageCols.some((c: DbRow) => c.name === 'session_mode')) {
     db.exec(`ALTER TABLE messages ADD COLUMN session_mode TEXT`);
   }
@@ -3104,6 +3107,7 @@ function listMessagesUnobserved(db: SqliteDb, conversationId: string) {
               events_json AS eventsJson,
               attachments_json AS attachmentsJson,
               comment_attachments_json AS commentAttachmentsJson,
+              send_failed AS sendFailed,
               produced_files_json AS producedFilesJson,
               trace_object_files_json AS traceObjectFilesJson,
               feedback_json AS feedbackJson,
@@ -3183,6 +3187,7 @@ export function getMessage(db: SqliteDb, id: string, conversationId?: string) {
               events_json AS eventsJson,
               attachments_json AS attachmentsJson,
               comment_attachments_json AS commentAttachmentsJson,
+              send_failed AS sendFailed,
               produced_files_json AS producedFilesJson,
               trace_object_files_json AS traceObjectFilesJson,
               feedback_json AS feedbackJson,
@@ -3357,7 +3362,7 @@ export function upsertMessage(db: SqliteDb, conversationId: string, m: DbRow) {
               pre_turn_file_names_json = ?,
               session_mode = ?, run_context_json = ?, task_analytics_json = ?,
               applied_plugin_snapshot_json = ?, forked_into_json = ?,
-              cancel_origin = ?,
+              cancel_origin = ?, send_failed = ?,
               telemetry_finalized_at = CASE
                 WHEN ? THEN COALESCE(telemetry_finalized_at, ?)
                 ELSE telemetry_finalized_at
@@ -3386,6 +3391,7 @@ export function upsertMessage(db: SqliteDb, conversationId: string, m: DbRow) {
       m.appliedPluginSnapshot ? JSON.stringify(m.appliedPluginSnapshot) : null,
       normalizeForkedIntoForStorage(m.forkedInto),
       normalizeCancelOriginForStorage(m.cancelOrigin),
+      m.role === 'user' && m.sendFailed === true ? 1 : 0,
       m.telemetryFinalized === true ? 1 : 0,
       now,
       m.startedAt ?? null,
@@ -3402,12 +3408,12 @@ export function upsertMessage(db: SqliteDb, conversationId: string, m: DbRow) {
     const createdAt = typeof m.createdAt === 'number' && Number.isFinite(m.createdAt)
       ? m.createdAt
       : now;
-    // 28 values: id, conversation_id, role, content, agent_id, agent_name,
+    // 29 values: id, conversation_id, role, content, agent_id, agent_name,
     // run_id, run_status, result_delivery_state, last_run_event_id, events_json, attachments_json,
     // comment_attachments_json, produced_files_json, trace_object_files_json,
     // feedback_json, pre_turn_file_names_json, session_mode, run_context_json,
     // task_analytics_json, applied_plugin_snapshot_json, forked_into_json,
-    // cancel_origin, telemetry_finalized_at, started_at, ended_at, position,
+    // cancel_origin, send_failed, telemetry_finalized_at, started_at, ended_at, position,
     // created_at.
     db.prepare(
       `INSERT INTO messages
@@ -3416,9 +3422,9 @@ export function upsertMessage(db: SqliteDb, conversationId: string, m: DbRow) {
           attachments_json, comment_attachments_json, produced_files_json,
           trace_object_files_json, feedback_json, pre_turn_file_names_json,
           session_mode, run_context_json, task_analytics_json,
-          applied_plugin_snapshot_json, forked_into_json, cancel_origin,
+          applied_plugin_snapshot_json, forked_into_json, cancel_origin, send_failed,
           telemetry_finalized_at, started_at, ended_at, position, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       m.id,
       conversationId,
@@ -3443,6 +3449,7 @@ export function upsertMessage(db: SqliteDb, conversationId: string, m: DbRow) {
       m.appliedPluginSnapshot ? JSON.stringify(m.appliedPluginSnapshot) : null,
       normalizeForkedIntoForStorage(m.forkedInto),
       normalizeCancelOriginForStorage(m.cancelOrigin),
+      m.role === 'user' && m.sendFailed === true ? 1 : 0,
       m.telemetryFinalized === true ? now : null,
       m.startedAt ?? null,
       m.endedAt ?? null,
@@ -3465,6 +3472,7 @@ export function upsertMessage(db: SqliteDb, conversationId: string, m: DbRow) {
               events_json AS eventsJson,
               attachments_json AS attachmentsJson,
               comment_attachments_json AS commentAttachmentsJson,
+              send_failed AS sendFailed,
               produced_files_json AS producedFilesJson,
               trace_object_files_json AS traceObjectFilesJson,
               feedback_json AS feedbackJson,
@@ -5515,6 +5523,7 @@ function normalizeMessage(
         : undefined,
     attachments: parseJsonOrUndef(row.attachmentsJson),
     commentAttachments: parseJsonOrUndef(row.commentAttachmentsJson),
+    ...(row.sendFailed === 1 ? { sendFailed: true } : {}),
     producedFiles: parseJsonOrUndef(row.producedFilesJson),
     // Normalized artifact refs. `producedFiles` stays exactly as it was for
     // transcripts and older clients; new cards read this instead.

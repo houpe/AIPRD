@@ -13,7 +13,7 @@
 //   3. the page-card grid and image masonry render incrementally behind an
 //      invisible end-of-grid sentinel (no visible UI change);
 //   4. the root directory still lists every nested file (semantics guard).
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 
@@ -306,12 +306,13 @@ describe("DesignFilesPanel incremental grid rendering", () => {
   });
 
   it("renders the image masonry incrementally behind the same sentinel", () => {
-    // Root-level names: with no folders and no pages, Images is the sole tab
-    // and the masonry is the default view.
+    // The default 全部 tab uses the unified card grid; the Images category
+    // keeps the masonry waterfall behind its own tab.
     const { container } = renderPanel(
       Array.from({ length: 120 }, (_, i) => imageFile(`img-${i + 1}.png`, i)),
     );
 
+    fireEvent.click(screen.getByTestId("design-files-tab-cat:image"));
     expect(
       container.querySelectorAll(".df-image-masonry .df-card--image").length,
     ).toBe(48);

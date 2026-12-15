@@ -954,6 +954,9 @@
   min-height: 44px;
   flex: 0 0 auto;
   min-width: 0;
+  /* Symmetric outer inset with the Home button's left edge (8px) so the
+     collapse control no longer sits flush against the split separator. */
+  padding-right: 8px;
 }
 /* The chrome row VISUALLY keeps only the pinned Home tab (per product: 顶部
    只保留 home 和头像/积分) — project tabs surface through the docked
@@ -4656,8 +4659,15 @@ html[data-theme='light'] .app .split > .workspace {
   margin-left: 0;
   width: var(--ws-control-md, 32px);
   height: var(--ws-control-md, 32px);
+  box-sizing: border-box;
+  border: 1px solid var(--ws-line, var(--border));
   border-radius: var(--ws-radius-sm, 10px);
+  background: var(--ws-surface, var(--bg-panel));
+  box-shadow: 0 1px 1px color-mix(in srgb, var(--text-strong) 5%, transparent);
+}
+.workspace-shell--web:has(> .workspace-tabs-chrome.is-docked) .workspace-tabs-home-chrome:hover:not(:disabled) {
+  background: var(--ws-muted, var(--bg-subtle));
 }
 .workspace-shell--web:has(> .workspace-tabs-chrome.is-docked) .split-chat-tabs-dock {
-  padding-left: 38px;
+  padding-left: 40px;
 }

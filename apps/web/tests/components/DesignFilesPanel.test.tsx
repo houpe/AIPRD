@@ -248,14 +248,40 @@ describe("DesignFilesPanel sections", () => {
     ]);
 
     const labels = tabLabels();
+    expect(labels.some((text) => text.includes("All"))).toBe(true);
     expect(labels.some((text) => text.includes("Pages"))).toBe(true);
     expect(labels.some((text) => text.includes("Images"))).toBe(true);
-    // Pages is the default tab; other groups render after picking their tab.
+    // All is the default tab; category tabs filter to one group at a time.
     expect(screen.getByTestId("design-file-row-page.html")).toBeTruthy();
-    expect(screen.queryByTestId("design-file-row-chart.png")).toBeNull();
+    expect(screen.getByTestId("design-file-row-chart.png")).toBeTruthy();
     clickTab("cat:image");
     expect(screen.getByTestId("design-file-row-chart.png")).toBeTruthy();
     expect(screen.queryByTestId("design-file-row-page.html")).toBeNull();
+    clickTab("cat:html");
+    expect(screen.getByTestId("design-file-row-page.html")).toBeTruthy();
+    expect(screen.queryByTestId("design-file-row-chart.png")).toBeNull();
+  });
+
+  it("defaults to the All tab with category tabs and preview thumbnails", () => {
+    renderPanel([
+      file({ name: "home.html", kind: "html", mime: "text/html" }),
+      file({ name: "flow.sketch.json", kind: "sketch", mime: "application/json" }),
+      file({ name: "shot.png", kind: "image", mime: "image/png" }),
+    ]);
+
+    expect(screen.getByTestId("design-files-tab-all").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("design-files-tab-cat:html")).toBeTruthy();
+    expect(screen.getByTestId("design-files-tab-cat:sketch")).toBeTruthy();
+    expect(screen.getByTestId("design-files-tab-cat:image")).toBeTruthy();
+
+    expect(screen.getByTestId("design-files-all-grid")).toBeTruthy();
+    expect(screen.getByTestId("design-file-row-home.html")).toBeTruthy();
+    expect(
+      screen.getByTestId("design-file-row-flow.sketch.json").querySelector(".sketch-preview"),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId("design-file-row-shot.png").querySelector("img.df-card-image-preview"),
+    ).toBeTruthy();
   });
 
   it("splits stylesheets into their own tab with a Stylesheet subtitle", () => {
@@ -284,6 +310,7 @@ describe("DesignFilesPanel sections", () => {
       file({ name: 'styles.css', kind: 'code', mime: 'text/css', size: 4096 }),
     ]);
 
+    clickTab("cat:stylesheet");
     const row = screen.getByTestId('design-file-row-styles.css');
     expect(row.querySelector('.df-row-sub')?.textContent).toBe('Stylesheet');
     expect(row.querySelector('.df-row-size')?.textContent).toBe('4.0 KB');
@@ -305,9 +332,9 @@ describe("DesignFilesPanel large list", () => {
 
   it("renders every entry of the active tab at once (no pagination)", () => {
     const { container } = renderPanel(generateFiles(500));
-    // 500 files cycle through 6 kinds; the default Pages tab holds the
-    // ⌈500/6⌉ = 84 html files, all rendered as page cards without pagination.
-    expect(container.querySelectorAll(".df-card-grid .df-card").length).toBe(84);
+    // The default All tab holds every file of the current level at once, with
+    // no pagination; each file renders as a preview card.
+    expect(container.querySelectorAll(".df-card-grid .df-card").length).toBe(500);
     expect(document.querySelector(".df-pagination")).toBeNull();
   });
 
@@ -544,6 +571,7 @@ describe("DesignFilesPanel selection", () => {
       file({ name: "notes.txt", kind: "text", mime: "text/plain" }),
     ]);
 
+    clickTab("cat:text");
     fireEvent.click(container.querySelector(".df-file-row .df-row-name-btn")!);
     expect(onOpenFile).toHaveBeenCalledWith("notes.txt");
     expect(container.querySelector(".df-preview")).toBeNull();
@@ -736,6 +764,7 @@ describe("DesignFilesPanel directory navigation", () => {
       file({ name: "assets/icons/star.svg", kind: "image" }),
     ]);
 
+    clickTab("folders");
     const dirRows = document.querySelectorAll(".df-dir-row");
     expect(dirRows.length).toBe(1);
     expect(dirRows[0]!.textContent).toContain("assets");
@@ -761,6 +790,7 @@ describe("DesignFilesPanel directory navigation", () => {
       file({ name: "assets/icons/readme.txt", kind: "text", mime: "text/plain" }),
     ]);
 
+    clickTab("folders");
     fireEvent.click(document.querySelector(".df-dir-row .df-row-name-btn")!);
 
     expect(document.querySelector(".df-breadcrumbs")).toBeTruthy();
@@ -768,7 +798,9 @@ describe("DesignFilesPanel directory navigation", () => {
       "assets",
     );
 
-    // No pages at this level, so the Folders tab is the default view.
+    // The default All tab lists the file at this level; the nested icons
+    // folder stays behind the Folders tab.
+    clickTab("folders");
     const dirRows = document.querySelectorAll(".df-dir-row");
     expect(dirRows.length).toBe(1);
     expect(dirRows[0]!.textContent).toContain("icons");
@@ -891,6 +923,7 @@ describe("DesignFilesPanel directory navigation", () => {
   it("navigates up one level via the parent breadcrumb", () => {
     renderPanel([file({ name: "assets/icons/star.svg", kind: "image" })]);
 
+    clickTab("folders");
     fireEvent.click(document.querySelector(".df-dir-row .df-row-name-btn")!);
     fireEvent.click(document.querySelector(".df-dir-row .df-row-name-btn")!);
     expect(document.querySelector(".df-breadcrumb-current")?.textContent).toBe(
@@ -1036,6 +1069,7 @@ describe("DesignFilesPanel pending sync (downloadPending)", () => {
       { downloadPending: true },
     );
 
+    clickTab("cat:text");
     const row = screen.getByTestId("design-file-row-notes.txt");
     expect(row.className).not.toContain("df-row-pending");
     expect(row.querySelector(".df-row-name")?.textContent).toBe("notes.txt");
@@ -1066,6 +1100,7 @@ describe("DesignFilesPanel pending sync (downloadPending)", () => {
       { downloadPending: true },
     );
 
+    clickTab("cat:image");
     const card = screen.getByTestId("design-file-row-photo.png");
     expect(card.className).not.toContain("df-card-pending");
     expect(card.className).toContain("df-card--image");

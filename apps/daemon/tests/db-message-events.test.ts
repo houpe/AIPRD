@@ -8,6 +8,7 @@ import {
   appendMessageStatusEvent,
   closeDatabase,
   finalizeMessageAgentEvents,
+  getMessage,
   insertConversation,
   insertProject,
   listMessages,
@@ -25,6 +26,20 @@ describe('message event persistence', () => {
   afterEach(() => {
     closeDatabase();
     rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('keeps failed sends across reloads and clears the flag on retry', () => {
+    const db = openDatabase(tempDir, { dataDir: tempDir });
+    const now = Date.now();
+    insertProject(db, { id: 'proj', name: 'Test', createdAt: now, updatedAt: now });
+    insertConversation(db, { id: 'conv', projectId: 'proj', title: 'Retry', createdAt: now, updatedAt: now });
+    const message = { id: 'send', role: 'user', content: 'Hello' };
+    upsertMessage(db, 'conv', message);
+    upsertMessage(db, 'conv', { ...message, sendFailed: true });
+    expect(listMessages(db, 'conv')[0]?.sendFailed).toBe(true);
+    expect(getMessage(db, 'send')?.sendFailed).toBe(true);
+    upsertMessage(db, 'conv', message);
+    expect(listMessages(db, 'conv')[0]?.sendFailed).toBeUndefined();
   });
 
   it('appends deduplicated failure status events to assistant messages', () => {

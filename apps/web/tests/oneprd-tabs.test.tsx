@@ -68,7 +68,7 @@ const oneprd = {
   pending: false,
 };
 
-function stubFetch() {
+function stubFetch(prd = oneprd) {
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
   vi.stubGlobal(
     'fetch',
@@ -96,7 +96,7 @@ function stubFetch() {
           prdBase: { versionId: 'v1', digest: 'd1' },
         });
       }
-      if (url.includes('/versions/v1')) return json({ version: { id: 'v1', version: 1 }, content: '', oneprd });
+      if (url.includes('/versions/v1')) return json({ version: { id: 'v1', version: 1 }, content: '', oneprd: prd });
       return json({ deployments: [] });
     }),
   );
@@ -109,7 +109,7 @@ const props: ComponentProps<typeof FileViewer> = {
   liveHtml: '<html><body>hi</body></html>',
 };
 
-function renderViewer() {
+function renderViewer(onElementEdit = vi.fn()) {
   const collab: CollabContextValue = {
     workspaceContext: context,
     workspaceContextLoading: false,
@@ -134,7 +134,7 @@ function renderViewer() {
   return render(
     <I18nProvider initial="zh-CN">
       <CollabProvider value={collab}>
-        <FileViewer {...props} onElementEdit={vi.fn()} />
+        <FileViewer {...props} onElementEdit={onElementEdit} />
       </CollabProvider>
     </I18nProvider>,
   );
@@ -233,6 +233,26 @@ it('预览承载需求标注，保留版本历史入口', async () => {
   expect(labels).toEqual([expect.stringContaining('预览'), '版本历史']);
   expect(screen.queryByRole('tab', { name: '源码' })).toBeNull();
   expect(screen.queryByRole('tab', { name: '代码' })).toBeNull();
+}, 20000);
+
+it('无标注页面发送给 AI 后退出点选并复用预览文档', async () => {
+  stubFetch({ ...oneprd, rules: [] });
+  const send = vi.fn().mockResolvedValue(true);
+  renderViewer(send);
+  const edit = await screen.findByRole('button', { name: 'AI 编辑' });
+  fireEvent.click(edit);
+  const frame = document.querySelector<HTMLIFrameElement>('iframe[data-od-active="true"]')!;
+  const source = frame.srcdoc;
+  expect(source).toContain('oneprd:edit');
+  const data = { type: 'oneprd:edit', anchor: '@body', html: '<body>hi</body>' };
+  fireEvent(window, new MessageEvent('message', { data, source: frame.contentWindow }));
+  fireEvent.change(await screen.findByLabelText('修改意见'), { target: { value: '改红色' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送给 AI' }));
+  await waitFor(() => expect(edit.getAttribute('aria-pressed')).toBe('false'));
+  expect(send).toHaveBeenCalledOnce();
+  expect(send).toHaveBeenCalledWith(expect.stringContaining('改红色'), false);
+  expect(document.querySelector('iframe[data-od-active="true"]')).toBe(frame);
+  expect(frame.srcdoc === source).toBe(true);
 }, 20000);
 
 it('只有当前一项选中，计数用小圆形数字跟着清单走', async () => {

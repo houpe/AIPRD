@@ -8767,6 +8767,7 @@ function HtmlViewer({
   // 需求（onePRD）模式：和批注/标注/检查/直改共用同一套互斥开关。
   const [annotating, setAnnotating] = useState(false);
   const [aiEdit, setAiEdit] = useState(false);
+  const [aiRevision, setAiRevision] = useState<string | null>(null);
   const aiLabel = locale.startsWith('zh') ? 'AI 编辑' : 'AI edit';
   const manualLabel = locale.startsWith('zh') ? '手动编辑' : 'Manual edit';
   const [oneprdHost, setOneprdHost] = useState<HTMLDivElement | null>(null);
@@ -8779,7 +8780,6 @@ function HtmlViewer({
   const [manualEditMode, setManualEditModeRaw] = useState(false);
   const oneprdOpen = mode === 'preview' && !viewerOnly && !boardMode && !inspectMode && !drawOverlayOpen && !manualEditMode;
   const editingAi = oneprdOpen && aiEdit;
-  const oneprdBridge = oneprdOpen && (editingAi || annotating || oneprdCount > 0);
   const manualEditLiveStylesRef = useRef<Map<string, {
     styles: Partial<ManualEditStyles>;
     version: number;
@@ -10759,6 +10759,10 @@ function HtmlViewer({
     const s = routingHtmlSource;
     return s != null && htmlNeedsPoweredPreview(s);
   }, [routingHtmlSource, serverPoweredPreviewRequired]);
+  // 退出 AI 点选时只关闭交互，复用当前文档，避免发送后切回尚未加载的 URL。
+  // 文件更新或手动刷新后重新选择预览方式。需要独立源的页面仍回到 powered 预览。
+  const keepAiPreview = !needsPowered && aiRevision === nextPreviewContentWidthCacheKey;
+  const oneprdBridge = oneprdOpen && (editingAi || keepAiPreview || annotating || oneprdCount > 0);
   const previewBridgeQuery = useMemo(() => {
     const query = [BASE_PREVIEW_BRIDGE_QUERY];
     // Preserve the old URL-load behavior for ordinary passive documents. Only
@@ -15495,6 +15499,7 @@ function HtmlViewer({
       return;
     }
     const activateOneprd = () => {
+      if (view === 'ai') setAiRevision(nextPreviewContentWidthCacheKey);
       setAiEdit(view === 'ai');
       if (view && view !== 'ai') setOneprdView(view);
       setCommentPanelOpen(false);

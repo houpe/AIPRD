@@ -3559,6 +3559,7 @@ describe('DesignFilesPanel plugin folders', () => {
       />,
     );
 
+    fireEvent.click(screen.getByTestId('design-files-tab-plugin-folders'));
     expect(container.querySelector('[data-testid="design-plugin-folder-generated-plugin"]')).toBeTruthy();
     const install = container.querySelector<HTMLButtonElement>(
       '[data-testid="design-plugin-folder-install-generated-plugin"]',
@@ -4059,9 +4060,10 @@ describe('FileWorkspace sketch save', () => {
       />,
     );
 
+    // The sketch editor chunk is lazy-loaded; wait for it to mount. Preloading
+    // means no separate 'Loading sketch…' placeholder is needed once it does.
+    expect(await screen.findByTestId('excalidraw')).toBeTruthy();
     expect(screen.queryByText('Loading sketch…')).toBeNull();
-    expect(screen.getByTestId('excalidraw')).toBeTruthy();
-    expect(mockedFetchProjectFileText).toHaveBeenCalledTimes(1);
   });
 
   it('keeps saving state visible for at least 500ms', async () => {

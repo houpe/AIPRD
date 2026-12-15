@@ -96,13 +96,41 @@ describe('iframe 内桥行为', () => {
       { anchor: '@h2', width: 703 },
       { anchor: '@button', width: 703 },
     ]);
+    for (const editing of [false, true]) {
+      send(win, { type: 'oneprd:pick', on: true, editing });
+      doc.querySelector('h1')!.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true }));
+      expect(doc.querySelector<HTMLElement>('oneprd-guide')?.style.width).toBe('703px');
+      click(win, 'h1');
+      send(win, { type: 'oneprd:pick', on: false, selected: '@h1', editing });
+      expect(doc.querySelector<HTMLElement>('oneprd-guide')?.style.width).toBe('703px');
+    }
   });
 
-  it('hover 高亮已有 data-aiprd 块', () => {
-    const { win, doc } = boot();
-    send(win, { type: 'oneprd:pick', on: true, anchors: [] });
+  it.each([false, true])('标注和编辑都命中带锚点卡片里的按钮 editing=%s', (editing) => {
+    const { win, doc, posted } = boot();
+    send(win, { type: 'oneprd:pick', on: true, editing });
     doc.querySelector('#btn')!.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true }));
-    expect(doc.querySelector('#card')!.getAttribute('data-oneprd-hover')).toBe('');
+    expect(doc.querySelector('[data-oneprd-hover]')).toBe(doc.querySelector('#btn'));
+    click(win, '#btn');
+    expect(posted).toContainEqual(expect.objectContaining({
+      type: editing ? 'oneprd:edit' : 'oneprd:picked', anchor: '@#btn',
+    }));
+    expect(doc.querySelector('#card')!.getAttribute('data-aiprd')).toBe('hero');
+  });
+
+  it.each([false, true])('图标路径与手动编辑一样选中按钮 editing=%s', (editing) => {
+    const { win, posted } = boot('<section data-aiprd="card"><button id="buy"><svg><path /></svg></button></section>');
+    send(win, { type: 'oneprd:pick', on: true, editing });
+    click(win, 'path');
+    expect(posted).toContainEqual(expect.objectContaining({ anchor: '@#buy' }));
+  });
+
+  it('相同锚点的卡片只定位到点选的那一个', () => {
+    const { win, doc, posted } = boot('<main id="list"><div data-aiprd="item"></div><div data-aiprd="item"></div></main>');
+    send(win, { type: 'oneprd:pick', on: true });
+    click(win, 'div:last-child');
+    const anchor = posted.find(message => message.type === 'oneprd:picked')!.anchor as string;
+    expect([...doc.querySelectorAll(anchor.slice(1))]).toEqual([doc.querySelector('div:last-child')]);
   });
 
   it('悬停和编辑共用选框，滚动、重绘后跟随目标，退出清除', () => {
@@ -111,10 +139,10 @@ describe('iframe 内桥行为', () => {
     let top = 25;
     card.getBoundingClientRect = () => new win.DOMRect(10, top, 200, 80);
     send(win, { type: 'oneprd:pick', on: true });
-    doc.querySelector('#btn')!.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true }));
+    card.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true }));
     const guide = () => doc.querySelector<HTMLElement>('oneprd-guide');
     expect(guide()?.style.width).toBe('200px');
-    click(win, '#btn');
+    click(win, '#card');
     send(win, { type: 'oneprd:pick', on: false, selected: 'hero' });
     expect(guide()?.style.top).toBe('25px');
     top = 6;

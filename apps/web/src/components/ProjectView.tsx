@@ -10832,10 +10832,13 @@ export function ProjectView({
           if (config.mode === 'daemon' && !currentRunId) {
             if (runMayFinalize) {
               setError(null);
-              if (errorCode === 'CONVERSATION_NOT_FOUND') {
+              if (!requestLimit && errorCode !== AMR_INSUFFICIENT_BALANCE_CODE
+                && errorCode !== 'DESIGN_SYSTEM_ENRICHMENT_IN_PROGRESS'
+                && !controller.signal.aborted && !cancelController.signal.aborted
+                && messagesConversationIdRef.current === runConversationId && modelRequestIdentityIsCurrent()) {
                 setProjectActionsToast({
-                  message: t('chat.sendTargetMissing'),
-                  details: null,
+                  message: t(errorCode === 'CONVERSATION_NOT_FOUND' ? 'chat.sendTargetMissing' : 'chat.sendFailedRetryAria'),
+                  details: errorCode === 'CONVERSATION_NOT_FOUND' ? null : errorCode ?? null,
                   tone: 'error',
                   scope: 'chat-pane',
                 });

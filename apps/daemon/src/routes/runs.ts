@@ -606,6 +606,7 @@ export interface RegisterRunRoutesDeps {
     startChatRun: (meta: RunCreateMeta, run: ChatRun) => Promise<unknown>;
     prepareOdNextInitialPromptBundle?: (input: {
       meta: RunCreateMeta;
+      oneprdDirective?: string;
       frozenSkillPackage: FrozenSkillPackageV1;
       taskInputSnapshot: OdNextTaskInputSnapshotDescriptor;
     }) => Promise<{
@@ -2567,13 +2568,11 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
         meta.odNextTaskInputSnapshot = createdTaskInputSnapshot;
         const preparedPrompt = await prepareOdNextInitialPromptBundle({
           meta,
+          ...(prdRunRead.run ? { oneprdDirective: renderOneprdRequirementDirective(prdRunRead.run.preset, prdRunRead.run) } : {}),
           frozenSkillPackage: frozenSkillPackage!,
           taskInputSnapshot: createdTaskInputSnapshot,
         });
-        // OD Next 的系统提示由这里组装，输出契约只能在这个尾部补上。
-        preparedPromptBundleText = prdRunRead.ok && prdRunRead.run
-          ? `${preparedPrompt.text}\n\n---\n\n${renderOneprdRequirementDirective(prdRunRead.run.preset, prdRunRead.run)}`
-          : preparedPrompt.text;
+        preparedPromptBundleText = preparedPrompt.text;
       } catch (error) {
         removeOdNextTaskInputSnapshotBestEffort(
           createdTaskInputSnapshot,

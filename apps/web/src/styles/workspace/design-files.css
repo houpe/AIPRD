@@ -1357,6 +1357,36 @@ button.df-card-thumb:focus:not(:disabled) {
 .df-card-thumb .df-preview-placeholder {
   font-size: 30px;
 }
+/* Sketch / image / placeholder previews in the unified "全部" card grid */
+.df-card-thumb .sketch-preview,
+.df-card-thumb .df-card-image-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.df-card-thumb .sketch-preview {
+  min-height: 0;
+  background: #fff;
+}
+.df-card-thumb .sketch-preview svg,
+.df-card-thumb .sketch-preview-svg-inner,
+.df-card-thumb .sketch-preview-svg-inner svg {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+}
+.df-card-image-preview {
+  display: block;
+  object-fit: cover;
+  background: var(--bg-subtle);
+}
+.df-card-thumb > .df-preview-placeholder {
+  position: absolute;
+  inset: 0;
+}
 
 /* Glyph fallback inside a card thumb when the page can't be inlined
    (over the size cap, still fetching, or the fetch failed). */

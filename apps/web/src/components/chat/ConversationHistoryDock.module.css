@@ -15,8 +15,10 @@
   padding: 0;
 }
 .dock :global(.chat-history-menu) {
-  right: 0;
-  width: min(320px, 100%);
+  /* Align the popover's right edge with the history button (32px collapse
+     control + 2px gap + 2px button inset + 8px dock right padding). */
+  right: 44px;
+  width: min(320px, calc(100% - 52px));
   z-index: 150;
 }
 
