@@ -25,7 +25,7 @@ describe("desktop updater config", () => {
       });
 
       expect(config.channel).toBe(DESKTOP_UPDATE_CHANNELS.BETA);
-      expect(config.metadataUrl).toContain("/beta/latest/metadata.json");
+      expect(config.metadataUrl).toBe("https://github.com/houpe/onedesign-releases/releases/latest/download/metadata.json");
     } finally {
       rmSync(root, { force: true, recursive: true });
     }
@@ -63,7 +63,7 @@ describe("desktop updater config", () => {
       });
 
       expect(config.channel).toBe(DESKTOP_UPDATE_CHANNELS.PRERELEASE);
-      expect(config.metadataUrl).toContain("/prerelease/latest/metadata.json");
+      expect(config.metadataUrl).toBe("https://github.com/houpe/onedesign-releases/releases/latest/download/metadata.json");
     } finally {
       rmSync(root, { force: true, recursive: true });
     }
@@ -82,7 +82,7 @@ describe("desktop updater config", () => {
       });
 
       expect(config.channel).toBe("preview");
-      expect(config.metadataUrl).toContain("/preview/latest/metadata.json");
+      expect(config.metadataUrl).toBe("https://github.com/houpe/onedesign-releases/releases/latest/download/metadata.json");
     } finally {
       rmSync(root, { force: true, recursive: true });
     }

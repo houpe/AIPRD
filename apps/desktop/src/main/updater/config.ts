@@ -38,7 +38,7 @@ export const DESKTOP_UPDATE_ENV = Object.freeze({
   PLATFORM: "OD_UPDATE_PLATFORM",
 } as const);
 
-const DEFAULT_RELEASE_ORIGIN = "https://releases.open-design.ai";
+const DEFAULT_GITHUB_RELEASES_METADATA_URL = "https://github.com/houpe/onedesign-releases/releases/latest/download/metadata.json";
 const BETA_POLL_INTERVAL_MS = 15 * 60 * 1000;
 const STABLE_POLL_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_POLL_INITIAL_DELAY_MS = 5000;
@@ -114,8 +114,8 @@ export function isDesktopUpdateChannel(value: unknown): value is DesktopUpdateCh
   return isReleaseChannel(value);
 }
 
-function defaultMetadataUrl(channel: DesktopUpdateChannel): string {
-  return `${DEFAULT_RELEASE_ORIGIN}/${channel}/latest/metadata.json`;
+function defaultMetadataUrl(_channel: DesktopUpdateChannel): string {
+  return DEFAULT_GITHUB_RELEASES_METADATA_URL;
 }
 
 export function normalizeDownloadRoot(value: string): string {
