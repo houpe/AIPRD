@@ -4450,3 +4450,115 @@ body.od-quick-switcher-open .chat-composer-fixed-layer .composer-send:disabled {
    360px track plus the row-density overrides that came with it — was
    removed. Leaving the grid rule behind reserved an empty 360px column and
    the panel content stopped short of the panel edge. */
+
+/* ── 2026-12-15 project workspace clarity pass (SpaceDesign reference) ──────
+   Warm three-step surface ladder + one quiet chrome zone. Values derive from
+   theme tokens so dark mode keeps its contrast. Scope stays inside the split
+   route; chat log clipping contract (.pane radius) is untouched. */
+.workspace-shell:has(.split) {
+  --ws-canvas: color-mix(in srgb, var(--bg-app) 91%, #efe6d4);
+  --ws-surface: color-mix(in srgb, var(--bg-app) 96%, #fff7e9);
+  --ws-muted: color-mix(in srgb, var(--bg-subtle) 58%, #efe6d4);
+  --ws-line: color-mix(in srgb, var(--border) 72%, #d9cdb8);
+  --ws-radius-xs: 8px;
+  --ws-radius-sm: 10px;
+  --ws-radius-md: 12px;
+  --ws-control-sm: 28px;
+  --ws-control-md: 32px;
+  --ws-tab: 30px;
+  --ws-bar: 44px;
+  --ws-gap-xs: 4px;
+  --ws-gap-sm: 6px;
+  --ws-gap-md: 10px;
+  --ws-font-xs: 11px;
+  --ws-font-sm: 12px;
+  --ws-font-md: 13px;
+  --ws-font-lg: 14px;
+}
+.workspace-shell:has(.split) > .workspace-tabs-chrome.app-chrome-header {
+  background: var(--ws-canvas);
+  border-bottom-color: transparent;
+}
+.app .split {
+  background: var(--ws-canvas);
+}
+.app .split-chat-slot,
+.app .split-chat-tabs-dock {
+  background: transparent;
+}
+.app .split-chat-tabs-dock .workspace-tabs-dropdown__trigger {
+  background: var(--ws-surface);
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  box-shadow: 0 1px 1px color-mix(in srgb, var(--text-strong) 5%, transparent);
+}
+.app .split-chat-tabs-dock .workspace-tabs-dropdown__trigger:hover {
+  background: color-mix(in srgb, var(--ws-surface) 74%, var(--ws-muted));
+}
+.app .split-chat-collapse {
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface);
+}
+.app .split-chat-collapse:hover {
+  background: var(--ws-muted);
+  box-shadow: none;
+}
+html[data-theme='light'] .app .split > .workspace {
+  background: var(--ws-surface);
+  border: 1px solid var(--ws-line);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, #26221c 5%, transparent),
+    0 12px 30px -24px color-mix(in srgb, #26221c 22%, transparent);
+}
+.app .split .ws-tab.active {
+  background: var(--ws-muted);
+}
+.app .split .viewer-toolbar {
+  background: transparent;
+  border-bottom-color: var(--ws-line);
+}
+.app .split .oneprd-tabbar {
+  background: var(--ws-muted);
+}
+.app .split .oneprd-tabbar__tab.is-active {
+  background: var(--ws-surface);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--text-strong) 10%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--text) 5%, transparent);
+}
+.app .split .oneprd-panel--canvas {
+  background: var(--ws-surface);
+  border-bottom-color: var(--ws-line);
+}
+
+/* Web-only: in the docked project route the 44px chrome row only held the Home
+   button, so fold it into the dock row. Desktop keeps the 44px row for the
+   hiddenInset traffic lights and drag region. */
+.workspace-shell--web:has(> .workspace-tabs-chrome.is-docked) {
+  grid-template-rows: 0 minmax(0, 1fr);
+}
+.workspace-shell--web:has(> .workspace-tabs-chrome.is-docked) > .workspace-tabs-chrome.app-chrome-header {
+  position: relative;
+  z-index: 30;
+  height: 0;
+  min-height: 0;
+  padding: 0;
+  border-bottom: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.workspace-shell--web:has(> .workspace-tabs-chrome.is-docked) .workspace-tabs-home-chrome {
+  position: absolute;
+  left: 8px;
+  top: var(--ws-gap-sm, 6px);
+  z-index: 2;
+  margin-left: 0;
+  width: var(--ws-control-md, 32px);
+  height: var(--ws-control-md, 32px);
+  border-radius: var(--ws-radius-sm, 10px);
+}
+.workspace-shell--web:has(> .workspace-tabs-chrome.is-docked) .split-chat-tabs-dock {
+  padding-left: 38px;
+}

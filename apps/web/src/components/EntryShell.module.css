@@ -18,13 +18,13 @@
   min-height: 104px;
 }
 :global(html[data-theme="light"]) .memberFrame :global(.entry-main--scroll) {
-  --entry-content-surface: #fcfaf9;
-  background: #fcfaf9;
+  --entry-content-surface: transparent;
+  background: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border-radius: 16px;
   margin: 0 12px 12px 0;
-  box-shadow: 0 1px 1px rgb(0 0 0 / 8%);
+  box-shadow: none;
 }
 :global(html[data-theme="light"]) .memberFrame :global(.entry:not(.entry--rail-open) .entry-main--scroll) {
   margin-left: 12px;
@@ -36,13 +36,13 @@
     min-height: 104px;
   }
   :global(html:not([data-theme])) .memberFrame :global(.entry-main--scroll) {
-    --entry-content-surface: #fcfaf9;
-    background: #fcfaf9;
+    --entry-content-surface: transparent;
+    background: transparent;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     border-radius: 16px;
     margin: 0 12px 12px 0;
-    box-shadow: 0 1px 1px rgb(0 0 0 / 8%);
+    box-shadow: none;
   }
   :global(html:not([data-theme])) .memberFrame :global(.entry:not(.entry--rail-open) .entry-main--scroll) {
     margin-left: 12px;

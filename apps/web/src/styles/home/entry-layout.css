@@ -9401,3 +9401,29 @@ button[data-testid="referral-entry"],
   padding-top: 8px;
   border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
 }
+
+/* Rail section labels (2026-12-15): group destinations instead of one flat run. */
+.entry-nav-rail__section-label {
+  padding: 8px 14px 3px;
+  color: var(--text-soft);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  user-select: none;
+}
+.entry-nav-rail__team-section > .entry-nav-rail__section-label:first-child {
+  padding-top: 6px;
+}
+
+
+/* Swap the entry surfaces (2026-12-15): the left rail carries the warm floating
+   panel, and the right content column sits flat on the page ground. */
+html[data-theme='light'] .entry-nav-rail__panel,
+html:not([data-theme]) .entry-nav-rail__panel {
+  border-radius: 16px;
+  background: #fcfaf9;
+  box-shadow:
+    0 1px 1px rgb(0 0 0 / 8%),
+    inset 0 0 0 1px color-mix(in srgb, var(--border) 42%, transparent);
+}

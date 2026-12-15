@@ -1608,7 +1608,7 @@
 }
 /* onePRD 标注：工具条占用独立一行，iframe 和角标一起下移。 */
 .comment-preview-canvas:has(> .oneprd-panel--canvas) > .comment-frame-clip {
-  top: 40px;
+  top: var(--ws-bar, 40px);
 }
 /* While the draw toolbar is open in a tablet/mobile device frame, reserve room at the
    bottom of the preview's scroll area so the device frame (and the page's scrollbar)

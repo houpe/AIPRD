@@ -1004,6 +1004,8 @@ export const it: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Tutti i progetti',
+  'entry.railGroupWorkspace': 'Spazio di lavoro',
+  'entry.railGroupCreate': 'Crea',
   'entry.navAllProjects': 'Progetti del team',
   'entry.draftsDescription': 'Projects you created, visible only to you',
   'entry.allProjectsDescription': 'Projects owned by everyone on the team',

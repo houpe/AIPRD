@@ -837,6 +837,7 @@ export function OneprdEditor({
 
   const flowPanel = draft ? (
     <div className="oneprd-flow">
+      <div className="oneprd-flow__body">
       <div className="oneprd-flow__stage">
         <FlowGraph
           nodes={draft.nodes}
@@ -856,6 +857,7 @@ export function OneprdEditor({
           }}
         />
       </div>
+      <aside className="oneprd-flow__side">
       {activeNodeData ? (
         <div className="oneprd-flow__card">
           <input
@@ -910,7 +912,11 @@ export function OneprdEditor({
             {text.nodeRemove}
           </button>
         </div>
-      ) : null}
+      ) : (
+        <div className="oneprd-flow__empty">{text.flowSelectHint}</div>
+      )}
+      </aside>
+      </div>
       <button
         type="button"
         className="oneprd-link"

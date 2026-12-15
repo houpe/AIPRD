@@ -1522,7 +1522,19 @@
   background: var(--bg-muted);
   border-color: transparent;
 }
+.app .ws-tabs-shell .ws-tabs-actions .chrome-action.chrome-action-secondary.chrome-action-icon {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  border-radius: 8px;
+}
 .app .ws-tabs-actions .handoff-trigger {
+  width: 28px;
+  min-width: 28px;
   height: 28px;
   min-height: 28px;
   align-items: center;

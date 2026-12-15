@@ -1004,6 +1004,8 @@ export const tr: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Tüm projeler',
+  'entry.railGroupWorkspace': 'Çalışma alanı',
+  'entry.railGroupCreate': 'Oluştur',
   'entry.navAllProjects': 'Takım projeleri',
   'entry.draftsDescription': 'Projects you created, visible only to you',
   'entry.allProjectsDescription': 'Projects owned by everyone on the team',

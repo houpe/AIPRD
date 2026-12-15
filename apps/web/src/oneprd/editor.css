@@ -8,7 +8,7 @@
   flex-direction: column;
   background: var(--bg-panel);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--ws-font-sm, 12px);
 }
 
 /* 画布视图的轻工具条：占满宿主顶部预留的 40px，不挡原型也不挡标注。 */
@@ -18,11 +18,11 @@
   right: 0;
   bottom: auto;
   width: auto;
-  height: 40px;
+  height: var(--ws-bar, 40px);
   flex-direction: row;
   align-items: center;
-  gap: 6px;
-  padding: 0 10px;
+  gap: var(--ws-gap-sm, 6px);
+  padding: 0 var(--ws-gap-md, 10px);
   border-left: none;
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
@@ -33,13 +33,13 @@
 }
 
 .oneprd-panel--canvas .oneprd-button--icon {
-  width: 28px;
+  width: var(--ws-control-sm, 28px);
   padding: 0;
 }
 
 .oneprd-panel--canvas .oneprd-icon {
-  width: 28px;
-  height: 28px;
+  width: var(--ws-control-sm, 28px);
+  height: var(--ws-control-sm, 28px);
 }
 
 .oneprd-spin {
@@ -69,8 +69,8 @@
 .oneprd-panel__head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: var(--ws-gap-sm, 6px);
+  padding: 8px var(--ws-gap-md, 10px);
   border-bottom: 1px solid var(--border);
 }
 
@@ -84,11 +84,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: var(--ws-control-sm, 28px);
+  height: var(--ws-control-sm, 28px);
   padding: 0;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--ws-radius-xs, 8px);
   background: none;
   color: var(--text-muted);
   font-size: 16px;
@@ -138,7 +138,7 @@
   overflow: auto;
   padding: 18px 44px 18px 24px;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--ws-font-md, 13px);
   font-weight: 400;
   line-height: 1.55;
 }
@@ -150,8 +150,8 @@
 
 .oneprd-panel__foot {
   display: flex;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: var(--ws-gap-sm, 6px);
+  padding: 8px var(--ws-gap-md, 10px);
   border-top: 1px solid var(--border);
 }
 
@@ -160,15 +160,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 28px;
+  gap: var(--ws-gap-sm, 6px);
+  height: var(--ws-control-sm, 28px);
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--ws-radius-xs, 8px);
   background: var(--bg-panel);
   color: var(--text-strong);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ws-font-sm, 12px);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -225,7 +225,7 @@
   background: none;
   color: var(--accent);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--ws-font-sm, 12px);
 }
 
 .oneprd-chip {
@@ -735,7 +735,7 @@
   flex: 0 1 auto;
   min-width: 0;
   padding: 3px;
-  border-radius: 12px;
+  border-radius: var(--ws-radius-md, 12px);
   background: color-mix(in srgb, var(--text-strong) 5%, transparent);
   overflow-x: auto;
   scrollbar-width: none;
@@ -748,16 +748,16 @@
 .oneprd-tabbar__tab {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--ws-gap-xs, 4px);
   flex: 0 0 auto;
-  height: 30px;
-  padding: 0 10px;
+  height: var(--ws-tab, 30px);
+  padding: 0 var(--ws-gap-md, 10px);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ws-radius-xs, 8px);
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ws-font-sm, 12px);
   /* 六个入口同一排,全用全局默认的 600 会和下面内容抢注意力;只有当前页签留 600。 */
   font-weight: 500;
   white-space: nowrap;
@@ -788,7 +788,7 @@
   justify-content: center;
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
+  padding: 0 var(--ws-gap-xs, 4px);
   border-radius: var(--radius-pill, 999px);
   background: var(--accent-tint, transparent);
   color: var(--accent);
@@ -1143,16 +1143,51 @@
   gap: 10px;
   max-width: 100%;
   padding-bottom: 24px;
+  container-type: inline-size;
+}
+
+.oneprd-flow__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ws-gap-md, 10px);
+}
+.oneprd-flow__side {
+  display: none;
+  min-width: 0;
+}
+@container (min-width: 860px) {
+  .oneprd-flow__body {
+    grid-template-columns: minmax(0, 1fr) 260px; /* inspector rail */
+    gap: var(--ws-gap-md, 10px);
+    align-items: stretch;
+  }
+  .oneprd-flow__side {
+    display: flex;
+    flex-direction: column;
+  }
 }
 
 .oneprd-flow__stage {
   height: clamp(380px, calc(100vh - 250px), 720px);
   min-height: 380px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ws-line, var(--border));
   border-radius: 12px;
-  background: var(--bg-panel);
+  background: var(--ws-muted, var(--bg-panel));
   overflow: hidden;
   box-shadow: var(--shadow-xs, none);
+}
+
+.oneprd-flow__empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
 }
 
 .oneprd-flow__card {
@@ -1169,8 +1204,19 @@
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
   border-radius: 10px;
-  background: var(--bg-panel);
+  background: var(--ws-surface, var(--bg-panel));
   box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+}
+
+@container (min-width: 860px) {
+  .oneprd-flow__card {
+    position: static;
+    flex: 1;
+    width: auto;
+    max-height: none;
+    border-color: var(--border);
+    box-shadow: none;
+  }
 }
 
 .oneprd-flow__edges {

@@ -1004,6 +1004,8 @@ export const ko: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': '모든 프로젝트',
+  'entry.railGroupWorkspace': '워크스페이스',
+  'entry.railGroupCreate': '만들기',
   'entry.navAllProjects': '팀 프로젝트',
   'entry.draftsDescription': 'Projects you created, visible only to you',
   'entry.allProjectsDescription': 'Projects owned by everyone on the team',

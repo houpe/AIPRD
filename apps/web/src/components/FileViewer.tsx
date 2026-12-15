@@ -17881,7 +17881,7 @@ function HtmlViewer({
                   <button
                     type="button"
                     className={
-                      `chrome-action chrome-action-secondary chrome-action-with-label chrome-action-text-only chrome-action-unified ${shareEntryStyles.toolbarSecondary}` +
+                      `chrome-action chrome-action-secondary chrome-action-icon chrome-action-unified ${shareEntryStyles.toolbarSecondary}` +
                       (exportReadyNudge ? ' export-ready-nudge' : '')
                     }
                     aria-haspopup="menu"
@@ -17892,12 +17892,11 @@ function HtmlViewer({
                     onClick={openDownloadMenu}
                   >
                     <RemixIcon name="download-line" size={15} />
-                    <span>{t('fileViewer.unifiedExportTab')}</span>
                   </button>
                 ) : null}
                   <button
                     type="button"
-                    className={`chrome-action chrome-action-secondary chrome-action-with-label chrome-action-text-only chrome-action-unified ${shareEntryStyles.toolbar}`}
+                    className={`chrome-action chrome-action-secondary chrome-action-icon chrome-action-unified ${shareEntryStyles.toolbar}`}
                     aria-haspopup="menu"
                     aria-expanded={deployMenuOpen && unifiedActionTab === 'share'}
                     data-artifact-anchor={toolbarMenuAnchorId}
@@ -17908,7 +17907,6 @@ function HtmlViewer({
                   >
                     {/* Owner C0: share the artifact card's forward-arrow glyph. */}
                     <RemixIcon name="share-forward-line" size={15} />
-                    <span>{shareMenuLabel}</span>
                   </button>
                   {afterExportGuide.noticeId !== null ? (
                     <AfterExportShareGuide

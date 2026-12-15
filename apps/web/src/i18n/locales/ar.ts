@@ -1015,6 +1015,8 @@ export const ar: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'جميع المشاريع',
+  'entry.railGroupWorkspace': 'مساحة العمل',
+  'entry.railGroupCreate': 'الإنشاء',
   'entry.navAllProjects': 'مشاريع الفريق',
   'entry.draftsDescription': 'Projects you created, visible only to you',
   'entry.allProjectsDescription': 'Projects owned by everyone on the team',

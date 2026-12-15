@@ -1344,6 +1344,8 @@ export interface Dict {
   'entry.navMembers': string;
   'entry.navWorkspaceSettings': string;
   'entry.navDrafts': string;
+  'entry.railGroupWorkspace': string;
+  'entry.railGroupCreate': string;
   'entry.navAllProjects': string;
   'entry.draftsDescription': string;
   'entry.allProjectsDescription': string;

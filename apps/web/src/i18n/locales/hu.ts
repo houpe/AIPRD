@@ -1004,6 +1004,8 @@ export const hu: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Összes projekt',
+  'entry.railGroupWorkspace': 'Munkaterület',
+  'entry.railGroupCreate': 'Létrehozás',
   'entry.navAllProjects': 'Csapatprojektek',
   'entry.draftsDescription': 'Projects you created, visible only to you',
   'entry.allProjectsDescription': 'Projects owned by everyone on the team',

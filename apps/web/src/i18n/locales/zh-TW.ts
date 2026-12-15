@@ -1009,6 +1009,8 @@ export const zhTW: Dict = {
   "entry.navMembers": "成員",
   "entry.navWorkspaceSettings": "Workspace 設定",
   "entry.navDrafts": "全部專案",
+  "entry.railGroupWorkspace": "工作區",
+  "entry.railGroupCreate": "創作",
   "entry.navAllProjects": "團隊專案",
   "entry.draftsDescription": "自己建立的專案，僅自己可見",
   "entry.allProjectsDescription": "團隊所有人的專案",

@@ -64,6 +64,7 @@ export interface OneprdEditorText {
   statusConfirmed: string;
   statusQuestion: string;
   nodeAdd: string;
+  flowSelectHint: string;
   nodeName: string;
   nodeRemove: string;
   edgeAdd: string;
@@ -150,6 +151,7 @@ const ZH_CN: OneprdEditorText = {
   statusConfirmed: '已确认',
   statusQuestion: '待确认',
   nodeAdd: '新增节点',
+  flowSelectHint: '选中节点后可在这里编辑名称和关联规则。',
   nodeName: '节点名称',
   nodeRemove: '删除节点',
   edgeAdd: '新增连线',
@@ -233,6 +235,7 @@ const ZH_TW: OneprdEditorText = {
   statusConfirmed: '已確認',
   statusQuestion: '待確認',
   nodeAdd: '新增節點',
+  flowSelectHint: '選取節點後可在這裡編輯名稱與關聯規則。',
   nodeName: '節點名稱',
   nodeRemove: '刪除節點',
   edgeAdd: '新增連線',
@@ -319,6 +322,7 @@ const EN: OneprdEditorText = {
   statusConfirmed: 'Confirmed',
   statusQuestion: 'Question',
   nodeAdd: 'Add node',
+  flowSelectHint: 'Select a node to edit its name and linked rules here.',
   nodeName: 'Node name',
   nodeRemove: 'Delete node',
   edgeAdd: 'Add edge',

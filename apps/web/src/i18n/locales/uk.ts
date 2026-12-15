@@ -1004,6 +1004,8 @@ export const uk: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Усі проєкти',
+  'entry.railGroupWorkspace': 'Робочий простір',
+  'entry.railGroupCreate': 'Створення',
   'entry.navAllProjects': 'Командні проєкти',
   'entry.draftsDescription': 'Projects you created, visible only to you',
   'entry.allProjectsDescription': 'Projects owned by everyone on the team',

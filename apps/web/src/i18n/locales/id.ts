@@ -1004,6 +1004,8 @@ export const id: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Semua proyek',
+  'entry.railGroupWorkspace': 'Ruang kerja',
+  'entry.railGroupCreate': 'Buat',
   'entry.navAllProjects': 'Proyek tim',
   'entry.draftsDescription': 'Projects you created, visible only to you',
   'entry.allProjectsDescription': 'Projects owned by everyone on the team',

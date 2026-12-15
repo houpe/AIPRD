@@ -1015,6 +1015,8 @@ export const fa: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'همه پروژه‌ها',
+  'entry.railGroupWorkspace': 'فضای کاری',
+  'entry.railGroupCreate': 'ساختن',
   'entry.navAllProjects': 'پروژه‌های تیم',
   'entry.draftsDescription': 'Projects you created, visible only to you',
   'entry.allProjectsDescription': 'Projects owned by everyone on the team',

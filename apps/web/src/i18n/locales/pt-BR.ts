@@ -1004,6 +1004,8 @@ export const ptBR: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Todos os projetos',
+  'entry.railGroupWorkspace': 'Espaço de trabalho',
+  'entry.railGroupCreate': 'Criar',
   'entry.navAllProjects': 'Projetos da equipe',
   'entry.draftsDescription': 'Projects you created, visible only to you',
   'entry.allProjectsDescription': 'Projects owned by everyone on the team',

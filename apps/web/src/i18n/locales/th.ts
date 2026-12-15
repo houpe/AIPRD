@@ -1004,6 +1004,8 @@ export const th: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'โปรเจกต์ทั้งหมด',
+  'entry.railGroupWorkspace': 'พื้นที่ทำงาน',
+  'entry.railGroupCreate': 'สร้าง',
   'entry.navAllProjects': 'โปรเจกต์ทีม',
   'entry.draftsDescription': 'Projects you created, visible only to you',
   'entry.allProjectsDescription': 'Projects owned by everyone on the team',

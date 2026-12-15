@@ -2451,27 +2451,31 @@ export function EntryNavRail({
             row above (WorkspaceTabsBar's `.workspace-tabs-rail-actions`), and
             reach EntryShell through window events (entryRailBridge). The rail
             column starts at the workspace switcher. */}
-        <NavButton
-          active={isHome}
-          ariaLabel={homeLabel}
-          label={homeLabel}
-          onClick={() => selectView('home')}
-          testId="entry-nav-home"
-        >
-          <Icon name="home" size={16} />
-        </NavButton>
-        <NavButton
-          active={view === 'community'}
-          ariaLabel={communityLabel}
-          label={communityLabel}
-          onClick={() => selectView('community')}
-          testId="entry-nav-community"
-        >
-          <Icon name="globe" size={16} />
-        </NavButton>
+        <div className="entry-nav-rail__section">
+          <div className="entry-nav-rail__section-label">{t('entry.railGroupWorkspace')}</div>
+          <NavButton
+            active={isHome}
+            ariaLabel={homeLabel}
+            label={homeLabel}
+            onClick={() => selectView('home')}
+            testId="entry-nav-home"
+          >
+            <Icon name="home" size={16} />
+          </NavButton>
+          <NavButton
+            active={view === 'community'}
+            ariaLabel={communityLabel}
+            label={communityLabel}
+            onClick={() => selectView('community')}
+            testId="entry-nav-community"
+          >
+            <Icon name="globe" size={16} />
+          </NavButton>
+        </div>
 
         {context ? (
           <div className="entry-nav-rail__team-section">
+            <div className="entry-nav-rail__section-label">{t('entry.railGroupCreate')}</div>
             {/* 全部项目 is the ONE project destination (OPEND-3108): the page
                 splits into 最近浏览过 / 个人项目 / 团队项目 tabs, so a team
                 workspace no longer gets a second 团队项目 entry here. The
@@ -2554,6 +2558,7 @@ export function EntryNavRail({
              the two destination lists read the same. The name is historical —
              nothing in it is team-specific. */
           <div className="entry-nav-rail__team-section">
+            <div className="entry-nav-rail__section-label">{t('entry.railGroupCreate')}</div>
             {/* 项目 is a destination on BOTH branches (OPEND-3140): the local
                 shell's project list is the same page the signed-in 项目 item
                 opens — 草稿 folds to the whole local catalog without a

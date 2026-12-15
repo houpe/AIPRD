@@ -1004,6 +1004,8 @@ export const ja: Dict = {
   'entry.navMembers': "メンバー",
   'entry.navWorkspaceSettings': "ワークスペース設定",
   'entry.navDrafts': 'すべてのプロジェクト',
+  'entry.railGroupWorkspace': 'ワークスペース',
+  'entry.railGroupCreate': '作成',
   'entry.navAllProjects': 'チームプロジェクト',
   'entry.draftsDescription': "自分が作成した、自分だけに表示されるプロジェクト",
   'entry.allProjectsDescription': "チームメンバーが共有しているすべてのプロジェクト",

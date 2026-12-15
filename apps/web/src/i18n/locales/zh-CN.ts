@@ -1004,6 +1004,8 @@ export const zhCN: Dict = {
   "entry.navMembers": "成员",
   "entry.navWorkspaceSettings": "Workspace 设置",
   "entry.navDrafts": "全部项目",
+  "entry.railGroupWorkspace": "工作区",
+  "entry.railGroupCreate": "创作",
   "entry.navAllProjects": "团队项目",
   "entry.draftsDescription": "自己创建的项目，仅自己可见",
   "entry.allProjectsDescription": "团队所有人的项目",

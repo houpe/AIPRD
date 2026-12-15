@@ -1015,6 +1015,8 @@ export const esES: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Todos los proyectos',
+  'entry.railGroupWorkspace': 'Espacio de trabajo',
+  'entry.railGroupCreate': 'Crear',
   'entry.navAllProjects': 'Proyectos del equipo',
   'entry.draftsDescription': 'Projects you created, visible only to you',
   'entry.allProjectsDescription': 'Projects owned by everyone on the team',
