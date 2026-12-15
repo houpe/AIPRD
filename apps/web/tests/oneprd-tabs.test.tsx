@@ -12,6 +12,7 @@ import {
 import { FileViewer } from '../src/components/FileViewer';
 import { CollabProvider, type CollabContextValue } from '../src/collab/collab-context';
 import { I18nProvider } from '../src/i18n';
+import { OneprdTabs } from '../src/oneprd/OneprdTabs';
 import type { ProjectFile } from '../src/types';
 
 vi.mock('../src/analytics/provider', () => ({
@@ -145,17 +146,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('六个文字入口在同一个可滚动组里，中文叫「源码」', async () => {
+it('五个文字入口在同一个可滚动组里，不再显示源码', async () => {
   renderViewer();
   const group = await screen.findByRole('tablist', { name: 'View mode' });
-  const labels = Array.from(group.querySelectorAll('button')).map((node) => node.textContent?.trim() ?? '');
-  expect(labels).toHaveLength(6);
+  const labels = Array.from(group.querySelectorAll('button')).map((node) =>
+    (node.textContent ?? '').replace('✓', '').trim(),
+  );
+  expect(labels).toHaveLength(5);
   expect(labels[0]).toBe('预览');
-  expect(labels[1]).toBe('源码');
-  expect(labels[2]).toContain('需求标注');
-  expect(labels[3]).toBe('PRD 文档');
-  expect(labels[4]).toBe('流程图');
-  expect(labels[5]).toBe('版本历史');
+  expect(labels[1]).toContain('需求标注');
+  expect(labels[2]).toBe('PRD 文档');
+  expect(labels[3]).toBe('流程图');
+  expect(labels[4]).toBe('版本历史');
+  expect(screen.queryByRole('tab', { name: '源码' })).toBeNull();
   expect(screen.queryByRole('tab', { name: '代码' })).toBeNull();
 }, 20000);
 
@@ -163,20 +166,50 @@ it('只有当前一项选中，计数用小圆形数字跟着清单走', async (
   renderViewer();
   const preview = await screen.findByRole('tab', { name: '预览' });
   expect(preview.getAttribute('aria-selected')).toBe('true');
-  expect(screen.getByRole('tab', { name: '源码' }).getAttribute('aria-selected')).toBe('false');
 
   // 打开文件就能看到计数（只有带锚点的两条规则算角标）。
   const rulesTab = await screen.findByRole('tab', { name: /需求标注\s*2/ });
   expect(rulesTab.querySelector('.oneprd-tabbar__count')?.textContent).toBe('2');
 
   fireEvent.click(rulesTab);
-  expect(await screen.findByTestId('oneprd-panel')).toBeTruthy();
+  // 需求操作条挂在顶部工具条的槽位里，画布上不再另占一行。
+  const actions = await screen.findByTestId('oneprd-actions');
+  expect(screen.getByTestId('oneprd-actions-slot').contains(actions)).toBe(true);
+  expect(screen.getByRole('button', { name: '点选元素' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '同步到对话' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '保存' })).toBeTruthy();
   expect(screen.getByRole('tab', { name: /需求标注/ }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('tab', { name: '预览' }).getAttribute('aria-selected')).toBe('false');
 
-  // 切回源码：抽屉收起，源码成为唯一选中项。
-  fireEvent.click(screen.getByRole('tab', { name: '源码' }));
-  await waitFor(() => expect(screen.queryByTestId('oneprd-panel')).toBeNull());
-  expect(screen.getByRole('tab', { name: '源码' }).getAttribute('aria-selected')).toBe('true');
+  // 文档已有内容时标签显示完成徽标，但不改变标签名称。
+  expect(screen.getByTestId('oneprd-tab-done-doc')).toBeTruthy();
+  expect(screen.queryByTestId('oneprd-tab-done-flow')).toBeNull();
+
+  // 切回预览：操作条和抽屉收起，预览成为唯一选中项。
+  fireEvent.click(screen.getByRole('tab', { name: '预览' }));
+  await waitFor(() => expect(screen.queryByTestId('oneprd-actions')).toBeNull());
+  expect(screen.queryByTestId('oneprd-actions-slot')).toBeNull();
+  expect(screen.getByRole('tab', { name: '预览' }).getAttribute('aria-selected')).toBe('true');
   expect(screen.getByRole('tab', { name: /需求标注/ }).getAttribute('aria-pressed')).toBe('false');
 }, 20000);
+
+it('文档与流程图已有内容时显示完成徽标，且不改变标签名称', () => {
+  render(
+    <I18nProvider initial="zh-CN">
+      <OneprdTabs
+        mode="preview"
+        active={false}
+        view="rules"
+        count={2}
+        status={{ doc: true, flow: true }}
+        sourceLabel="源码"
+        onMode={() => {}}
+        onView={() => {}}
+      />
+    </I18nProvider>,
+  );
+  expect(screen.getByTestId('oneprd-tab-done-doc')).toBeTruthy();
+  expect(screen.getByTestId('oneprd-tab-done-flow')).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'PRD 文档' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: '流程图' })).toBeTruthy();
+});

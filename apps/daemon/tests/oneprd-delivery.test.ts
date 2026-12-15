@@ -35,6 +35,9 @@ function prdFor(title: string, ruleTitle: string): ProjectPrd {
     title,
     background: '背景',
     goal: '目标',
+    ideal: '',
+    testCases: '',
+    risks: '',
     rules: [
       {
         id: `${title}-r1`,

@@ -11,35 +11,80 @@
   font-size: var(--ws-font-sm, 12px);
 }
 
-/* 画布视图的轻工具条：占满宿主顶部预留的 40px，不挡原型也不挡标注。 */
-.oneprd-panel--canvas {
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: auto;
-  width: auto;
-  height: var(--ws-bar, 40px);
-  flex-direction: row;
+/* 需求操作统一放顶栏：点选 / 同步到对话 / 保存不再另占画布一整行，也不沉到面板底部。 */
+.oneprd-actions {
+  display: inline-flex;
   align-items: center;
   gap: var(--ws-gap-sm, 6px);
-  padding: 0 var(--ws-gap-md, 10px);
-  border-left: none;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--ws-font-sm, 12px);
+  font-weight: 500;
+}
+
+.oneprd-actions--inline {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px var(--ws-gap-md, 10px);
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
 }
 
-.oneprd-panel--canvas .oneprd-button {
+/* 顶栏槽位：跟在预览区文字入口后面，操作组始终留在顶部可见。 */
+.viewer-toolbar-oneprd-slot {
+  display: inline-flex;
+  align-items: center;
   flex: 0 0 auto;
+  min-width: 0;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
 }
 
-.oneprd-panel--canvas .oneprd-button--icon {
+.viewer-toolbar-oneprd-slot:empty {
+  display: none;
+}
+
+.oneprd-actions .oneprd-button {
+  flex: 0 0 auto;
+  height: var(--ws-control-sm, 28px);
+  padding: 0 10px;
+  border-radius: var(--ws-radius-xs, 8px);
+  font-size: var(--ws-font-sm, 12px);
+}
+
+.oneprd-actions .oneprd-button--icon,
+.oneprd-actions .oneprd-icon {
   width: var(--ws-control-sm, 28px);
   padding: 0;
 }
 
-.oneprd-panel--canvas .oneprd-icon {
-  width: var(--ws-control-sm, 28px);
+.oneprd-actions .oneprd-icon {
   height: var(--ws-control-sm, 28px);
+}
+
+.oneprd-actions .oneprd-button--pick:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel));
+  color: var(--accent-strong, var(--accent));
+}
+
+.oneprd-actions .oneprd-button--pick:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-panel));
+}
+
+.oneprd-actions .oneprd-message {
+  margin: 0;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent-tint, var(--bg));
+  color: var(--accent-strong, var(--accent));
+  font-size: 11.5px;
+  line-height: 1.35;
+  max-width: 280px;
+}
+
+.oneprd-actions .oneprd-message--error {
+  color: var(--red, var(--text));
 }
 
 .oneprd-spin {
@@ -50,20 +95,6 @@
   to {
     transform: rotate(360deg);
   }
-}
-
-.oneprd-panel--canvas .oneprd-message {
-  margin: 0;
-  padding: 3px 9px;
-  border-radius: var(--radius-pill, 999px);
-  background: var(--accent-tint, var(--bg));
-  color: var(--accent-strong, var(--accent));
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-
-.oneprd-panel__spacer {
-  flex: 1;
 }
 
 .oneprd-panel__head {
@@ -102,15 +133,6 @@
   color: var(--text-strong);
 }
 
-/* 整页视图的关闭按钮浮在右上角，不占标题行。 */
-.oneprd-sheet-close {
-  position: absolute;
-  top: 10px;
-  right: 14px;
-  z-index: 1;
-  padding: 2px 4px;
-}
-
 .oneprd-tabs {
   display: flex;
   gap: 2px;
@@ -146,13 +168,6 @@
 .oneprd-doc,
 .oneprd-rules {
   max-width: 860px;
-}
-
-.oneprd-panel__foot {
-  display: flex;
-  gap: var(--ws-gap-sm, 6px);
-  padding: 8px var(--ws-gap-md, 10px);
-  border-top: 1px solid var(--border);
 }
 
 .oneprd-button {
@@ -206,17 +221,6 @@
 .oneprd-link:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-/* 画布工具条的点选是主操作：用品牌色描边，与右侧保存按钮区分开。 */
-.oneprd-panel--canvas > .oneprd-button:first-child:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel));
-  color: var(--accent-strong, var(--accent));
-}
-
-.oneprd-panel--canvas > .oneprd-button:first-child:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 14%, var(--bg-panel));
 }
 
 .oneprd-link {
@@ -797,6 +801,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 完成徽标：装饰性小圆点，aria-hidden 不改变标签的可访问名称。 */
+.oneprd-tabbar__done {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--green, #2b8a3e) 16%, transparent);
+  color: var(--green, #2b8a3e);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
 @media (max-width: 720px) {
   .viewer-toolbar-left:has(.oneprd-tabbar) {
     flex-wrap: wrap;
@@ -862,11 +881,70 @@
   outline: none;
 }
 
+.oneprd-doc__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.oneprd-doc__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.oneprd-doc__nav-btn {
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--bg);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.oneprd-doc__nav-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle, var(--bg));
+  color: var(--text-strong);
+}
+
+.oneprd-doc__nav-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.oneprd-doc__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.oneprd-doc__actions .oneprd-button {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
 .oneprd-doc__prose {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 12px;
   margin-bottom: 20px;
+}
+
+.oneprd-doc__block {
+  scroll-margin-top: 12px;
 }
 
 .oneprd-doc__block {
@@ -920,6 +998,22 @@
   color: var(--text-strong);
   font-size: 15px;
   font-weight: 700;
+}
+
+.oneprd-doc__chapter {
+  margin-top: 18px;
+  scroll-margin-top: 12px;
+}
+
+.oneprd-doc__chapter h2 {
+  margin: 0 0 8px;
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.oneprd-doc__chapter .oneprd-doc__text {
+  min-height: 72px;
 }
 
 .oneprd-doc .oneprd-rules {

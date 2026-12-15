@@ -23,7 +23,7 @@ it('exports a selected HTML and PRD pair only from its own project', async () =>
     expect(prdBase).toBeDefined();
     const saved = await post(versions, {
       prdBase,
-      oneprd: { title: 'Request', background: 'Requests', goal: 'Review', pending: false, rules: [], nodes: [], edges: [] },
+      oneprd: { title: 'Request', background: 'Requests', goal: 'Review', ideal: '', testCases: '', risks: '', pending: false, rules: [], nodes: [], edges: [] },
     });
     expect(saved.status).toBe(200);
     const { version } = await saved.json() as CreateProjectFileVersionResponse;

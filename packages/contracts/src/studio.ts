@@ -31,6 +31,12 @@ export type StudioBundle = {
   title: string;
   background: string;
   goal: string;
+  /** AI 理想态：上线后理想的体验与结果。旧数据缺省为空串。 */
+  ideal: string;
+  /** 测试集：关键用例、边界与异常。 */
+  testCases: string;
+  /** 风险与未决问题。 */
+  risks: string;
   html: string;
   rules: StudioRule[];
   nodes: { id: string; label: string; ruleIds: string[] }[];
@@ -131,6 +137,12 @@ function readText(value: unknown, field: string, max = STUDIO_LIMITS.text): stri
   if (typeof value !== 'string') fail(`字段 ${field} 必须是文本。`);
   if (value.length > max) fail(`字段 ${field} 超过 ${max} 字符上限。`);
   return value;
+}
+
+/** Old stored records predate a chapter; absent means empty, present must be text. */
+function readOptionalText(value: unknown, field: string, max = STUDIO_LIMITS.text): string {
+  if (value === undefined || value === null) return '';
+  return readText(value, field, max);
 }
 
 function readId(value: unknown, field: string): string {
@@ -256,6 +268,9 @@ export function parseStudioBundle(raw: unknown): StudioBundle {
     title: readText(row['title'], 'title', STUDIO_LIMITS.short),
     background: readText(row['background'], 'background'),
     goal: readText(row['goal'], 'goal'),
+    ideal: readOptionalText(row['ideal'], 'ideal'),
+    testCases: readOptionalText(row['testCases'], 'testCases'),
+    risks: readOptionalText(row['risks'], 'risks'),
     html,
     rules,
     nodes,
@@ -357,6 +372,42 @@ export function parseProjectPrd(raw: unknown, html: string): ProjectPrd {
   };
 }
 
+export const PRD_STATUS_LABEL: Record<RuleStatus, string> = {
+  draft: '草稿',
+  confirmed: '已确认',
+  question: '待确认',
+};
+
+/** PRD 文档的 Markdown 导出：文档页「复制 Markdown」与交付包 PRD.md 共用。 */
+export function prdMarkdown(bundle: Omit<StudioBundle, 'html'>): string {
+  const rules = bundle.rules.map((rule) => {
+    const anchor = rule.anchor ? `｜锚点 \`${rule.anchor}\`` : '｜仅文档';
+    const acceptance = rule.acceptance ? `\n- 验收：${rule.acceptance}` : '\n- 验收：未写明';
+    return `### ${rule.number}. ${rule.title}（${PRD_STATUS_LABEL[rule.status]}${anchor}）\n\n${rule.detail}${acceptance}`;
+  });
+  return [
+    `# ${bundle.title} PRD`,
+    '## 背景',
+    bundle.background,
+    '## 目标',
+    bundle.goal,
+    '## 需求规则',
+    rules.join('\n\n'),
+    '## AI 理想态',
+    bundle.ideal,
+    '## 测试集',
+    bundle.testCases,
+    '## 风险',
+    bundle.risks,
+    '## 待确认',
+    bundle.rules
+      .filter((rule) => rule.status === 'question')
+      .map((rule) => `- ${rule.title}`)
+      .join('\n') || '无',
+    '',
+  ].join('\n\n');
+}
+
 const CLAUSE_FIELDS = ['title', 'detail', 'acceptance'] as const;
 
 function sameClause(left: StudioRule, right: StudioRule): boolean {
@@ -416,6 +467,10 @@ export function mergeProjectPrd(
   return parseProjectPrd(
     {
       ...rest,
+      // 模型这一轮没写章节时保留人工已有内容，避免重新生成把三章清空。
+      ideal: merged.ideal || current?.ideal || '',
+      testCases: merged.testCases || current?.testCases || '',
+      risks: merged.risks || current?.risks || '',
       pending: next.pending,
       ...(next.runId === undefined ? {} : { runId: next.runId }),
       rules,

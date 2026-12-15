@@ -11,7 +11,7 @@ const versions = [1, 2, 3].map(version => ({
 function detail(id: string) {
   return Response.json({
     version: versions.find(v => v.id === id),
-    oneprd: { title: `审批${id}`, background: '', goal: '', rules: [], nodes: [], edges: [], pending: false },
+    oneprd: { title: `审批${id}`, background: '', goal: '', ideal: '', testCases: '', risks: '', rules: [], nodes: [], edges: [], pending: false },
   });
 }
 

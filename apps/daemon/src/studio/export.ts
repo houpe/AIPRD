@@ -2,41 +2,15 @@
 // as one ZIP. Ported from onePRD's aiprd-files.ts (MIT).
 import JSZip from 'jszip';
 import type {
-  RuleStatus,
   StudioBundle,
   StudioPresetId,
 } from '@open-design/contracts/studio';
-import { studioPresetPrompt } from '@open-design/contracts/studio';
+import {
+  PRD_STATUS_LABEL as STATUS_LABEL,
+  prdMarkdown,
+  studioPresetPrompt,
+} from '@open-design/contracts/studio';
 import { reviewDocument } from './review.js';
-
-const STATUS_LABEL: Record<RuleStatus, string> = {
-  draft: '草稿',
-  confirmed: '已确认',
-  question: '待确认',
-};
-
-function markdownPrd(bundle: StudioBundle): string {
-  const rules = bundle.rules.map((rule) => {
-    const anchor = rule.anchor ? `｜锚点 \`${rule.anchor}\`` : '｜仅文档';
-    const acceptance = rule.acceptance ? `\n- 验收：${rule.acceptance}` : '\n- 验收：未写明';
-    return `### ${rule.number}. ${rule.title}（${STATUS_LABEL[rule.status]}${anchor}）\n\n${rule.detail}${acceptance}`;
-  });
-  return [
-    `# ${bundle.title} PRD`,
-    '## 背景',
-    bundle.background,
-    '## 目标',
-    bundle.goal,
-    '## 需求规则',
-    rules.join('\n\n'),
-    '## 待确认',
-    bundle.rules
-      .filter((rule) => rule.status === 'question')
-      .map((rule) => `- ${rule.title}`)
-      .join('\n') || '无',
-    '',
-  ].join('\n\n');
-}
 
 function markdownFlow(bundle: StudioBundle): string {
   const byId = new Map(bundle.nodes.map((node) => [node.id, node.label]));
@@ -111,7 +85,7 @@ export function reviewForBundle(bundle: StudioBundle): string {
 export async function buildStudioArchive(bundle: StudioBundle): Promise<Buffer> {
   const zip = new JSZip();
   zip.file('prototype.html', bundle.html);
-  zip.file('PRD.md', markdownPrd(bundle));
+  zip.file('PRD.md', prdMarkdown(bundle));
   zip.file('flow.md', markdownFlow(bundle));
   zip.file('handoff.md', markdownHandoff(bundle));
   zip.file('review.html', reviewForBundle(bundle));

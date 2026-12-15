@@ -48,6 +48,9 @@ const prd = (over: Partial<ProjectPrd> = {}): ProjectPrd => ({
   title: '计数器',
   background: '让用户点一下就加一',
   goal: '验证需求清单',
+  ideal: '点一次就立刻看到结果',
+  testCases: '点击加一、重复点击',
+  risks: '无',
   rules: [
     { id: 'r1', number: 1, title: '加一', detail: '点击按钮加一', acceptance: '数字加一', status: 'confirmed', anchor: 'a1' },
     { id: 'r2', number: 2, title: '隐藏项', detail: '被隐藏的元素', acceptance: '', status: 'draft', anchor: 'a2' },
@@ -1048,5 +1051,62 @@ describe('流程图与标注增强', () => {
     );
     // 回调用 ref 保持稳定：换身份不会触发清理、不会误发 false。
     expect(dirty).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('PRD 文档章节与工具条', () => {
+  it('文档目录可定位章节，新增三章可编辑并随保存提交', async () => {
+    mount();
+    openDoc();
+    await screen.findByDisplayValue('加一');
+    const nav = screen.getByRole('navigation', { name: '文档目录' });
+    expect(within(nav).getByRole('button', { name: 'AI 理想态' })).toBeTruthy();
+    expect(within(nav).getByRole('button', { name: '测试集' })).toBeTruthy();
+    expect(within(nav).getByRole('button', { name: '风险' })).toBeTruthy();
+    expect((screen.getByLabelText('AI 理想态') as HTMLTextAreaElement).value).toBe('点一次就立刻看到结果');
+    const scroll = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { value: scroll, configurable: true });
+    fireEvent.click(within(nav).getByRole('button', { name: '测试集' }));
+    expect(scroll).toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('风险'), { target: { value: '新增风险' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => {
+      const post = calls.find((call) => call.url.endsWith('/versions') && call.init?.method === 'POST');
+      expect(post).toBeTruthy();
+      const body = JSON.parse(String(post!.init!.body)) as { oneprd: ProjectPrd };
+      expect(body.oneprd.risks).toBe('新增风险');
+    });
+  });
+
+  it('复制 Markdown 带上三章，分享切到版本历史', async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    mount();
+    openDoc();
+    await screen.findByDisplayValue('加一');
+    fireEvent.click(screen.getByTestId('oneprd-doc-copy-md'));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    const md = String(writeText.mock.calls[0]?.[0]);
+    expect(md).toContain('# 计数器 PRD');
+    expect(md).toContain('## AI 理想态');
+    expect(md).toContain('点一次就立刻看到结果');
+    expect(await screen.findByText('已复制 Markdown')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('oneprd-doc-share'));
+    expect(screen.getByRole('tab', { name: '版本历史' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('导出 Word 生成 .doc 下载', async () => {
+    const createObjectURL = vi.fn(() => 'blob:prd');
+    Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true });
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    mount();
+    openDoc();
+    await screen.findByDisplayValue('加一');
+    fireEvent.click(screen.getByTestId('oneprd-doc-export-word'));
+    expect(createObjectURL).toHaveBeenCalled();
+    expect(click).toHaveBeenCalled();
+    click.mockRestore();
   });
 });

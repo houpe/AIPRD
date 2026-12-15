@@ -40,6 +40,9 @@ const prd = (over: Partial<ProjectPrd> = {}): ProjectPrd => ({
   title: '计数器',
   background: '让用户点一下就加一',
   goal: '验证需求清单',
+  ideal: '',
+  testCases: '',
+  risks: '',
   rules: [rule('r1'), rule('r2')],
   nodes: [
     { id: 'n1', label: '开始', ruleIds: ['r1'] },

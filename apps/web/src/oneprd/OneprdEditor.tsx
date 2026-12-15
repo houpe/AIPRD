@@ -7,7 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, LoaderCircle, MessageSquarePlus, MousePointer2, MousePointerBan, Undo2, X } from 'lucide-react';
 import type { ProjectFileVersion, WorkspaceCollabContext } from '@open-design/contracts';
-import type { PrdBase, ProjectPrd, StudioRule } from '@open-design/contracts/studio';
+import { prdMarkdown, type PrdBase, type ProjectPrd, type StudioRule } from '@open-design/contracts/studio';
+import { prdWordFilename, prdWordHtml } from './prd-export';
 import { workspaceProjectHeaders } from '../collab/workspace-identity';
 import { useI18n } from '../i18n';
 import {
@@ -46,6 +47,8 @@ export interface OneprdEditorProps {
   path: string;
   /** 预览栈节点：角标挂进这里，iframe 也从这里取当前活动的那个。 */
   host: HTMLElement | null;
+  /** 顶栏操作区节点：点选/同步/保存统一挂进宿主顶栏，不另占画布一行。 */
+  actionsHost?: HTMLElement | null;
   /** srcDoc 世代标识：换了文档就把旧位置作废。 */
   reloadKey: number;
   /** 面板可见性由宿主工具条控制；关掉只隐藏，草稿留在原处。 */
@@ -55,6 +58,8 @@ export interface OneprdEditorProps {
   onView?: (tab: Tab) => void;
   /** 顶栏「需求标注」上的角标数，跟随草稿。 */
   onCount?: (count: number) => void;
+  /** 文档/流程是否已有内容，宿主据此在标签上显示完成徽标。 */
+  onStatus?: (status: { doc: boolean; flow: boolean }) => void;
   /** 宿主已解析好的工作区身份：自己再挂一个 useWorkspaceContext 会多一条轮询。 */
   workspaceContext?: WorkspaceCollabContext | null;
   onClose: () => void;
@@ -95,11 +100,13 @@ export function OneprdEditor({
   projectId,
   path,
   host,
+  actionsHost = null,
   reloadKey,
   active = true,
   view,
   onView,
   onCount,
+  onStatus,
   workspaceContext = null,
   onClose,
   onFileSaved,
@@ -148,6 +155,16 @@ export function OneprdEditor({
   useEffect(() => {
     onCount?.(markCount);
   }, [markCount, onCount]);
+  const docReady = draft
+    ? draft.rules.length > 0 ||
+      [draft.title, draft.background, draft.goal, draft.ideal, draft.testCases, draft.risks].some(
+        (value) => (value ?? '').trim() !== '',
+      )
+    : false;
+  const flowReady = draft ? draft.nodes.length > 0 || draft.edges.length > 0 : false;
+  useEffect(() => {
+    onStatus?.({ doc: docReady, flow: flowReady });
+  }, [docReady, flowReady, onStatus]);
 
   const epoch = useRef(0);
   const historyRequest = useRef(0);
@@ -683,6 +700,44 @@ export function OneprdEditor({
     return '';
   };
 
+  const patchDoc = (
+    patch: Partial<Pick<ProjectPrd, 'background' | 'goal' | 'ideal' | 'testCases' | 'risks'>>,
+  ) => {
+    if (!draft) return;
+    setDraft({ ...draft, ...patch });
+  };
+
+  const copyDocMarkdown = async () => {
+    if (!draft) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
+      await navigator.clipboard.writeText(prdMarkdown(draft));
+      setMessage({ tone: 'info', text: text.docCopied });
+    } catch {
+      setMessage({ tone: 'error', text: text.docCopyFailed });
+    }
+  };
+
+  const exportDocWord = () => {
+    if (!draft) return;
+    try {
+      if (typeof URL.createObjectURL !== 'function') return;
+      const blob = new Blob([prdWordHtml(draft)], { type: 'application/msword' });
+      const href = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = href;
+      anchor.download = prdWordFilename(draft.title);
+      anchor.click();
+      URL.revokeObjectURL(href);
+    } catch {
+      setMessage({ tone: 'error', text: text.docWordFailed });
+    }
+  };
+
+  const scrollToDoc = (id: string) => {
+    panelRef.current?.querySelector(`#${id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  };
+
   const ruleList = draft ? (
     <>
       {draft.suggestions && draft.suggestions.length > 0 ? (
@@ -790,6 +845,15 @@ export function OneprdEditor({
     </>
   ) : null;
 
+  const docNav = [
+    ['oneprd-doc-background', text.background],
+    ['oneprd-doc-goal', text.goal],
+    ['oneprd-doc-rules', text.docRules],
+    ['oneprd-doc-ideal', text.docIdeal],
+    ['oneprd-doc-testcases', text.docTestCases],
+    ['oneprd-doc-risks', text.docRisks],
+  ] as const;
+
   const docPanel = draft ? (
     <div className="oneprd-doc">
       <header className="oneprd-doc__hero">
@@ -801,8 +865,48 @@ export function OneprdEditor({
           onChange={(event) => setDraft({ ...draft, title: event.target.value })}
         />
       </header>
+      <div className="oneprd-doc__toolbar">
+        <nav className="oneprd-doc__nav" aria-label={text.docOutline}>
+          {docNav.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className="oneprd-doc__nav-btn"
+              onClick={() => scrollToDoc(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div className="oneprd-doc__actions">
+          <button
+            type="button"
+            className="oneprd-button"
+            data-testid="oneprd-doc-copy-md"
+            onClick={() => void copyDocMarkdown()}
+          >
+            {text.docCopyMd}
+          </button>
+          <button
+            type="button"
+            className="oneprd-button"
+            data-testid="oneprd-doc-export-word"
+            onClick={exportDocWord}
+          >
+            {text.docExportWord}
+          </button>
+          <button
+            type="button"
+            className="oneprd-button"
+            data-testid="oneprd-doc-share"
+            onClick={() => setTab('history')}
+          >
+            {text.docShare}
+          </button>
+        </div>
+      </div>
       <section className="oneprd-doc__prose">
-        <label className="oneprd-doc__block">
+        <label id="oneprd-doc-background" className="oneprd-doc__block">
           <span className="oneprd-doc__label">{text.background}</span>
           <textarea
             className="oneprd-doc__text"
@@ -810,10 +914,10 @@ export function OneprdEditor({
             placeholder={text.background}
             rows={2}
             value={draft.background}
-            onChange={(event) => setDraft({ ...draft, background: event.target.value })}
+            onChange={(event) => patchDoc({ background: event.target.value })}
           />
         </label>
-        <label className="oneprd-doc__block">
+        <label id="oneprd-doc-goal" className="oneprd-doc__block">
           <span className="oneprd-doc__label">{text.goal}</span>
           <textarea
             className="oneprd-doc__text"
@@ -821,15 +925,50 @@ export function OneprdEditor({
             placeholder={text.goal}
             rows={2}
             value={draft.goal}
-            onChange={(event) => setDraft({ ...draft, goal: event.target.value })}
+            onChange={(event) => patchDoc({ goal: event.target.value })}
           />
         </label>
       </section>
-      <div className="oneprd-doc__heading">
-        <h2>{text.tabRules}</h2>
-        <span className="oneprd-chip">{draft.rules.length}</span>
-      </div>
-      {ruleList}
+      <section id="oneprd-doc-rules" className="oneprd-doc__chapter">
+        <div className="oneprd-doc__heading">
+          <h2>{text.docRules}</h2>
+          <span className="oneprd-chip">{draft.rules.length}</span>
+        </div>
+        {ruleList}
+      </section>
+      <section id="oneprd-doc-ideal" className="oneprd-doc__chapter">
+        <h2>{text.docIdeal}</h2>
+        <textarea
+          className="oneprd-doc__text"
+          aria-label={text.docIdeal}
+          placeholder={text.docIdeal}
+          rows={3}
+          value={draft.ideal ?? ''}
+          onChange={(event) => patchDoc({ ideal: event.target.value })}
+        />
+      </section>
+      <section id="oneprd-doc-testcases" className="oneprd-doc__chapter">
+        <h2>{text.docTestCases}</h2>
+        <textarea
+          className="oneprd-doc__text"
+          aria-label={text.docTestCases}
+          placeholder={text.docTestCases}
+          rows={3}
+          value={draft.testCases ?? ''}
+          onChange={(event) => patchDoc({ testCases: event.target.value })}
+        />
+      </section>
+      <section id="oneprd-doc-risks" className="oneprd-doc__chapter">
+        <h2>{text.docRisks}</h2>
+        <textarea
+          className="oneprd-doc__text"
+          aria-label={text.docRisks}
+          placeholder={text.docRisks}
+          rows={3}
+          value={draft.risks ?? ''}
+          onChange={(event) => patchDoc({ risks: event.target.value })}
+        />
+      </section>
     </div>
   ) : null;
 
@@ -1081,6 +1220,9 @@ export function OneprdEditor({
                 <p><span>{text.background}</span>{historyView.oneprd.background}</p>
               ) : null}
               {historyView.oneprd.goal ? <p><span>{text.goal}</span>{historyView.oneprd.goal}</p> : null}
+              {historyView.oneprd.ideal ? <p><span>{text.docIdeal}</span>{historyView.oneprd.ideal}</p> : null}
+              {historyView.oneprd.testCases ? <p><span>{text.docTestCases}</span>{historyView.oneprd.testCases}</p> : null}
+              {historyView.oneprd.risks ? <p><span>{text.docRisks}</span>{historyView.oneprd.risks}</p> : null}
               {historyView.oneprd.rules.length > 0 ? (
                 <ol className="oneprd-version__rules">
                   {historyView.oneprd.rules.map((rule) => (
@@ -1151,32 +1293,35 @@ export function OneprdEditor({
     </>
   );
 
-  // 画布视图（rules）没有常驻侧栏：只有一条轻工具条，清单靠点角标开。
-  const toolbar = (
-    <div className="oneprd-panel oneprd-panel--canvas" data-testid="oneprd-panel">
-      <button
-        type="button"
-        className="oneprd-button oneprd-button--icon od-tooltip"
-        aria-label={text.pick}
-        data-tooltip={text.pick}
-        data-tooltip-placement="bottom"
-        disabled={(!draft && !base) || pickTarget !== null}
-        onClick={() => setPickTarget('')}
-      >
-        <MousePointer2 size={14} aria-hidden="true" />
-      </button>
+  // 需求操作统一放顶部：点选 / 同步到对话 / 保存不再另占画布一整行，也不沉在面板底部。
+  const actionBar = (
+    <div
+      className={`oneprd-actions${actionsHost ? ' oneprd-actions--toolbar' : ' oneprd-actions--inline'}`}
+      data-testid="oneprd-actions"
+    >
       {pickTarget !== null ? (
         <button
           type="button"
-          className="oneprd-button oneprd-button--icon od-tooltip"
-          aria-label={text.cancelPick}
-          data-tooltip={text.cancelPick}
-          data-tooltip-placement="bottom"
+          className="oneprd-button oneprd-button--pick"
           onClick={() => setPickTarget(null)}
         >
           <MousePointerBan size={14} aria-hidden="true" />
+          {text.cancelPick}
         </button>
-      ) : null}
+      ) : (
+        <button
+          type="button"
+          className="oneprd-button oneprd-button--pick"
+          disabled={!draft && !base}
+          onClick={() => {
+            if (tab !== 'rules') setTab('rules');
+            setPickTarget('');
+          }}
+        >
+          <MousePointer2 size={14} aria-hidden="true" />
+          {text.pick}
+        </button>
+      )}
       {dirty ? <span className="oneprd-chip oneprd-chip--dirty">{text.dirty}</span> : null}
       {dirty ? (
         <button
@@ -1191,28 +1336,23 @@ export function OneprdEditor({
         </button>
       ) : null}
       {messages}
-      <span className="oneprd-panel__spacer" />
       <button
         type="button"
-        className="oneprd-button oneprd-button--icon od-tooltip"
-        aria-label={text.sync}
-        data-tooltip={text.sync}
-        data-tooltip-placement="bottom"
+        className="oneprd-button"
         disabled={!canSync}
         onClick={syncToChat}
       >
         <MessageSquarePlus size={14} aria-hidden="true" />
+        {text.sync}
       </button>
       <button
         type="button"
-        className="oneprd-button oneprd-button--icon oneprd-button--primary od-tooltip"
-        aria-label={busy ? text.saving : text.save}
-        data-tooltip={busy ? text.saving : text.save}
-        data-tooltip-placement="bottom"
+        className="oneprd-button oneprd-button--primary"
         disabled={!dirty || busy}
         onClick={() => void save()}
       >
         {busy ? <LoaderCircle className="oneprd-spin" size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+        {busy ? text.saving : text.save}
       </button>
       <button
         type="button"
@@ -1246,9 +1386,10 @@ export function OneprdEditor({
             host,
           )
         : null}
+      {actionsHost ? createPortal(actionBar, actionsHost) : null}
       {tab === 'rules' ? (
         <>
-          {toolbar}
+          {!actionsHost ? actionBar : null}
           {draft && overlaySelected ? (
             <RuleDock
               rules={draft.rules}
@@ -1279,41 +1420,8 @@ export function OneprdEditor({
           aria-label={text.panelTitle}
           data-testid="oneprd-panel"
         >
-          <button
-            type="button"
-            className="oneprd-icon oneprd-sheet-close"
-            aria-label={confirmClose ? text.confirmDiscard : text.close}
-            onClick={handleClose}
-          >
-            ×
-          </button>
-          {messages}
+          {!actionsHost ? actionBar : null}
           <div className="oneprd-panel__body">{body}</div>
-          <footer className="oneprd-panel__foot">
-            {dirty ? <span className="oneprd-chip oneprd-chip--dirty">{text.dirty}</span> : null}
-            <button
-              type="button"
-              className="oneprd-button"
-              disabled={!draft && !base}
-              onClick={() => {
-                setTab('rules');
-                setPickTarget('');
-              }}
-            >
-              {text.pick}
-            </button>
-            <button type="button" className="oneprd-button" disabled={!canSync} onClick={syncToChat}>
-              {text.sync}
-            </button>
-            <button
-              type="button"
-              className="oneprd-button oneprd-button--primary"
-              disabled={!dirty || busy}
-              onClick={() => void save()}
-            >
-              {busy ? text.saving : text.save}
-            </button>
-          </footer>
         </aside>
       )}
     </>

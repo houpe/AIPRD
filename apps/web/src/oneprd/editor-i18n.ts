@@ -58,6 +58,18 @@ export interface OneprdEditorText {
   title: string;
   background: string;
   goal: string;
+  docOutline: string;
+  docRules: string;
+  docIdeal: string;
+  docTestCases: string;
+  docRisks: string;
+  docCopyMd: string;
+  docExportWord: string;
+  docShare: string;
+  docCopied: string;
+  docCopyFailed: string;
+  docWordFailed: string;
+  tabDone: string;
   acceptance: string;
   status: string;
   statusDraft: string;
@@ -145,6 +157,18 @@ const ZH_CN: OneprdEditorText = {
   title: '标题',
   background: '背景',
   goal: '目标',
+  docOutline: '文档目录',
+  docRules: '需求',
+  docIdeal: 'AI 理想态',
+  docTestCases: '测试集',
+  docRisks: '风险',
+  docCopyMd: '复制 Markdown',
+  docExportWord: '导出 Word',
+  docShare: '分享',
+  docCopied: '已复制 Markdown',
+  docCopyFailed: '复制失败',
+  docWordFailed: '导出 Word 失败',
+  tabDone: '已完成',
   acceptance: '验收标准',
   status: '状态',
   statusDraft: '草稿',
@@ -229,6 +253,18 @@ const ZH_TW: OneprdEditorText = {
   title: '標題',
   background: '背景',
   goal: '目標',
+  docOutline: '文件目錄',
+  docRules: '需求',
+  docIdeal: 'AI 理想態',
+  docTestCases: '測試集',
+  docRisks: '風險',
+  docCopyMd: '複製 Markdown',
+  docExportWord: '匯出 Word',
+  docShare: '分享',
+  docCopied: '已複製 Markdown',
+  docCopyFailed: '複製失敗',
+  docWordFailed: '匯出 Word 失敗',
+  tabDone: '已完成',
   acceptance: '驗收標準',
   status: '狀態',
   statusDraft: '草稿',
@@ -316,6 +352,18 @@ const EN: OneprdEditorText = {
   title: 'Title',
   background: 'Background',
   goal: 'Goal',
+  docOutline: 'Document outline',
+  docRules: 'Requirements',
+  docIdeal: 'AI ideal state',
+  docTestCases: 'Test cases',
+  docRisks: 'Risks',
+  docCopyMd: 'Copy Markdown',
+  docExportWord: 'Export Word',
+  docShare: 'Share',
+  docCopied: 'Markdown copied',
+  docCopyFailed: 'Copy failed',
+  docWordFailed: 'Word export failed',
+  tabDone: 'Done',
   acceptance: 'Acceptance',
   status: 'Status',
   statusDraft: 'Draft',

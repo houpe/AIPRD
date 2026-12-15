@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   mergeProjectPrd,
   parseProjectPrd,
+  prdMarkdown,
   type ProjectPrd,
   type StudioRule,
 } from '../src/studio';
@@ -27,6 +28,9 @@ function prd(over: Partial<ProjectPrd> = {}): ProjectPrd {
     title: '员工请假申请',
     background: '员工需要在线提交请假单。',
     goal: '减少线下审批。',
+    ideal: '',
+    testCases: '',
+    risks: '',
     rules: [],
     nodes: [],
     edges: [],
@@ -56,6 +60,25 @@ describe('parseProjectPrd', () => {
     const raw = { ...prd(), pending: 'yes' };
     expect(() => parseProjectPrd(raw, HTML)).toThrow(/pending/);
   });
+
+  it('parses the optional PRD chapters and defaults legacy records to empty text', () => {
+    const parsed = parseProjectPrd(
+      prd({ ideal: '理想态', testCases: '用例一', risks: '风险一' }),
+      HTML,
+    );
+    expect(parsed.ideal).toBe('理想态');
+    expect(parsed.testCases).toBe('用例一');
+    expect(parsed.risks).toBe('风险一');
+
+    const legacy = { ...prd() } as Record<string, unknown>;
+    delete legacy['ideal'];
+    delete legacy['testCases'];
+    delete legacy['risks'];
+    const old = parseProjectPrd(legacy, HTML);
+    expect(old.ideal).toBe('');
+    expect(old.testCases).toBe('');
+    expect(old.risks).toBe('');
+  });
 });
 
 describe('mergeProjectPrd', () => {
@@ -71,6 +94,23 @@ describe('mergeProjectPrd', () => {
     expect(merged.rules[0]!.detail).toBe('用户填写表单后提交，进入待审批状态。');
     expect(merged.suggestions?.map((item) => item.detail)).toContain('改为提交后自动通过。');
     expect(merged.suggestions?.[0]!.status).toBe('draft');
+  });
+
+  it('keeps existing PRD chapters when a proposal leaves them empty', () => {
+    const current = prd({ ideal: '旧理想', testCases: '旧用例', risks: '旧风险' });
+    const next = prd({ ideal: '', testCases: '', risks: '' });
+    const merged = mergeProjectPrd(next, current, HTML);
+    expect(merged.ideal).toBe('旧理想');
+    expect(merged.testCases).toBe('旧用例');
+    expect(merged.risks).toBe('旧风险');
+  });
+
+  it('renders the three chapters in PRD markdown', () => {
+    const md = prdMarkdown(prd({ ideal: '理想', testCases: '用例', risks: '风险' }));
+    expect(md).toContain('## AI 理想态');
+    expect(md).toContain('## 测试集');
+    expect(md).toContain('## 风险');
+    expect(md).toContain('理想');
   });
 
   it('retains a clause the proposal dropped', () => {

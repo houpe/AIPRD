@@ -8762,8 +8762,10 @@ function HtmlViewer({
   // 需求（onePRD）模式：和批注/标注/检查/直改共用同一套互斥开关。
   const [oneprdOpen, setOneprdOpen] = useState(false);
   const [oneprdHost, setOneprdHost] = useState<HTMLDivElement | null>(null);
+  const [oneprdActionsHost, setOneprdActionsHost] = useState<HTMLDivElement | null>(null);
   const [oneprdView, setOneprdView] = useState<OneprdTab>('rules');
   const [oneprdCount, setOneprdCount] = useState(0);
+  const [oneprdStatus, setOneprdStatus] = useState({ doc: false, flow: false });
   // for hint managing hint box state
   const [openHintBox, setOpenHintBox] = useState(true);
   const [manualEditMode, setManualEditModeRaw] = useState(false);
@@ -17417,6 +17419,7 @@ function HtmlViewer({
             active={oneprdOpen}
             view={oneprdView}
             count={oneprdCount}
+            status={oneprdStatus}
             sourceDisabled={viewerOnly}
             sourceLabel={sourceLabel}
             sourceTitle={viewerOnly ? viewerOnlyDisabledTitle : sourceLabel}
@@ -17427,6 +17430,13 @@ function HtmlViewer({
             }}
             onView={activateOneprdTool}
           />
+          {oneprdOpen ? (
+            <div
+              className="viewer-toolbar-oneprd-slot"
+              data-testid="oneprd-actions-slot"
+              ref={setOneprdActionsHost}
+            />
+          ) : null}
           {showPreviewToolbarControls && showDeckNavigation && !showDeckFloatingNav ? (
             <span
               className="deck-nav viewer-deck-nav-inline"
@@ -18466,11 +18476,13 @@ function HtmlViewer({
                 projectId={projectId}
                 path={file.name}
                 host={oneprdHost}
+                actionsHost={oneprdActionsHost}
                 reloadKey={reloadKey}
                 active={oneprdOpen}
                 view={oneprdView}
                 onView={setOneprdView}
                 onCount={setOneprdCount}
+                onStatus={setOneprdStatus}
                 workspaceContext={workspaceContext}
                 onClose={() => setOneprdOpen(false)}
                 onDirtyChange={(dirty) => onOneprdDirtyChange?.(file.name, dirty)}
