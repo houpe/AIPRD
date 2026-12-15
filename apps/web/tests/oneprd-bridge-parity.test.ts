@@ -69,6 +69,18 @@ describe('readOneprdMessage 解析', () => {
 });
 
 describe('iframe 内桥行为', () => {
+  it('只触发当前元素声明过的状态', () => {
+    const { win, doc, posted } = boot('<button data-aiprd="submit" data-aiprd-states="成功 | 失败">提交</button>');
+    const events: string[] = [];
+    doc.addEventListener('oneprd:state', event => events.push((event as CustomEvent).detail.state));
+    send(win, { type: 'oneprd:probe', anchors: ['submit'] });
+    expect(readOneprdMessage(posted.find(item => item.type === 'oneprd:rects'))).toMatchObject({
+      rects: [{ anchor: 'submit', states: ['成功', '失败'] }],
+    });
+    for (const state of ['删除', '失败']) send(win, { type: 'oneprd:state', anchor: 'submit', state });
+    expect(events).toEqual(['失败']);
+  });
+
   it('整行标题按实际文字上报位置，空标题和按钮仍按元素框上报', () => {
     const { win, doc, posted } = boot('<h1>退款审批</h1><h2></h2><button>通过</button>');
     for (const node of doc.querySelectorAll('h1,h2,button')) {
@@ -91,6 +103,43 @@ describe('iframe 内桥行为', () => {
     send(win, { type: 'oneprd:pick', on: true, anchors: [] });
     doc.querySelector('#btn')!.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true }));
     expect(doc.querySelector('#card')!.getAttribute('data-oneprd-hover')).toBe('');
+  });
+
+  it('悬停和编辑共用选框，滚动、重绘后跟随目标，退出清除', () => {
+    const { win, doc } = boot();
+    const card = doc.querySelector('#card')!;
+    let top = 25;
+    card.getBoundingClientRect = () => new win.DOMRect(10, top, 200, 80);
+    send(win, { type: 'oneprd:pick', on: true });
+    doc.querySelector('#btn')!.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true }));
+    const guide = () => doc.querySelector<HTMLElement>('oneprd-guide');
+    expect(guide()?.style.width).toBe('200px');
+    click(win, '#btn');
+    send(win, { type: 'oneprd:pick', on: false, selected: 'hero' });
+    expect(guide()?.style.top).toBe('25px');
+    top = 6;
+    win.dispatchEvent(new win.Event('scroll'));
+    expect(guide()?.style.top).toBe('6px');
+    card.replaceWith(card.cloneNode(true));
+    doc.querySelector('#card')!.getBoundingClientRect = () => new win.DOMRect(42, 10, 120, 30);
+    win.dispatchEvent(new win.Event('resize'));
+    expect(guide()?.style.left).toBe('42px');
+    send(win, { type: 'oneprd:pick', on: false });
+    expect(guide()).toBeNull();
+  });
+
+  it('AI 编辑精确选择子元素，移除预览参数和敏感字段，不写入需求锚点', () => {
+    const { win, doc, posted } = boot();
+    const button = doc.querySelector('#btn')!;
+    button.innerHTML = '<img src="icon.svg?workspaceId=example&workspaceMemberId=user"><input type="password" value="secret">Go';
+    send(win, { type: 'oneprd:pick', on: true, editing: true });
+    click(win, '#btn');
+    const result = readOneprdMessage(posted.find(message => message.type === 'oneprd:edit'));
+    expect(result).toEqual({ type: 'edit', anchor: '@#btn', truncated: false,
+      html: '<button id="btn"><img src="icon.svg"><input type="password">Go</button>' });
+    expect(button.hasAttribute('data-aiprd')).toBe(false);
+    expect(button.innerHTML).toContain('workspaceMemberId');
+    expect(has(posted, 'oneprd:picked')).toBe(false);
   });
 
   it('点选命中已有锚点，不进入原型交互', () => {

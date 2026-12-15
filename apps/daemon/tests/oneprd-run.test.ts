@@ -35,6 +35,22 @@ function reply(pages: unknown[], fence = 'oneprd-json') {
 }
 
 describe('readPrdRun', () => {
+  it('validates discovery, optional outputs and scoped regeneration separately', () => {
+    const settings = { mode: 'generate', approach: 'explore', outputs: ['events', 'plan'] };
+    expect(readPrdRun(settings)).toEqual({ ok: true, run: settings });
+    expect(readPrdRun({ ...settings, outputs: ['unknown'] }).ok).toBe(false);
+    expect(readPrdRun({ ...settings, approach: 'unknown' }).ok).toBe(false);
+    expect(readPrdRun({ mode: 'generate', section: 'testCases' }).ok).toBe(false);
+    const run = { mode: 'generate', path: 'index.html', section: 'testCases', base: { versionId: 'v1', digest: 'a'.repeat(64) } } as const;
+    expect(readPrdRun(run)).toEqual({ ok: true, run });
+    expect(readPrdRun({ ...run, section: 'rules' }).ok).toBe(false);
+    expect(parseOneprdPages(reply([{ path: 'other.html', testCases: 'bad' }]), run).ok).toBe(false);
+    expect(parseOneprdPages(reply([{ path: run.path, testCases: ' ' }]), run).ok).toBe(false);
+    expect(parseOneprdPages(reply([{ path: run.path, testCases: 'case', title: 'bad' }]), run)).toEqual({
+      ok: true, pages: [{ path: run.path, raw: { testCases: 'case' } }],
+    });
+  });
+
   it('keeps an ordinary turn without oneprd', () => {
     expect(readPrdRun(undefined)).toEqual({ ok: true, run: null });
   });
@@ -123,6 +139,14 @@ describe('parseOneprdPages', () => {
   it('rejects duplicate page paths', () => {
     const parsed = parseOneprdPages(reply([page('a.html'), page('a.html')]));
     expect(parsed.ok).toBe(false);
+  });
+
+  it('retains other chapters when an optional output is absent or malformed', () => {
+    const result = parseOneprdPages(reply([page('a.html', { events: 3, review: 'ok', activation: 'unexpected' })]), {
+      mode: 'generate', outputs: ['events', 'review', 'plan'],
+    });
+    expect(result.ok && result.pages[0]?.raw).toMatchObject({ review: 'ok', events: '', plan: '' });
+    expect(result.ok && result.pages[0]?.raw).not.toHaveProperty('activation');
   });
 
   it('rejects invalid JSON and unsafe paths', () => {

@@ -4,6 +4,17 @@ import { STUDIO_PRESETS, studioPresetPrompt } from '../src/studio';
 import { ONEPRD_JSON_FENCE, renderOneprdRequirementDirective } from '../src/prompts/oneprd-contract';
 
 describe('renderOneprdRequirementDirective', () => {
+  it('separates discovery from delivery and requests only selected extra chapters', () => {
+    for (const approach of ['explore', 'clarify'] as const) {
+      const text = renderOneprdRequirementDirective(undefined, { mode: 'generate', approach });
+      expect(text).toContain('<question-form');
+      expect(text).not.toContain('oneprd-json');
+    }
+    const text = renderOneprdRequirementDirective(undefined, { mode: 'generate', outputs: ['events'] });
+    expect(text).toContain('"events"');
+    expect(text).not.toContain('"plan"');
+  });
+
   it('names the fence and the pages payload', () => {
     const text = renderOneprdRequirementDirective();
     expect(ONEPRD_JSON_FENCE).toBe('oneprd-json');

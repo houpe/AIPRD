@@ -6,8 +6,22 @@ export const STUDIO_LIMITS = { id: 120, short: 300, text: 20_000, html: 4_000_00
 // 原生项目页把需求挂到项目文件版本上：HTML 归版本，这里只存规则和流程。
 export type PrdBase = { versionId: string | null; digest: string };
 
-export type PrdRun = {
+export const PRD_EXTRAS = ['review', 'plan', 'events', 'experiment', 'activation'] as const;
+export const PRD_CHAPTERS = ['background', 'goal', 'ideal', 'testCases', 'risks', ...PRD_EXTRAS] as const;
+export type PrdExtra = typeof PRD_EXTRAS[number];
+export type PrdChapter = typeof PRD_CHAPTERS[number];
+export const PRD_LABELS: Record<PrdChapter, string> = {
+  background: '背景', goal: '目标', ideal: 'AI 理想态', testCases: '测试集', risks: '风险',
+  review: '专家评审', plan: '研发计划', events: '数据埋点', experiment: 'A/B 测试', activation: '用户激活',
+};
+export type PrdOptions = {
+  approach?: 'explore' | 'clarify' | 'direct';
+  outputs?: PrdExtra[];
+};
+
+export type PrdRun = PrdOptions & {
   mode: 'generate' | 'extract';
+  section?: PrdChapter;
   path?: string;
   base?: PrdBase;
   preset?: StudioPresetId;
@@ -23,10 +37,11 @@ export type StudioRule = {
   detail: string;
   acceptance: string;
   status: RuleStatus;
+  category?: 'interaction' | 'business' | 'exception' | 'question';
   anchor: string;
 };
 
-export type StudioBundle = {
+export type StudioBundle = Partial<Record<PrdExtra, string>> & {
   preset?: StudioPresetId;
   title: string;
   background: string;
@@ -39,7 +54,7 @@ export type StudioBundle = {
   risks: string;
   html: string;
   rules: StudioRule[];
-  nodes: { id: string; label: string; ruleIds: string[] }[];
+  nodes: { id: string; label: string; ruleIds: string[]; offset?: { x: number; y: number } }[];
   edges: { from: string; to: string; label: string }[];
 };
 
@@ -190,6 +205,8 @@ function readRule(raw: unknown, index: number, ids: Set<string>, numbers: Set<nu
     detail: readText(row['detail'], `${field}.detail`),
     acceptance: readText(row['acceptance'], `${field}.acceptance`),
     status: status as RuleStatus,
+    ...(row.category === 'interaction' || row.category === 'business' || row.category === 'exception' || row.category === 'question'
+      ? { category: row.category } : {}),
     anchor: readText(row['anchor'], `${field}.anchor`, STUDIO_LIMITS.id).trim(),
   };
 }
@@ -215,8 +232,19 @@ function readNode(
     return refId;
   });
 
+  let offset: { x: number; y: number } | undefined;
+  if (row['offset'] !== undefined) {
+    const point = readRecord(row['offset'], field + '.offset');
+    const x = point['x'];
+    const y = point['y'];
+    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
+      fail(field + '.offset 必须是有效坐标。');
+    }
+    offset = { x, y };
+  }
   return {
     id,
+    ...(offset && { offset }),
     label: readText(row['label'], `${field}.label`, STUDIO_LIMITS.short),
     ruleIds: refIds,
   };
@@ -271,6 +299,8 @@ export function parseStudioBundle(raw: unknown): StudioBundle {
     ideal: readOptionalText(row['ideal'], 'ideal'),
     testCases: readOptionalText(row['testCases'], 'testCases'),
     risks: readOptionalText(row['risks'], 'risks'),
+    ...Object.fromEntries(PRD_EXTRAS.filter((key) => row[key] !== undefined)
+      .map((key) => [key, readText(row[key], key)])),
     html,
     rules,
     nodes,
@@ -325,7 +355,6 @@ export function finalizeStudioBundle(
   for (const rule of current?.rules ?? []) previous.set(rule.id, rule);
 
   const usedNumbers = new Set<number>();
-  const usedAnchors = new Set<string>();
   let nextNumber = Math.max(0, ...(current?.rules ?? []).map((rule) => rule.number)) + 1;
 
   const rules = next.rules.map((rule) => {
@@ -334,13 +363,9 @@ export function finalizeStudioBundle(
     if (usedNumbers.has(number)) number = nextNumber++;
     usedNumbers.add(number);
 
-    let anchor = rule.anchor;
-    if (anchor.length > 0 && usedAnchors.has(anchor)) anchor = '';
-    if (anchor.length > 0) usedAnchors.add(anchor);
-
     // 人工确认过的规则沿用原状态；模型自己写的 confirmed 一律降为草稿。
     const status = old ? old.status : rule.status === 'confirmed' ? 'draft' : rule.status;
-    return { ...rule, number, anchor, status };
+    return { ...rule, number, status };
   });
 
   return { ...next, rules };
@@ -399,6 +424,7 @@ export function prdMarkdown(bundle: Omit<StudioBundle, 'html'>): string {
     bundle.testCases,
     '## 风险',
     bundle.risks,
+    ...PRD_EXTRAS.flatMap((key) => bundle[key] ? ['## ' + PRD_LABELS[key], bundle[key]] : []),
     '## 待确认',
     bundle.rules
       .filter((rule) => rule.status === 'question')
@@ -424,14 +450,8 @@ export function mergeProjectPrd(
   html: string,
 ): ProjectPrd {
   const previous = new Map((current?.rules ?? []).map((rule) => [rule.id, rule]));
-  const reserved = new Set((current?.rules ?? []).map((rule) => rule.anchor).filter(Boolean));
-
-  // 沿用旧锚点的规则先置空，否则 finalize 会把它们的锚点占住，新规则白白失去同名锚点。
-  const prepared = next.rules.map((rule) =>
-    previous.get(rule.id)?.anchor ? { ...rule, anchor: '' } : rule,
-  );
   const merged = finalizeStudioBundle(
-    { ...next, rules: prepared, html },
+    { ...next, html },
     current ? { ...current, html } : null,
   );
 
@@ -444,7 +464,7 @@ export function mergeProjectPrd(
   for (const rule of merged.rules) {
     const old = previous.get(rule.id);
     if (!old) {
-      rules.push({ ...rule, anchor: reserved.has(rule.anchor) ? '' : rule.anchor });
+      rules.push(rule);
       continue;
     }
     const anchor = old.anchor || rule.anchor;
@@ -456,7 +476,7 @@ export function mergeProjectPrd(
       rules.push({ ...old, anchor });
       continue;
     }
-    rules.push({ ...rule, anchor });
+    rules.push({ ...rule, anchor, ...(old.category ? { category: old.category } : {}) });
   }
   for (const old of previous.values()) {
     if (!rules.some((rule) => rule.id === old.id)) rules.push(old);
@@ -471,6 +491,8 @@ export function mergeProjectPrd(
       ideal: merged.ideal || current?.ideal || '',
       testCases: merged.testCases || current?.testCases || '',
       risks: merged.risks || current?.risks || '',
+      ...Object.fromEntries(PRD_EXTRAS.filter((key) => current?.[key] !== undefined && !merged[key])
+        .map((key) => [key, current?.[key]])),
       pending: next.pending,
       ...(next.runId === undefined ? {} : { runId: next.runId }),
       rules,

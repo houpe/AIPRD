@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { useEffect, useState } from 'react';
 
 import { installErrorHandlers } from '../../src/analytics/error-tracking';
 import { MatrixLoader } from '../../src/components/MatrixLoader';
@@ -55,6 +56,23 @@ const App = dynamic(() => import('../../src/App').then((m) => m.App), {
   ),
 });
 
+const ProjectPreviewPage = dynamic(
+  () => import('../../src/oneprd/ProjectPreviewPage').then((module) => module.ProjectPreviewPage),
+  { ssr: false },
+);
+
+function isProjectPreviewLocation(): boolean {
+  if (typeof window === 'undefined') return false;
+  const url = new URL(window.location.href);
+  if (!url.searchParams.get('projectId')) return false;
+  return url.pathname === '/' || url.pathname === '/preview' || url.pathname === '/preview/';
+}
+
 export function ClientApp() {
+  const [preview, setPreview] = useState(false);
+  useEffect(() => {
+    setPreview(isProjectPreviewLocation());
+  }, []);
+  if (preview) return <ProjectPreviewPage />;
   return <App />;
 }

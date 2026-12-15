@@ -15,9 +15,6 @@ export interface OneprdEditorText {
   barFlow: string;
   barHistory: string;
   close: string;
-  confirmDiscard: string;
-  /** 关标签/离开项目/浏览器离开时的丢弃确认（区别于面板内的二次确认）。 */
-  leaveConfirm: string;
   save: string;
   saving: string;
   dirty: string;
@@ -63,6 +60,7 @@ export interface OneprdEditorText {
   docIdeal: string;
   docTestCases: string;
   docRisks: string;
+  docPreview: string;
   docCopyMd: string;
   docExportWord: string;
   docShare: string;
@@ -75,6 +73,12 @@ export interface OneprdEditorText {
   statusDraft: string;
   statusConfirmed: string;
   statusQuestion: string;
+  nodeNext: string;
+  edgeInsert: string;
+  edgeRemove: string;
+  flowUndo: string;
+  flowRedo: string;
+  nodeNew: string;
   nodeAdd: string;
   flowSelectHint: string;
   nodeName: string;
@@ -99,6 +103,7 @@ export interface OneprdEditorText {
   zoomIn: string;
   zoomOut: string;
   fitView: string;
+  flowOpen: string;
   flowHint: string;
   layoutReset: string;
 }
@@ -115,8 +120,6 @@ const ZH_CN: OneprdEditorText = {
   barFlow: '流程图',
   barHistory: '版本历史',
   close: '关闭',
-  confirmDiscard: '有未保存的修改，再点一次丢弃',
-  leaveConfirm: '有未保存的需求修改，继续将丢失这些修改，确定吗？',
   save: '保存',
   saving: '保存中…',
   dirty: '未保存',
@@ -162,6 +165,7 @@ const ZH_CN: OneprdEditorText = {
   docIdeal: 'AI 理想态',
   docTestCases: '测试集',
   docRisks: '风险',
+  docPreview: '预览',
   docCopyMd: '复制 Markdown',
   docExportWord: '导出 Word',
   docShare: '分享',
@@ -174,6 +178,12 @@ const ZH_CN: OneprdEditorText = {
   statusDraft: '草稿',
   statusConfirmed: '已确认',
   statusQuestion: '待确认',
+  nodeNext: '添加下一步',
+  edgeInsert: '插入步骤',
+  edgeRemove: '删除连线',
+  flowUndo: '撤销',
+  flowRedo: '重做',
+  nodeNew: '新步骤',
   nodeAdd: '新增节点',
   flowSelectHint: '选中节点后可在这里编辑名称和关联规则。',
   nodeName: '节点名称',
@@ -198,7 +208,8 @@ const ZH_CN: OneprdEditorText = {
   zoomIn: '放大',
   zoomOut: '缩小',
   fitView: '适应',
-  flowHint: '拖空白处平移 · 拖动节点摆位置 · 双击节点或连线标签改名 · 从节点底部圆点拖到另一节点连线',
+  flowOpen: '双击节点进入编辑',
+  flowHint: '双击改名 · 拖圆点连线 · 点连线插入步骤或修改条件',
   layoutReset: '重排',
 };
 
@@ -215,8 +226,6 @@ const ZH_TW: OneprdEditorText = {
   barFlow: '流程圖',
   barHistory: '版本歷史',
   close: '關閉',
-  confirmDiscard: '有未儲存的修改，再點一次捨棄',
-  leaveConfirm: '有未儲存的需求修改，繼續將遺失這些修改，確定嗎？',
   save: '儲存',
   saving: '儲存中…',
   dirty: '未儲存',
@@ -258,6 +267,7 @@ const ZH_TW: OneprdEditorText = {
   docIdeal: 'AI 理想態',
   docTestCases: '測試集',
   docRisks: '風險',
+  docPreview: '預覽',
   docCopyMd: '複製 Markdown',
   docExportWord: '匯出 Word',
   docShare: '分享',
@@ -270,6 +280,12 @@ const ZH_TW: OneprdEditorText = {
   statusDraft: '草稿',
   statusConfirmed: '已確認',
   statusQuestion: '待確認',
+  nodeNext: '新增下一步',
+  edgeInsert: '插入步驟',
+  edgeRemove: '刪除連線',
+  flowUndo: '復原',
+  flowRedo: '重做',
+  nodeNew: '新步驟',
   nodeAdd: '新增節點',
   flowSelectHint: '選取節點後可在這裡編輯名稱與關聯規則。',
   nodeName: '節點名稱',
@@ -294,7 +310,8 @@ const ZH_TW: OneprdEditorText = {
   zoomIn: '放大',
   zoomOut: '縮小',
   fitView: '適應',
-  flowHint: '拖空白處平移 · 拖動節點擺位置 · 雙擊節點或連線標籤改名 · 從節點底部圓點拖到另一節點連線',
+  flowOpen: '雙擊節點進入編輯',
+  flowHint: '雙擊改名 · 拖圓點連線 · 點連線插入步驟或修改條件',
   layoutReset: '重排',
 };
 
@@ -310,8 +327,6 @@ const EN: OneprdEditorText = {
   barFlow: 'Flow',
   barHistory: 'Versions',
   close: 'Close',
-  confirmDiscard: 'Unsaved changes — click again to discard',
-  leaveConfirm: 'There are unsaved requirement changes. Continuing will discard them. Proceed?',
   save: 'Save',
   saving: 'Saving…',
   dirty: 'Unsaved',
@@ -357,6 +372,7 @@ const EN: OneprdEditorText = {
   docIdeal: 'AI ideal state',
   docTestCases: 'Test cases',
   docRisks: 'Risks',
+  docPreview: 'Preview',
   docCopyMd: 'Copy Markdown',
   docExportWord: 'Export Word',
   docShare: 'Share',
@@ -369,6 +385,12 @@ const EN: OneprdEditorText = {
   statusDraft: 'Draft',
   statusConfirmed: 'Confirmed',
   statusQuestion: 'Question',
+  nodeNext: 'Add next step',
+  edgeInsert: 'Insert step',
+  edgeRemove: 'Delete connection',
+  flowUndo: 'Undo',
+  flowRedo: 'Redo',
+  nodeNew: 'New step',
   nodeAdd: 'Add node',
   flowSelectHint: 'Select a node to edit its name and linked rules here.',
   nodeName: 'Node name',
@@ -393,7 +415,8 @@ const EN: OneprdEditorText = {
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
   fitView: 'Fit',
-  flowHint: 'Drag the canvas to pan · drag nodes to move · double-click a node or edge label to rename · drag the dot at a node bottom onto another node to connect',
+  flowOpen: 'Double-click a node to edit',
+  flowHint: 'Double-click to rename · drag a dot to connect · select a connection to insert a step or edit its condition',
   layoutReset: 'Relayout',
 };
 

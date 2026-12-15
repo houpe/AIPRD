@@ -2572,7 +2572,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
         });
         // OD Next 的系统提示由这里组装，输出契约只能在这个尾部补上。
         preparedPromptBundleText = prdRunRead.ok && prdRunRead.run
-          ? `${preparedPrompt.text}\n\n---\n\n${renderOneprdRequirementDirective(prdRunRead.run.preset)}`
+          ? `${preparedPrompt.text}\n\n---\n\n${renderOneprdRequirementDirective(prdRunRead.run.preset, prdRunRead.run)}`
           : preparedPrompt.text;
       } catch (error) {
         removeOdNextTaskInputSnapshotBestEffort(

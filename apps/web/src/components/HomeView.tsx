@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { HOME_COMPOSER_PROMPT_KEY, HOME_COMPOSER_SEED_EVENT, writeHomeComposerDraft } from './home-composer-seed';
 
 import { Dialog, DialogFooter, DialogTitle } from '@open-design/components';
-import type { StudioPresetId } from '@open-design/contracts/studio';
+import type { PrdOptions, StudioPresetId } from '@open-design/contracts/studio';
 import type {
   ApplyResult,
   ChatSessionMode,
@@ -670,6 +670,7 @@ export function HomeView({
     );
   // onePRD：首页只决定「这一发要不要带 oneprd」，预设只影响生成样式。
   const [oneprdEnabled, setOneprdEnabled] = useState(false);
+  const [prdSettings, setPrdSettings] = useState<PrdOptions>({});
   const [oneprdPreset, setOneprdPreset] = useState<StudioPresetId | null>(null);
   // A restored pick counts as user-touched so the async default re-seed effect
   // below does not overwrite it once the catalogue resolves.
@@ -3010,6 +3011,7 @@ export function HomeView({
           ? {
               oneprd: {
                 mode: 'generate' as const,
+                ...prdSettings,
                 ...(oneprdPreset ? { preset: oneprdPreset } : {}),
               },
             }
@@ -3181,6 +3183,8 @@ export function HomeView({
         selectedDesignSystemId={designSystemId}
         onDesignSystemChange={handleDesignSystemChange}
         oneprdEnabled={oneprdEnabled}
+        prdSettings={prdSettings}
+        onPrdSettings={setPrdSettings}
         onOneprdEnabledChange={setOneprdEnabled}
         oneprdPreset={oneprdPreset}
         onOneprdPresetChange={setOneprdPreset}

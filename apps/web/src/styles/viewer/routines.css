@@ -3839,6 +3839,46 @@ html[data-theme='light'] .app :is(.ws-tabs-shell, .ws-body, .df-panel, .df-main,
   align-items: center;
   gap: 6px;
 }
+/* 项目聊天输入条变窄时：+ 保持 36px 圆钮不被压扁盖住右侧；PRD 开关 +
+   设计系统这一组随行收缩，设计系统名字出省略号，不再溢出压到模型切换上。 */
+.composer-row .plus-menu {
+  flex: 0 0 auto;
+}
+.composer-row .project-oneprd-controls {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.composer-row .project-oneprd-controls > * {
+  min-width: 0;
+}
+.composer-row .project-oneprd-controls .oneprd-toggle {
+  flex: 0 0 auto;
+}
+.composer-row .project-oneprd-controls .home-hero__ds-row-picker {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.composer-row .project-oneprd-controls .home-hero__ds-row-trigger {
+  min-width: 0;
+  max-width: 100%;
+}
+.composer-row .project-oneprd-controls .home-hero__ds-row-trigger-icon {
+  flex: 0 0 auto;
+}
+@container (max-width: 430px) {
+  .composer-row .project-oneprd-controls {
+    flex: 0 0 auto;
+    max-width: 100%;
+  }
+  .composer-row .project-oneprd-controls .home-hero__ds-row-picker {
+    flex: 0 0 auto;
+    max-width: 84px;
+  }
+  .composer-row .project-oneprd-controls .home-hero__ds-row-trigger {
+    padding: 0 10px;
+    gap: 4px;
+  }
+}
 button.oneprd-toggle__btn {
   padding: 4px 9px;
   border-radius: var(--radius-pill);
@@ -3859,6 +3899,26 @@ button.oneprd-toggle__btn.is-active {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
   background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel));
 }
+.oneprd-options {
+  width: min(370px, 90vw);
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 13px;
+  white-space: normal;
+  text-align: left;
+}
+.oneprd-options::backdrop { background: rgb(0 0 0 / 30%); }
+.oneprd-options strong { display: block; margin-bottom: 10px; }
+.oneprd-options strong:not(:first-child) { margin-top: 18px; }
+.oneprd-options label { display: flex; align-items: center; gap: 8px; padding: 8px; cursor: pointer; border-radius: 8px; }
+.oneprd-options label:has(:checked) { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.oneprd-options label input[type] { flex: 0 0 15px; width: 15px; height: 15px; margin: 0; padding: 0; accent-color: var(--accent); }
+.oneprd-options small { display: block; color: var(--text-muted); line-height: 1.6; }
+.oneprd-options > div { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.oneprd-options button.oneprd-toggle__btn { float: right; margin-top: 16px; padding: 8px 18px; }
 .project-ds-picker-trigger {
   display: inline-flex;
   align-items: center;

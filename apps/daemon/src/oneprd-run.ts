@@ -1,5 +1,10 @@
 import {
   isStudioPreset,
+  PRD_CHAPTERS,
+  PRD_EXTRAS,
+  STUDIO_LIMITS,
+  type PrdChapter,
+  type PrdExtra,
   parseProjectPrd,
   type PrdBase,
   type PrdRun,
@@ -22,7 +27,7 @@ export function readPrdRun(value: unknown): PrdRunRead {
     return { ok: false, code: 'BAD_REQUEST', message: 'oneprd must be an object' };
   }
   const raw = value as Record<string, unknown>;
-  const allowed = new Set(['mode', 'path', 'base', 'preset']);
+  const allowed = new Set(['mode', 'path', 'base', 'preset', 'approach', 'outputs', 'section']);
   for (const key of Object.keys(raw)) {
     if (!allowed.has(key)) return { ok: false, code: 'BAD_REQUEST', message: `oneprd.${key} is not a known field` };
   }
@@ -31,6 +36,20 @@ export function readPrdRun(value: unknown): PrdRunRead {
     return { ok: false, code: 'BAD_REQUEST', message: 'oneprd.mode must be generate or extract' };
   }
   const run: PrdRun = { mode };
+  const approach = raw['approach'];
+  if (approach !== undefined) {
+    if (approach !== 'direct' && approach !== 'explore' && approach !== 'clarify') {
+      return { ok: false, code: 'BAD_REQUEST', message: 'Invalid oneprd.approach' };
+    }
+    run.approach = approach;
+  }
+  const outputs = raw['outputs'];
+  if (outputs !== undefined) {
+    if (!Array.isArray(outputs) || outputs.length > PRD_EXTRAS.length || !outputs.every((key) => PRD_EXTRAS.includes(key))) {
+      return { ok: false, code: 'BAD_REQUEST', message: 'Invalid oneprd.outputs' };
+    }
+    run.outputs = [...new Set<PrdExtra>(outputs)];
+  }
   if (raw['preset'] !== undefined) {
     const preset = readPreset(raw['preset']);
     if (!preset) return { ok: false, code: 'BAD_REQUEST', message: 'oneprd.preset is not a known preset' };
@@ -45,6 +64,13 @@ export function readPrdRun(value: unknown): PrdRunRead {
     const base = readPrdBase(raw['base']);
     if (!base) return { ok: false, code: 'BAD_REQUEST', message: 'oneprd.base must carry a version id and a content digest' };
     run.base = base;
+  }
+  if (raw['section'] !== undefined) {
+    const section = raw['section'] as PrdChapter;
+    if (!PRD_CHAPTERS.includes(section) || !run.path || !run.base?.versionId || outputs || (approach && approach !== 'direct')) {
+      return { ok: false, code: 'BAD_REQUEST', message: 'oneprd.section requires a known chapter, a versioned HTML page and direct generation' };
+    }
+    run.section = section;
   }
   if (mode === 'extract') {
     // 提取要求整轮对项目只读，而运行时没有硬保证（edit 权限拦不住 shell 写入）。
@@ -91,7 +117,7 @@ export type OneprdPagesRead = { ok: true; pages: OneprdPage[] } | { ok: false; m
  * 只看本轮最终回复的最后一个 oneprd-json 代码块。
  * 被取消或中途截断的回复没有完整围栏，等于没有提案。
  */
-export function parseOneprdPages(finalText: string): OneprdPagesRead {
+export function parseOneprdPages(finalText: string, run?: PrdRun): OneprdPagesRead {
   const text = String(finalText ?? '');
   let block: string | null = null;
   for (const match of text.matchAll(PRD_FENCE_RE)) {
@@ -118,6 +144,17 @@ export function parseOneprdPages(finalText: string): OneprdPagesRead {
     if (!path) return { ok: false, message: 'oneprd page path must be a project-relative HTML path' };
     if (seen.has(path)) return { ok: false, message: `oneprd page ${path} is duplicated` };
     seen.add(path);
+    if (run?.section) {
+      const value = page[run.section];
+      if (pages.length !== 1 || path !== run.path || typeof value !== 'string' || !value.trim()) {
+        return { ok: false, message: 'Missing or mismatched onePRD chapter' };
+      }
+      return { ok: true, pages: [{ path, raw: { [run.section]: value } }] };
+    }
+    for (const key of PRD_EXTRAS) {
+      if (!run?.outputs?.includes(key)) delete page[key];
+      else if (typeof page[key] !== 'string' || page[key].length > STUDIO_LIMITS.text) page[key] = '';
+    }
     try {
       // 用占位 HTML 校验与原型内容无关的形状、编号和引用；落盘时带真实 HTML 再校验一次。
       parseProjectPrd(page, '<html></html>');

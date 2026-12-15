@@ -55,7 +55,11 @@ import type { Dict } from '../i18n/types';
 import { STAGE_ATTACHMENT_EVENT, type StageAttachmentEventDetail } from './ChatComposer';
 import { setPendingDesignSystemCreateEntry } from '../analytics/ds-create-entry';
 import { navigate, registerNavigationGuard } from '../router';
+import { PendingSaves } from '../oneprd/useAutosave';
 import { oneprdEditorText } from '../oneprd/editor-i18n';
+import { oneprdPreviewUrl } from '../oneprd/preview-url';
+import { FileText, Workflow } from 'lucide-react';
+import { ProjectRequirements } from '../oneprd/ProjectRequirements';
 import { downloadDesignSystemArchive, downloadProjectArchive } from '../runtime/exports';
 import { finalizeBrandProject } from '../runtime/brands';
 import { deriveFileOps, type FileOpEntry } from '../runtime/file-ops';
@@ -77,6 +81,7 @@ import {
   appendResourceQuery,
   currentWorkspaceAccountGeneration,
   workspaceIdentityCacheKey,
+  workspaceResourceUrl,
 } from '../collab/workspace-identity';
 import {
   DesignKitView,
@@ -312,6 +317,7 @@ interface Props {
   onRemovePreviewComment?: (commentId: string) => Promise<boolean>;
   onReorderPreviewComment?: (commentId: string, sortKey: number) => Promise<void>;
   onSendBoardCommentAttachments?: (attachments: ChatCommentAttachment[], images?: File[]) => Promise<CommentSendResult> | CommentSendResult;
+  onElementEdit?: (prompt: string, draft: boolean) => Promise<boolean>;
   onBrandExtractionStopRequest?: () => void;
   onRequestBrowserUsePrompt?: (prompt: string) => void;
   onPluginFolderAgentAction?: (
@@ -510,6 +516,10 @@ function shouldKeepCurrentSketchState(
 }
 
 export const DESIGN_FILES_TAB = '__design_files__';
+const projectViews = [
+  { id: '__oneprd_doc__', view: 'doc', label: 'barDoc', icon: FileText },
+  { id: '__oneprd_flow__', view: 'flow', label: 'barFlow', icon: Workflow },
+] as const;
 export const DESIGN_SYSTEM_TAB = '__design_system__';
 
 // Module-level default so a caller that omits `previewComments` doesn't mint
@@ -1399,6 +1409,7 @@ export function FileWorkspace({
   onRemovePreviewComment,
   onReorderPreviewComment,
   onSendBoardCommentAttachments,
+  onElementEdit,
   onBrandExtractionStopRequest,
   onRequestBrowserUsePrompt,
   onPluginFolderAgentAction,
@@ -1492,6 +1503,11 @@ export function FileWorkspace({
   const [activeTab, setActiveTab] = useState<string>(
     tabsState.active ?? defaultRootTab,
   );
+  const projectView = projectViews.find((item) => item.id === activeTab);
+  const [editRequest, setEditRequest] = useState<{ path: string; view: 'doc' | 'flow'; nodeId?: string }>();
+  useEffect(() => {
+    if (editRequest && activeTab !== editRequest.path) setEditRequest(undefined);
+  }, [activeTab, editRequest]);
   // `materializationPending` can briefly become true again while the router
   // commits a file-tab URL. Once this project has rendered real workspace
   // content, that transient revalidation must not tear down retained viewers:
@@ -1648,10 +1664,8 @@ export function FileWorkspace({
     if (handler) manualEditExitHandlersRef.current.set(fileName, handler);
     else manualEditExitHandlersRef.current.delete(fileName);
   }, []);
-  // onePRD 草稿的未保存标记（按文件）：关标签要确认，离开项目/刷新要拦。
+  const pendingSaves = useRef(new Map<string, () => Promise<boolean>>());
   const [oneprdDirtyFiles, setOneprdDirtyFiles] = useState<Set<string>>(() => new Set());
-  const oneprdDirtyFilesRef = useRef(oneprdDirtyFiles);
-  oneprdDirtyFilesRef.current = oneprdDirtyFiles;
   const handleOneprdDirtyChange = useCallback((fileName: string, dirty: boolean) => {
     setOneprdDirtyFiles((current) => {
       if (current.has(fileName) === dirty) return current;
@@ -1704,33 +1718,27 @@ export function FileWorkspace({
       window.removeEventListener('beforeunload', warnBeforeUnload);
     };
   }, [protectedHtmlViewerFileNames.size, settleProtectedManualEdits]);
-  // onePRD 草稿未保存时：应用内离开项目（导航守卫）和浏览器离开（beforeunload）都要拦。
-  useEffect(() => {
-    if (oneprdDirtyFiles.size === 0) return;
-    const unregisterNavigationGuard = registerNavigationGuard(() => {
-      if (oneprdDirtyFilesRef.current.size === 0) return true;
-      return confirm(oneprdEditorText(locale).leaveConfirm);
-    });
-    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warnBeforeUnload);
-    return () => {
-      unregisterNavigationGuard();
-      window.removeEventListener('beforeunload', warnBeforeUnload);
-    };
-  }, [oneprdDirtyFiles.size, locale]);
+  async function flushPending() {
+    for (const [path, flush] of pendingSaves.current) {
+      if (!await flush()) {
+        setLauncherToast({ tone: 'error', message: path + ' · ' + oneprdEditorText(locale).saveFailed });
+        return false;
+      }
+    }
+    return true;
+  }
 
   function afterActiveManualEditSettles(action: () => void) {
     const sourceTab = activeTabRef.current;
     const exit = manualEditExitHandlersRef.current.get(sourceTab);
-    if (!exit) {
+    if (!exit && !pendingSaves.current.size) {
       action();
       return;
     }
     const sequence = ++requestedActivationSequenceRef.current;
-    const pending = settleManualEdit(sourceTab);
+    const pending = pendingSaves.current.size
+      ? flushPending().then(ok => ok && settleManualEdit(sourceTab))
+      : settleManualEdit(sourceTab);
     void pending.then((ok) => {
       if (
         ok
@@ -2146,6 +2154,7 @@ export function FileWorkspace({
     const latestPersistedTabs = tabsStateRef.current.tabs;
     if (
       activeTab === DESIGN_FILES_TAB
+      || projectView
       || activeTab === DESIGN_SYSTEM_TAB
     ) return;
     if (isBrowserTabId(activeTab)) {
@@ -2351,8 +2360,8 @@ export function FileWorkspace({
       setPersistedActive(designSystemProject ? DESIGN_SYSTEM_TAB : DESIGN_FILES_TAB);
       return;
     }
-    if (tabId === DESIGN_FILES_TAB) {
-      setPersistedActive(DESIGN_FILES_TAB);
+    if (tabId === DESIGN_FILES_TAB || projectViews.some((item) => item.id === tabId)) {
+      setPersistedActive(tabId);
       return;
     }
     if (isBrowserTabId(tabId)) {
@@ -2394,7 +2403,7 @@ export function FileWorkspace({
 
   function closeActiveWorkspaceTab() {
     if (!workspaceTabIds.includes(activeTab)) return;
-    if (activeTab === DESIGN_FILES_TAB || activeTab === DESIGN_SYSTEM_TAB) return;
+    if (activeTab === DESIGN_FILES_TAB || activeTab === DESIGN_SYSTEM_TAB || projectView) return;
     if (isBrowserTabId(activeTab)) {
       closeBrowserTab(activeTab);
       return;
@@ -2422,7 +2431,7 @@ export function FileWorkspace({
   }
 
   function closeTab(name: string) {
-    if (activeTabRef.current === name && manualEditExitHandlersRef.current.has(name)) {
+    if (pendingSaves.current.has(name) || (activeTabRef.current === name && manualEditExitHandlersRef.current.has(name))) {
       afterActiveManualEditSettles(() => performCloseTab(name));
       return;
     }
@@ -2447,7 +2456,6 @@ export function FileWorkspace({
     const isPending = sketchEntry && !sketchEntry.persisted;
     const hasUnsavedStrokes = sketchEntry && (sketchEntry.dirty || !sketchEntry.persisted);
     if (hasUnsavedStrokes && !confirm(t('sketch.closeConfirm'))) return;
-    if (oneprdDirtyFilesRef.current.has(name) && !confirm(oneprdEditorText(locale).leaveConfirm)) return;
     if (isPending) {
       setSketches((curr) => {
         const next = { ...curr };
@@ -3526,7 +3534,8 @@ export function FileWorkspace({
   }, [activeTab, liveArtifactEntries]);
 
   const activeTabHasRenderableSurface =
-    (activeTab === DESIGN_SYSTEM_TAB && Boolean(designSystemProject))
+    Boolean(projectView)
+    || (activeTab === DESIGN_SYSTEM_TAB && Boolean(designSystemProject))
     || (isBrowserTabId(activeTab) && browserTabs.some((tab) => tab.id === activeTab))
     || isTerminalTabId(activeTab)
     || (isSideChatTabId(activeTab) && Boolean(chatConfig) && Boolean(chatAgentsById))
@@ -3601,6 +3610,7 @@ export function FileWorkspace({
       onRemovePreviewComment={onRemovePreviewComment}
       onReorderPreviewComment={onReorderPreviewComment}
       onSendBoardCommentAttachments={onSendBoardCommentAttachments}
+      onElementEdit={onElementEdit}
       onBrandExtractionStopRequest={
         file.name === 'brand.html' ? onBrandExtractionStopRequest : undefined
       }
@@ -3643,6 +3653,7 @@ export function FileWorkspace({
       onRetainActivityChange={handleHtmlViewerRetainActivityChange}
       onManualEditExitHandlerChange={handleManualEditExitHandlerChange}
       onOneprdDirtyChange={handleOneprdDirtyChange}
+      oneprdRequest={editRequest?.path === file.name ? editRequest : undefined}
       manualEditEntryAllowed={
         protectedHtmlViewerFileNames.size === 0 || protectedHtmlViewerFileNames.has(file.name)
       }
@@ -3774,7 +3785,7 @@ export function FileWorkspace({
   const workspaceTabIds = useMemo(() => {
     const ids: string[] = [];
     if (designSystemProject) ids.push(DESIGN_SYSTEM_TAB);
-    ids.push(DESIGN_FILES_TAB);
+    ids.push(DESIGN_FILES_TAB, ...projectViews.map((item) => item.id));
     for (const entry of visibleOrderedWorkspaceTabs) {
       ids.push(entry.kind === 'browser' ? entry.browserTab.id : entry.name);
     }
@@ -3799,6 +3810,16 @@ export function FileWorkspace({
     close(key: string) {
       if (isBrowserTabId(key)) closeBrowserTab(key);
       else closeTab(key);
+    },
+    async rename(key: string, nextName: string) {
+      if (viewerOnly) return false;
+      try {
+        const renamed = await handleRename(key, nextName);
+        return Boolean(renamed);
+      } catch (error) {
+        alert(error instanceof Error ? error.message : String(error));
+        return false;
+      }
     },
     dragStart(key: string, event: ReactDragEvent<HTMLDivElement>) {
       event.dataTransfer.effectAllowed = 'move';
@@ -3846,6 +3867,7 @@ export function FileWorkspace({
       handlers = {
         onActivate: () => tabItemActionsRef.current.activate(key),
         onClose: () => tabItemActionsRef.current.close(key),
+        onRename: (nextName) => tabItemActionsRef.current.rename(key, nextName),
         onDragStart: (event) => tabItemActionsRef.current.dragStart(key, event),
         onDragOver: (event) => tabItemActionsRef.current.dragOver(key, event),
         onDragLeave: () => tabItemActionsRef.current.dragLeave(key),
@@ -4253,6 +4275,39 @@ export function FileWorkspace({
             </span>
             <span className="ws-tab-label">{designFilesTabLabel}</span>
           </button>
+          {!initialMaterializationPending && projectViews.map(({ id, label, icon: TabIcon }) => (
+            <button key={id} type="button" role="tab" aria-selected={activeTab === id}
+              className={activeTab === id ? 'ws-tab active' : 'ws-tab'}
+              onClick={() => focusWorkspaceTab(id)}>
+              <span className="tab-icon" aria-hidden><TabIcon size={14} /></span>
+              <span className="ws-tab-label">{oneprdEditorText(locale)[label]}</span>
+            </button>
+          ))}
+          {!initialMaterializationPending ? (
+            <button
+              type="button"
+              className="ws-tab oneprd-preview-tab"
+              data-testid="workspace-oneprd-preview"
+              title={oneprdEditorText(locale).docPreview}
+              onClick={async () => {
+                if (pendingSaves.current.size && !await flushPending()) return;
+                const base = oneprdPreviewUrl({
+                  origin: window.location.origin,
+                  projectId,
+                  projectName,
+                  path: /\.html?$/i.test(activeTab) ? activeTab : '',
+                });
+                window.open(
+                  workspaceContext ? workspaceResourceUrl(base, workspaceContext) : base,
+                  '_blank',
+                  'noopener,noreferrer',
+                );
+              }}
+            >
+              <span className="tab-icon" aria-hidden><Icon name="eye" size={14} /></span>
+              <span className="ws-tab-label">{oneprdEditorText(locale).docPreview}</span>
+            </button>
+          ) : null}
           {!initialMaterializationPending ? visibleOrderedWorkspaceTabs.map((entry) => {
             if (entry.kind === 'browser') {
               const browserTab = entry.browserTab;
@@ -4325,6 +4380,14 @@ export function FileWorkspace({
                 onClose={handlers.onClose}
                 kind={kind}
                 liveArtifact={liveArtifact}
+                renameName={
+                  !viewerOnly && !isTerminal && !isSideChat && !liveArtifact ? name : undefined
+                }
+                onRename={
+                  !viewerOnly && !isTerminal && !isSideChat && !liveArtifact
+                    ? handlers.onRename
+                    : undefined
+                }
                 draggable={persistedTabs.includes(name)}
                 dragging={draggedTabName === name}
                 dragOverEdge={
@@ -4442,6 +4505,7 @@ export function FileWorkspace({
           <span>{readonlyNotice}</span>
         </div>
       ) : null}
+      <PendingSaves.Provider value={pendingSaves.current}>
       <div className="ws-body">
         {/* Banner moved into DesignFilesPanel for the Design Files tab so
             single-click preview (which keeps activeTab on DESIGN_FILES_TAB)
@@ -4520,6 +4584,14 @@ export function FileWorkspace({
             onUploadFiles={noop}
             onPaste={noop}
             onNewSketch={noop}
+          />
+        ) : projectView ? (
+          <ProjectRequirements key={projectId} refreshKey={filesRefreshKey} flushPending={flushPending} projectId={projectId} projectName={projectName}
+            view={projectView.view} files={visibleFiles} dirty={oneprdDirtyFiles} viewerOnly={viewerOnly}
+            onOpen={(path, view, nodeId) => {
+              if (view) setEditRequest({ path, view, nodeId });
+              openFile(path);
+            }}
           />
         ) : activeTab === DESIGN_SYSTEM_TAB && designSystemProject ? (
           <DesignSystemProjectPanel
@@ -4825,6 +4897,7 @@ export function FileWorkspace({
           </div>
         ) : null}
       </div>
+      </PendingSaves.Provider>
       {!initialMaterializationPending ? <PageCreatorDialog
         open={pageCreatorOpen}
         t={t}
@@ -8657,6 +8730,7 @@ function PageCreatorDialog({
 interface WorkspaceTabItemHandlers {
   onActivate: () => void;
   onClose: () => void;
+  onRename: (nextName: string) => Promise<boolean>;
   onDragStart: (event: ReactDragEvent<HTMLDivElement>) => void;
   onDragOver: (event: ReactDragEvent<HTMLDivElement>) => void;
   onDragLeave: () => void;
@@ -8678,6 +8752,8 @@ const Tab = memo(function Tab({
   iconNameOverride,
   syncBadge,
   liveArtifact,
+  renameName,
+  onRename,
   draggable = false,
   dragging = false,
   dragOverEdge,
@@ -8701,6 +8777,9 @@ const Tab = memo(function Tab({
    *  with an animated downloading/uploading badge while set. */
   syncBadge?: FileSyncBadgeState | null;
   liveArtifact?: LiveArtifactWorkspaceEntry;
+  /** Actual file path for rename; omitted on non-file tabs. */
+  renameName?: string;
+  onRename?: (nextName: string) => Promise<boolean>;
   draggable?: boolean;
   dragging?: boolean;
   dragOverEdge?: TabDropEdge | null;
@@ -8719,7 +8798,84 @@ const Tab = memo(function Tab({
     : null;
   const tabTitle = title ?? (meta ? `${label} ${meta}` : label);
   const tabTooltip = syncBadgeLabel ? `${tabTitle} · ${syncBadgeLabel}` : tabTitle;
+  const canRename = Boolean(onRename && renameName);
+  const renameSlash = renameName ? renameName.lastIndexOf('/') : -1;
+  const renameDir = renameSlash >= 0 ? renameName!.slice(0, renameSlash + 1) : '';
+  const renameBase = renameSlash >= 0 ? renameName!.slice(renameSlash + 1) : renameName ?? '';
+  const { stem: renameStem, extension: renameExtension } = splitFileNameForRename(renameBase);
+  const [renaming, setRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renameSaving, setRenameSaving] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const tabMenuRef = useRef<HTMLDivElement | null>(null);
+  const skipRenameBlurRef = useRef(false);
+
+  useEffect(() => {
+    if (!renaming) return;
+    const input = renameInputRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }, [renaming]);
+
+  useEffect(() => {
+    if (!menuPos) return undefined;
+    const closeOutside = (event: PointerEvent) => {
+      if (tabMenuRef.current?.contains(event.target as Node)) return;
+      setMenuPos(null);
+    };
+    const closeOnKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuPos(null);
+    };
+    const closeMenu = () => setMenuPos(null);
+    window.addEventListener('pointerdown', closeOutside);
+    window.addEventListener('keydown', closeOnKey);
+    window.addEventListener('resize', closeMenu);
+    window.addEventListener('scroll', closeMenu, true);
+    return () => {
+      window.removeEventListener('pointerdown', closeOutside);
+      window.removeEventListener('keydown', closeOnKey);
+      window.removeEventListener('resize', closeMenu);
+      window.removeEventListener('scroll', closeMenu, true);
+    };
+  }, [menuPos]);
+
+  const beginRename = () => {
+    if (!canRename) return;
+    setMenuPos(null);
+    skipRenameBlurRef.current = false;
+    setRenameDraft(renameStem);
+    setRenaming(true);
+  };
+
+  const commitRename = async () => {
+    if (!onRename || !renameName || renameSaving) return;
+    const nextStem = renameDraft.trim();
+    if (!nextStem) {
+      setRenaming(false);
+      return;
+    }
+    // 只改主文件名：扩展名（含 .sketch.json）固定保留，避免改名顺手把格式改掉。
+    const nextName = `${renameDir}${nextStem}${renameExtension}`;
+    if (nextName === renameName) {
+      setRenaming(false);
+      return;
+    }
+    setRenameSaving(true);
+    const ok = await onRename(nextName);
+    setRenameSaving(false);
+    if (ok) setRenaming(false);
+    else renameInputRef.current?.focus();
+  };
+
+  const cancelRename = () => {
+    skipRenameBlurRef.current = true;
+    setRenaming(false);
+  };
+
   return (
+    <>
     <div
       className={[
         'ws-tab',
@@ -8734,19 +8890,35 @@ const Tab = memo(function Tab({
       ].filter(Boolean).join(' ')}
       onClick={onActivate}
       onKeyDown={(e) => {
+        if (canRename && e.key === 'F2') {
+          e.preventDefault();
+          beginRename();
+          return;
+        }
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onActivate();
         }
       }}
+      onContextMenu={canRename ? (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        setMenuPos({ x: event.clientX, y: event.clientY });
+      } : undefined}
+      onDoubleClick={canRename && !renaming ? (event) => {
+        if ((event.target as HTMLElement).closest('.ws-tab-close')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        beginRename();
+      } : undefined}
       role="tab"
       aria-selected={active}
       tabIndex={0}
       title={tabTooltip}
       data-tooltip={tabTooltip}
       data-tooltip-placement="bottom"
-      draggable={draggable}
-      onDragStart={draggable ? onDragStart : undefined}
+      draggable={draggable && !renaming}
+      onDragStart={draggable && !renaming ? onDragStart : undefined}
       onDragOver={draggable ? onDragOver : undefined}
       onDragLeave={draggable ? onDragLeave : undefined}
       onDrop={draggable ? onDrop : undefined}
@@ -8762,7 +8934,43 @@ const Tab = memo(function Tab({
         </span>
       ) : null}
       <span className="ws-tab-text">
-        <span className="ws-tab-label">{label}</span>
+        {renaming ? (
+          <span className="ws-tab-rename-field">
+            <input
+              ref={renameInputRef}
+              className="ws-tab-rename-input"
+              aria-label={t('common.rename')}
+              value={renameDraft}
+              disabled={renameSaving}
+              onChange={(e) => setRenameDraft(e.target.value)}
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              onBlur={() => {
+                if (skipRenameBlurRef.current) {
+                  skipRenameBlurRef.current = false;
+                  return;
+                }
+                void commitRename();
+              }}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  cancelRename();
+                }
+              }}
+            />
+            {renameExtension ? (
+              <span className="ws-tab-rename-ext" aria-hidden="true">{renameExtension}</span>
+            ) : null}
+          </span>
+        ) : (
+          <span className="ws-tab-label">{label}</span>
+        )}
         {meta ? <span className="ws-tab-meta">{meta}</span> : null}
       </span>
       {liveArtifact ? (
@@ -8790,6 +8998,35 @@ const Tab = memo(function Tab({
         </button>
       ) : null}
     </div>
+    {menuPos && canRename && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            ref={tabMenuRef}
+            className="ws-tab-context-menu"
+            role="menu"
+            style={{
+              left: Math.max(8, Math.min(menuPos.x, window.innerWidth - 156)),
+              top: Math.max(8, Math.min(menuPos.y, window.innerHeight - 44)),
+            }}
+            onContextMenu={(event) => event.preventDefault()}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="ws-tab-context-menu__item"
+              onClick={() => {
+                setMenuPos(null);
+                beginRename();
+              }}
+            >
+              <Icon name="edit" size={13} />
+              <span>{t('common.rename')}</span>
+            </button>
+          </div>,
+          document.body,
+        )
+      : null}
+    </>
   );
 });
 
@@ -8983,6 +9220,16 @@ function orderWorkspaceTabs(
 
 function isSketchName(name: string): boolean {
   return isSketchJsonFileName(name);
+}
+
+function splitFileNameForRename(name: string): { stem: string; extension: string } {
+  const sketchExt = '.sketch.json';
+  if (isSketchName(name) && name.length > sketchExt.length) {
+    return { stem: name.slice(0, -sketchExt.length), extension: sketchExt };
+  }
+  const dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot === name.length - 1) return { stem: name, extension: '' };
+  return { stem: name.slice(0, dot), extension: name.slice(dot) };
 }
 
 function parentDirForProjectFile(name: string): string {

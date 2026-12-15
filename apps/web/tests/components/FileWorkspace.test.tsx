@@ -34,6 +34,7 @@ import {
 } from '../../src/components/ProjectView';
 import {
   fetchProjectFileText,
+  renameProjectFile,
   uploadProjectFiles,
   writeProjectTextFile,
   fetchProjectFolders,
@@ -78,6 +79,7 @@ vi.mock('../../src/providers/registry', async () => {
     uploadProjectFiles: vi.fn(),
     writeProjectBase64File: vi.fn(),
     writeProjectTextFile: vi.fn(),
+    renameProjectFile: vi.fn(),
     fetchProjectFolders: vi.fn().mockResolvedValue([]),
   };
 });
@@ -236,6 +238,7 @@ vi.mock('../../src/components/DesignFilesPanel', async () => {
 const mockedFetchProjectFileText = vi.mocked(fetchProjectFileText);
 const mockedUploadProjectFiles = vi.mocked(uploadProjectFiles);
 const mockedWriteProjectTextFile = vi.mocked(writeProjectTextFile);
+const mockedRenameProjectFile = vi.mocked(renameProjectFile);
 const chatCss = readFileSync(join(process.cwd(), 'src/styles/chat.css'), 'utf8');
 const routinesCss = readFileSync(join(process.cwd(), 'src/styles/viewer/routines.css'), 'utf8');
 
@@ -2808,7 +2811,7 @@ describe('FileWorkspace launcher tab creation', () => {
     expect(screen.getByTestId('design-files-tab')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('design-files-empty')).toBeTruthy();
     expect(screen.queryByText(/Open a file from/i)).toBeNull();
-    expect(renderedTabLabels()).toEqual(['Design Files']);
+    expect(renderedTabLabels()).toEqual(['Design Files', 'PRD doc', 'Flow']);
   });
 
   it('hides terminal creation while keeping browser creation available', () => {
@@ -2872,6 +2875,8 @@ describe('FileWorkspace launcher tab creation', () => {
     // the rendered tab list rather than a dropdown trigger sitting outside it.
     expect(renderedTabLabels()).toEqual([
       'Design Files',
+      'PRD doc',
+      'Flow',
       'Browser',
       'New Terminal',
       'Side chat',
@@ -5120,5 +5125,49 @@ describe('FileWorkspace empty-project generation contract', () => {
     );
 
     expect(screen.queryByTestId('preview-run-status')).toBeNull();
+  });
+});
+
+
+it('renames a file tab from its right-click menu and keeps the active tab on the new name', async () => {
+  const onTabsStateChange = vi.fn();
+  const onRefreshFiles = vi.fn();
+  mockedRenameProjectFile.mockResolvedValue({ file: workspaceFile('renamed.html'), oldName: 'home.html', newName: 'renamed.html' });
+  render(
+    <FileWorkspace
+      projectId="project-1"
+      projectKind="prototype"
+      files={[workspaceFile('home.html'), workspaceFile('about.html')]}
+      liveArtifacts={[]}
+      onRefreshFiles={onRefreshFiles}
+      isDeck={false}
+      tabsState={{ tabs: ['home.html', 'about.html'], active: 'home.html' }}
+      onTabsStateChange={onTabsStateChange}
+    />,
+  );
+  const tab = screen.getAllByRole('tab').find((node) => node.textContent?.includes('home.html'));
+  expect(tab).toBeTruthy();
+  fireEvent.contextMenu(tab!, { clientX: 100, clientY: 80 });
+  const renameItem = await screen.findByRole('menuitem', { name: /重命名|Rename/i });
+  fireEvent.click(renameItem);
+  const input = within(tab!).getByRole('textbox') as HTMLInputElement;
+  expect(input.value).toBe('home');
+  expect(within(tab!).getByText('.html')).toBeTruthy();
+  fireEvent.change(input, { target: { value: 'renamed' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => {
+    expect(mockedRenameProjectFile.mock.calls[0]?.slice(0, 3)).toEqual([
+      'project-1',
+      'home.html',
+      'renamed.html',
+    ]);
+  });
+  await waitFor(() => {
+    expect(onTabsStateChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tabs: ['renamed.html', 'about.html'],
+        active: 'renamed.html',
+      }),
+    );
   });
 });

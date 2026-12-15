@@ -1,6 +1,6 @@
 // PRD 文档的 Word 导出：生成 Word 兼容的单文件 HTML（.doc），章节与「复制 Markdown」一致。
 import type { ProjectPrd } from '@open-design/contracts/studio';
-import { PRD_STATUS_LABEL } from '@open-design/contracts/studio';
+import { PRD_EXTRAS, PRD_LABELS, PRD_STATUS_LABEL } from '@open-design/contracts/studio';
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (ch) =>
@@ -34,5 +34,6 @@ export function prdWordHtml(prd: ProjectPrd): string {
     `<h2>AI 理想态</h2><p>${multiline(prd.ideal)}</p>` +
     `<h2>测试集</h2><p>${multiline(prd.testCases)}</p>` +
     `<h2>风险</h2><p>${multiline(prd.risks)}</p>` +
+    PRD_EXTRAS.map((key) => prd[key] ? '<h2>' + PRD_LABELS[key] + '</h2><p>' + multiline(prd[key]) + '</p>' : '').join('') +
     '</body></html>';
 }

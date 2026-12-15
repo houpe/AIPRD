@@ -4,29 +4,22 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FileWorkspace } from '../../src/components/FileWorkspace';
+import { writeProjectTextFile } from '../../src/providers/registry';
 import { navigate } from '../../src/router';
 import type { OpenTabsState, ProjectFile } from '../../src/types';
 
-// FileViewer 测试桩：只暴露「上抛 onePRD 脏状态」的按钮，隔离掉真实预览/iframe。
+const write = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('../../src/components/FileViewer', async () => {
   const React = await import('react');
-  const FileViewer = ({ file, onOneprdDirtyChange }: {
-    file: ProjectFile;
-    onOneprdDirtyChange?: (fileName: string, dirty: boolean) => void;
-  }) => React.createElement(
-    'div',
-    { 'data-testid': `viewer-${file.name}` },
-    React.createElement(
-      'button',
-      { type: 'button', 'data-testid': `dirty-${file.name}`, onClick: () => onOneprdDirtyChange?.(file.name, true) },
-      `dirty ${file.name}`,
-    ),
-    React.createElement(
-      'button',
-      { type: 'button', 'data-testid': `clean-${file.name}`, onClick: () => onOneprdDirtyChange?.(file.name, false) },
-      `clean ${file.name}`,
-    ),
-  );
+  const { useAutosave } = await import('../../src/oneprd/useAutosave');
+  function FileViewer({ file }: { file: ProjectFile }) {
+    const [dirty, setDirty] = React.useState(false);
+    useAutosave(file.name, dirty, dirty, write);
+    return <div data-testid={'viewer-' + file.name}>
+      <button data-testid={'dirty-' + file.name} onClick={() => setDirty(true)}>编辑</button>
+      <button data-testid={'clean-' + file.name} onClick={() => setDirty(false)}>撤销</button>
+    </div>;
+  }
   return {
     FileViewer,
     LiveArtifactViewer: () => null,
@@ -90,31 +83,48 @@ afterEach(() => {
 });
 
 describe('FileWorkspace onePRD 草稿退出保护', () => {
-  it('关闭含脏草稿的标签页被取消时保留标签、不提交标签变更', async () => {
+  it('无标题文档切到流程图前自动保存正文', async () => {
     const confirm = vi.fn(() => false);
     vi.stubGlobal('confirm', confirm);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.endsWith('/pages') ? { pages: [] } : [])));
+    vi.mocked(writeProjectTextFile).mockResolvedValueOnce(file('oneprd-documents.json'));
+    renderWorkspace(single('index.html'));
+    fireEvent.click(await screen.findByRole('tab', { name: /PRD/ }));
+    const create = await screen.findByRole('button', { name: /新建文档|New document/ });
+    await waitFor(() => expect(create.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(create);
+    fireEvent.change(screen.getByPlaceholderText('Markdown'), { target: { value: '待保存内容' } });
+    const flow = screen.getByRole('tab', { name: /流程图|Flow/ });
+    fireEvent.click(flow);
+    await waitFor(() => expect(screen.queryByPlaceholderText('Markdown')).toBeNull());
+    expect(confirm).not.toHaveBeenCalled();
+    expect(JSON.parse(vi.mocked(writeProjectTextFile).mock.calls[0]![2])[0]).toMatchObject({ body: '待保存内容' });
+  });
+
+  it('关闭标签时保存失败保留标签并显示文件名', async () => {
+    write.mockResolvedValueOnce(false);
     const onTabs = renderWorkspace(single('index.html'));
-    await act(async () => { fireEvent.click(screen.getByTestId('dirty-index.html')); });
+    fireEvent.click(await screen.findByTestId('dirty-index.html'));
     onTabs.mockClear();
     fireEvent.click(within(screen.getByRole('tab', { name: /index\.html/ })).getByRole('button'));
-    expect(confirm).toHaveBeenCalled();
+    expect((await screen.findByRole('alert')).textContent).toContain('index.html');
     expect(onTabs).not.toHaveBeenCalled();
   });
 
-  it('关闭含脏草稿的标签页被确认后真正移除标签', async () => {
+  it('关闭标签时保存成功才真正移除标签', async () => {
     const confirm = vi.fn(() => true);
     vi.stubGlobal('confirm', confirm);
     const onTabs = renderWorkspace(single('index.html'));
     await act(async () => { fireEvent.click(screen.getByTestId('dirty-index.html')); });
     onTabs.mockClear();
     fireEvent.click(within(screen.getByRole('tab', { name: /index\.html/ })).getByRole('button'));
-    expect(confirm).toHaveBeenCalled();
-    expect(onTabs).toHaveBeenCalledWith({ tabs: [], active: null });
+    await waitFor(() => expect(onTabs).toHaveBeenCalledWith({ tabs: [], active: null }));
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
   });
 
-  it('脏草稿时应用内导航先被拦截，确认后才放行', async () => {
-    const confirm = vi.fn(() => false);
-    vi.stubGlobal('confirm', confirm);
+  it('离开项目时保存失败保留草稿，重试成功后放行', async () => {
+    write.mockResolvedValueOnce(false);
     renderWorkspace(single('index.html'));
     await act(async () => { fireEvent.click(screen.getByTestId('dirty-index.html')); });
 
@@ -125,7 +135,6 @@ describe('FileWorkspace onePRD 草稿退出保护', () => {
     await waitFor(() => expect(onCancel).toHaveBeenCalledWith('guard_rejected'));
     expect(onCommit).not.toHaveBeenCalled();
 
-    confirm.mockReturnValue(true);
     const onCommitAllowed = vi.fn();
     navigate(target, { onCommit: onCommitAllowed });
     await waitFor(() => expect(onCommitAllowed).toHaveBeenCalled());

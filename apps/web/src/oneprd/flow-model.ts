@@ -1,5 +1,5 @@
 // 流程图与规则新建的纯函数：Studio 目录即将下线，oneprd 自带一份。
-import { STUDIO_LIMITS } from '@open-design/contracts/studio';
+import { PRD_LABELS, STUDIO_LIMITS } from '@open-design/contracts/studio';
 import type { ProjectPrd, StudioRule } from '@open-design/contracts/studio';
 
 export const NODE_SIZE = { width: 176, height: 60 } as const;
@@ -12,12 +12,12 @@ const LAYER_GAP = 36;
 const GAP_X = 72;
 const PAD = 24;
 
-export type FlowNode = { id: string; label: string; ruleIds: string[] };
-export type FlowEdge = { from: string; to: string; label: string };
+export type FlowNode = ProjectPrd['nodes'][number];
+export type FlowEdge = ProjectPrd['edges'][number];
 export type NodeKind = 'start' | 'end' | 'normal';
 export type PositionedNode = FlowNode & { x: number; y: number; layer: number; kind: NodeKind };
 /** corridor＝这条边分到的层间通道编号，组件按它给标签留行。 */
-export type PositionedEdge = FlowEdge & { corridor: number | null };
+export type PositionedEdge = FlowEdge & { corridor: number | null; source: FlowEdge };
 
 export function anchorFits(anchor: string): boolean {
   return anchor.length > 0 && anchor.length <= ANCHOR_MAX;
@@ -40,7 +40,7 @@ export function createRule(rules: readonly StudioRule[], anchor: string): Studio
 export function graphLayout(
   nodes: readonly FlowNode[],
   edges: readonly FlowEdge[],
-): { nodes: PositionedNode[]; edges: FlowEdge[] } {
+): { nodes: PositionedNode[]; edges: PositionedEdge[] } {
   const ids = new Set(nodes.map((node) => node.id));
   const valid = edges.filter((edge) => ids.has(edge.from) && ids.has(edge.to) && edge.from !== edge.to);
   const outgoing = new Map<string, string[]>();
@@ -68,7 +68,7 @@ export function graphLayout(
   }
   let maxDepth = 0;
   for (const value of depth.values()) maxDepth = Math.max(maxDepth, value);
-  const tail = maxDepth + 1;
+  const tail = depth.size ? maxDepth + 1 : 0;
   // 每条带标签的边挑一个它跨过的层间通道，选负载最轻、其次离中段最近的那个；
   // 通道按分到的标签数加高，一个标签占一行，标签就不会叠在一起或压到节点。
   const load = new Array<number>(Math.max(maxDepth, 0)).fill(0);
@@ -83,6 +83,7 @@ export function graphLayout(
     const candidates: number[] = [];
     for (let budget = low; budget < high && budget < maxDepth; budget += 1) candidates.push(budget);
     if (candidates.length === 0 && maxDepth > 0) candidates.push(Math.min(low, maxDepth - 1));
+    if (!candidates.length) return;
     const middle = low === high ? low : (low + high - 1) / 2;
     const chosen = candidates.reduce((best, current) =>
       load[current]! < load[best]! ||
@@ -131,27 +132,47 @@ export function graphLayout(
       kind,
     };
   });
-  return { nodes: placed, edges: valid.map((edge, index) => ({ ...edge, corridor: corridorOf.get(index) ?? null })) };
+  return { nodes: placed, edges: valid.map((edge, index) => ({ ...edge, source: edge, corridor: corridorOf.get(index) ?? null })) };
 }
 
 // 只把规则文字交给模型，HTML 源码不进去。
-export function buildSyncPrompt(next: { rules: readonly StudioRule[] }, ruleIds: readonly string[]): string {
-  const lines = next.rules
-    .filter((rule) => ruleIds.includes(rule.id))
-    .map(
-      (rule) =>
-        `- 规则${rule.number}「${rule.title}」：${rule.detail}${rule.acceptance ? `（验收：${rule.acceptance}）` : ''}`,
-    );
-  return ['把原型同步到最新需求，只改动下列规则涉及的范围，其他已确认内容保持不变。', ...lines].join('\n');
+export function ruleLinks(next: ProjectPrd, id: string, previous?: ProjectPrd | null) {
+  const links = new Set<string>();
+  for (const page of previous ? [previous, next] : [next]) {
+    const anchor = page.rules.find((rule) => rule.id === id)?.anchor;
+    if (anchor) links.add('@' + anchor.replace(/^@/, ''));
+    for (const node of page.nodes) {
+      if (node.ruleIds.includes(id)) links.add('→ ' + node.label);
+    }
+    for (const key of ['testCases', 'events'] as const) {
+      for (const line of page[key]?.split('\n') ?? []) {
+        if (line.includes('[' + id + ']')) links.add(PRD_LABELS[key] + ' · ' + line.trim());
+      }
+    }
+  }
+  return [...links];
 }
 
-// 本次改了哪些规则：按正文和验收条件对比，新增的规则也算变更。
+export function buildSyncPrompt(next: ProjectPrd, ruleIds: readonly string[], previous?: ProjectPrd | null): string {
+  const lines = ['把原型同步到最新需求，只改动下列规则涉及的范围，其他已确认内容保持不变。',
+    '同步更新相关标注、PRD 章节、流程、测试集和已选交付物。保留规则 ID，清除已删除规则的关联，仅将关联清单用于定位。'];
+  for (const id of ruleIds) {
+    const rule = next.rules.find((item) => item.id === id);
+    const old = previous?.rules.find((item) => item.id === id);
+    lines.push(rule
+      ? '- 规则' + rule.number + '「' + rule.title + '」[' + id + '] ' + rule.detail + '（验收：' + rule.acceptance + '，锚点：' + (rule.anchor || '仅文档') + '）'
+      : '- 删除规则 [' + id + '] ' + old?.title);
+    lines.push(...ruleLinks(next, id, previous));
+  }
+  return lines.join('\n');
+}
+
 export function changedRuleIds(previous: ProjectPrd | null, next: ProjectPrd): string[] {
   const before = new Map((previous?.rules ?? []).map((rule) => [rule.id, rule]));
-  return next.rules
-    .filter((rule) => {
-      const old = before.get(rule.id);
-      return !old || old.detail !== rule.detail || old.acceptance !== rule.acceptance;
-    })
-    .map((rule) => rule.id);
+  const changed = next.rules.filter((rule) => {
+    const old = before.get(rule.id);
+    before.delete(rule.id);
+    return !old || old.title !== rule.title || old.anchor !== rule.anchor || old.detail !== rule.detail || old.acceptance !== rule.acceptance;
+  });
+  return [...changed.map((rule) => rule.id), ...before.keys()];
 }

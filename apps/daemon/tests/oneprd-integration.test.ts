@@ -40,3 +40,42 @@ it('exports a selected HTML and PRD pair only from its own project', async () =>
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+
+it('lists project pages with their latest saved onePRD for the standalone preview', async () => {
+  const { url, server } = await startServer({ port: 0, returnServer: true }) as StartServerResult;
+  const root = `${url}/api/projects`;
+  const id = randomUUID();
+  const post = (path: string, body: object) => fetch(`${root}${path}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  try {
+    expect((await post('', { id, name: 'PRD 演示' })).status).toBe(200);
+    for (const name of ['b.html', 'a.html']) {
+      expect((await post(`/${id}/files`, { name, content: `<h1>${name}</h1>` })).status).toBe(200);
+    }
+    const versions = `/${id}/files/a.html/versions`;
+    const { prdBase } = await (await fetch(root + versions)).json() as ProjectFileVersionsResponse;
+    const nodes = [{ id: 'n1', label: '申请', ruleIds: [], offset: { x: 98, y: 14 } }];
+    const saved = await post(versions, {
+      prdBase,
+      oneprd: { title: 'A 页 PRD', background: '背景', goal: '目标', ideal: '', testCases: '', risks: '', pending: false, rules: [], nodes, edges: [] },
+    });
+    expect(saved.status).toBe(200);
+    const response = await fetch(`${url}/api/projects/${id}/oneprd/pages`);
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      project: { id: string; name: string };
+      pages: Array<{ path: string; title: string; prd: { title: string } | null }>;
+    };
+    expect(body.pages[0]?.prd).toMatchObject({ nodes });
+    expect(body.project).toEqual({ id, name: 'PRD 演示' });
+    expect(body.pages.map((page) => [page.path, page.title, page.prd?.title ?? null])).toEqual([
+      ['a.html', 'A 页 PRD', 'A 页 PRD'],
+      ['b.html', 'b', null],
+    ]);
+  } finally {
+    await fetch(`${root}/${id}`, { method: 'DELETE' });
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

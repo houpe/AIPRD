@@ -1,5 +1,5 @@
 // 清单/角标的纯函数：可见性判定、角标布局、草稿增删改。
-import type { ProjectPrd, StudioRule } from '@open-design/contracts/studio';
+import { PRD_EXTRAS, type ProjectPrd, type StudioRule } from '@open-design/contracts/studio';
 import { anchorFits, createRule } from './flow-model';
 import type { OneprdRect } from './bridge';
 
@@ -108,6 +108,7 @@ const ruleShape = (rule: StudioRule) => [
   rule.detail,
   rule.acceptance,
   rule.status,
+  rule.category,
   rule.anchor,
 ];
 
@@ -120,8 +121,9 @@ function prdShape(prd: ProjectPrd): string {
     ideal: prd.ideal ?? '',
     testCases: prd.testCases ?? '',
     risks: prd.risks ?? '',
+    extras: PRD_EXTRAS.map((key) => prd[key]),
     rules: prd.rules.map(ruleShape),
-    nodes: prd.nodes.map((node) => [node.id, node.label, node.ruleIds]),
+    nodes: prd.nodes.map((node) => [node.id, node.label, node.ruleIds, node.offset?.x, node.offset?.y]),
     edges: prd.edges.map((edge) => [edge.from, edge.to, edge.label]),
     suggestions: (prd.suggestions ?? []).map(ruleShape),
   });
@@ -132,10 +134,8 @@ export function prdDirty(draft: ProjectPrd | null, saved: ProjectPrd | null): bo
   return prdShape(draft) !== prdShape(saved);
 }
 
-/** 换锚点；非法或已被别的规则占用的锚点原样退回，等调用方提示。 */
 export function rebindRule(prd: ProjectPrd, ruleId: string, anchor: string): ProjectPrd {
   if (!anchorFits(anchor)) return prd;
-  if (prd.rules.some((rule) => rule.id !== ruleId && rule.anchor === anchor)) return prd;
   const target = prd.rules.find((rule) => rule.id === ruleId);
   if (!target || target.anchor === anchor) return prd;
   return {
@@ -146,8 +146,6 @@ export function rebindRule(prd: ProjectPrd, ruleId: string, anchor: string): Pro
 
 export function addRuleAt(prd: ProjectPrd, anchor: string): { prd: ProjectPrd; rule: StudioRule | null } {
   if (!anchorFits(anchor)) return { prd, rule: null };
-  const taken = prd.rules.find((rule) => rule.anchor === anchor);
-  if (taken) return { prd, rule: null };
   const rule = createRule(prd.rules, anchor);
   return { prd: { ...prd, rules: [...prd.rules, rule] }, rule };
 }

@@ -54,8 +54,8 @@ describe('rebindRule', () => {
     expect(rebindRule(saved, 'r1', '')).toBe(saved);
   });
 
-  it('锚点已被别的规则占用也拒绝，自己的原锚点放行', () => {
-    expect(rebindRule(saved, 'r1', 'a2')).toBe(saved);
+  it('同一锚点支持多条独立规则', () => {
+    expect(rebindRule(saved, 'r1', 'a2').rules.map(rule => rule.anchor)).toEqual(['a2', 'a2']);
     const same = rebindRule(saved, 'r1', 'a1');
     expect(same.rules[0]?.anchor).toBe('a1');
   });

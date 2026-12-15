@@ -19,7 +19,7 @@
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--red, #bf3542);
   color: #fff;
   font: inherit;
   font-size: 11px;
@@ -29,7 +29,7 @@
   cursor: pointer;
   pointer-events: auto;
   box-shadow:
-    0 0 0 2px var(--bg),
+    0 0 0 2px #fff,
     var(--shadow-xs);
 }
 
@@ -40,9 +40,7 @@
 }
 
 .badgeOn {
-  box-shadow:
-    0 0 0 2px var(--bg-panel),
-    0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 0 0 4px #fff;
 }
 
 .notices {

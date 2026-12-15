@@ -98,7 +98,7 @@ import { LibraryPicker } from './LibraryPicker';
 import { assetTitle } from './LibraryAssetMeta';
 import { libraryAssetRawUrl } from '../providers/registry';
 import type { LibraryAsset } from '@open-design/contracts';
-import type { StudioPresetId } from '@open-design/contracts/studio';
+import type { PrdOptions, StudioPresetId } from '@open-design/contracts/studio';
 import { OneprdToggle } from '../oneprd/composer';
 import { WorkingDirPicker } from './WorkingDirPicker';
 import {
@@ -214,6 +214,8 @@ interface Props {
   onDesignSystemChange?: (id: string | null) => void;
   /** 原生 onePRD：首页只有「同时生成 PRD」，预设只影响生成样式。 */
   oneprdEnabled?: boolean;
+  prdSettings?: PrdOptions;
+  onPrdSettings?: (settings: PrdOptions) => void;
   onOneprdEnabledChange?: (enabled: boolean) => void;
   oneprdPreset?: StudioPresetId | null;
   onOneprdPresetChange?: (id: StudioPresetId | null) => void;
@@ -405,6 +407,8 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
     selectedDesignSystemId = null,
     onDesignSystemChange,
     oneprdEnabled = false,
+    prdSettings,
+    onPrdSettings,
     onOneprdEnabledChange,
     oneprdPreset = null,
     onOneprdPresetChange,
@@ -2325,6 +2329,8 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
             {onOneprdEnabledChange ? (
               <OneprdToggle
                 mode={oneprdEnabled ? 'generate' : 'off'}
+                settings={prdSettings}
+                onSettings={onPrdSettings}
                 onModeChange={(mode) => onOneprdEnabledChange(mode === 'generate')}
                 hasFile={false}
               />

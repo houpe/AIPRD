@@ -4,7 +4,7 @@
 // reuse its project lookup and permission gates.
 import type { Express, Request, Response } from 'express';
 import type { ProjectPrd } from '@open-design/contracts/studio';
-import { readProjectFile } from '../../projects.js';
+import { listFiles, readProjectFile } from '../../projects.js';
 import { listProjectFileVersions, readProjectFileVersion } from '../../project-file-versions.js';
 import { archiveFilename, buildStudioArchive } from '../../studio/export.js';
 import { publishReviewHtml } from '../../studio/publish.js';
@@ -22,7 +22,7 @@ import {
 
 export interface PrdRoutesContext {
   projectsRoot: string;
-  getProject: (projectId: string) => Promise<{ metadata?: unknown } | null | undefined>;
+  getProject: (projectId: string) => Promise<{ name?: string; metadata?: unknown } | null | undefined>;
   resolveProjectDir: (projectId: string, metadata?: unknown) => string;
   authorizeRead: (req: Request, res: Response, projectId: string) => Promise<boolean>;
   /** Review pages open as browser navigations, so their workspace scope rides in the query. */
@@ -137,6 +137,57 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
       })),
     })));
 
+  // Review pages open as browser navigations, where the workspace scope rides
+  // in the query instead of the usual headers.
+  const authorizeNavigation = ctx.authorizeReadNavigation ?? ctx.authorizeRead;
+
+  // Standalone preview: every HTML page of the project with its latest saved
+  // onePRD record, so the browser viewer can list pages and show one at a time.
+  app.get('/api/projects/:id/oneprd/pages', async (req, res) => {
+    const projectId = String(req.params.id);
+    try {
+      const project = await projectFor(projectId);
+      if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
+      if (!await authorizeNavigation(req, res, projectId)) return;
+      const files = await listFiles(ctx.projectsRoot, projectId, { metadata: project.metadata });
+      const htmlFiles = files.filter((file) => /\.html?$/i.test(String(file.path ?? file.name)));
+      const pages = await Promise.all(htmlFiles.map(async (file) => {
+        const pagePath = String(file.path ?? file.name);
+        const fallbackTitle = pagePath.split('/').pop()?.replace(/\.html?$/i, '') || pagePath;
+        try {
+          const versions = await listProjectFileVersions(ctx.projectsRoot, projectId, pagePath, project.metadata);
+          const latest = versions.find((item) => item.current)
+            ?? [...versions].sort((a, b) => b.version - a.version)[0];
+          if (!latest) return { path: pagePath, title: fallbackTitle, prd: null };
+          const detail = await readProjectFileVersion(
+            ctx.projectsRoot,
+            projectId,
+            pagePath,
+            latest.id,
+            project.metadata,
+          );
+          const prd = detail.oneprd ?? null;
+          return {
+            path: pagePath,
+            title: prd?.title?.trim() || fallbackTitle,
+            version: detail.version.version,
+            prd,
+          };
+        } catch {
+          return { path: pagePath, title: fallbackTitle, prd: null };
+        }
+      }));
+      pages.sort((a, b) => a.path.localeCompare(b.path));
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        project: { id: projectId, name: project.name?.trim() || projectId },
+        pages,
+      });
+    } catch (error) {
+      fail(res, error);
+    }
+  });
+
   app.get('/api/projects/:id/oneprd/deliveries', async (req, res) => {
     const projectId = String(req.params.id);
     try {
@@ -164,10 +215,6 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
       fail(res, error);
     }
   });
-
-  // Review pages open as browser navigations, where the workspace scope rides
-  // in the query instead of the usual headers.
-  const authorizeNavigation = ctx.authorizeReadNavigation ?? ctx.authorizeRead;
 
   app.get('/api/projects/:id/oneprd/deliveries/:deliveryId/review.html', async (req, res) => {
     const projectId = String(req.params.id);

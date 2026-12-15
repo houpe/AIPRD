@@ -1,7 +1,10 @@
 // 标注层：角标与未命中重绑提示叠在原型上；需求清单是停靠侧栏，和原型并排而不是盖住它。
 import { AlertTriangle, Info, X } from 'lucide-react';
 import { useEffect, useRef, type ReactElement } from 'react';
-import type { StudioRule } from '@open-design/contracts/studio';
+import { PRD_CHAPTERS, type StudioRule, type ProjectPrd } from '@open-design/contracts/studio';
+import { renderMarkdown } from '../runtime/markdown';
+import type { OneprdRect } from './bridge';
+import { workflowText } from './locale';
 
 import { useI18n } from '../i18n';
 import type { Locale } from '../i18n/types';
@@ -9,6 +12,7 @@ import type { RuleBadge } from './editor-model';
 import styles from './AnnotationOverlay.module.css';
 
 export interface AnnotationOverlayProps {
+  rules?: StudioRule[];
   badges: RuleBadge[];
   missing: StudioRule[];
   deferred?: StudioRule[];
@@ -18,6 +22,10 @@ export interface AnnotationOverlayProps {
 }
 
 export interface RuleDockProps {
+  prd?: ProjectPrd | null;
+  rects?: OneprdRect[] | null;
+  onState?: (anchor: string, state: string) => void;
+  onEdit?: (rule: StudioRule) => void;
   rules: StudioRule[];
   selected: string;
   onSelect: (id: string | null) => void;
@@ -130,6 +138,7 @@ function focusBadge(ruleId: string) {
 }
 
 export function AnnotationOverlay({
+  rules,
   badges,
   missing,
   deferred = [],
@@ -145,6 +154,7 @@ export function AnnotationOverlay({
           key={badge.ruleId}
           type="button"
           data-oneprd-badge={badge.ruleId}
+          data-category={rules?.find(rule => rule.id === badge.ruleId)?.category ?? 'business'}
           className={badge.ruleId === selected ? `${styles.badge} ${styles.badgeOn}` : styles.badge}
           style={{ left: badge.x, top: badge.y }}
           aria-label={fill(text.ruleBadge, badge.number)}
@@ -182,6 +192,10 @@ export function AnnotationOverlay({
 }
 
 export function RuleDock({
+  prd,
+  rects,
+  onEdit,
+  onState,
   rules,
   selected,
   onSelect,
@@ -190,7 +204,10 @@ export function RuleDock({
   onFlow,
   onRebind,
 }: RuleDockProps): ReactElement | null {
-  const text = overlayText(useI18n().locale);
+  const { locale } = useI18n();
+  const text = overlayText(locale);
+  const copy = workflowText(locale);
+  const zh = locale.startsWith('zh');
   const active = rules.find((rule) => rule.id === selected);
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
@@ -210,7 +227,7 @@ export function RuleDock({
     return () => window.removeEventListener('keydown', onKey);
   }, [onSelect]);
 
-  if (!active) return null;
+  if (!active && selected) return null;
 
   function closeList() {
     const focusId = selected;
@@ -233,12 +250,17 @@ export function RuleDock({
         </button>
       </header>
       <div className={styles.panelList}>
+        {prd && PRD_CHAPTERS.map(key => prd[key]?.trim() ? <details key={key}>
+          <summary>{copy.labels[key]}</summary>
+          <div className="oneprd-markdown">{renderMarkdown(prd[key]!)}</div>
+        </details> : null)}
+        {!rules.length && <p>{zh ? '暂无匹配的需求标注' : 'No matching requirements'}</p>}
         {rules.map((rule) => (
           <article
             key={rule.id}
             id={`oneprd-overlay-${rule.id}`}
-            className={rule.id === active.id ? `${styles.req} ${styles.reqOn}` : styles.req}
-            data-selected={rule.id === active.id ? 'true' : undefined}
+            className={rule.id === active?.id ? `${styles.req} ${styles.reqOn}` : styles.req}
+            data-selected={rule.id === active?.id ? 'true' : undefined}
             onClick={() => onSelect(rule.id)}
           >
             <header>
@@ -260,13 +282,16 @@ export function RuleDock({
                     : text.statusDraft}
               </span>
             </header>
-            <p>{rule.detail || text.noDetail}</p>
+            <div className="oneprd-markdown">{renderMarkdown(rule.detail || text.noDetail)}</div>
+            {rects?.find(rect => rect.anchor === rule.anchor && rect.count === 1)?.states?.map(state =>
+              <button className="oneprd-button" type="button" key={state} onClick={() => onState?.(rule.anchor, state)}>{state}</button>)}
             <p className={styles.muted}>
               {text.acceptance}
               {rule.acceptance || text.pendingAcceptance}
             </p>
             {rule.anchor ? <code className={styles.anchor}>{rule.anchor}</code> : null}
             <footer>
+              {onEdit && <button type="button" onClick={(event) => { event.stopPropagation(); onEdit(rule); }}>{zh ? '编辑' : 'Edit'}</button>}
               {rule.anchor ? (
                 <button
                   type="button"

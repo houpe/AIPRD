@@ -8,15 +8,16 @@
 //   oneprd:refresh   —— 生成完成后让编辑器重新加载未被修改的文档
 // detail 形状共享，按 projectId + path 过滤，避免另一个项目同名文件串数据。
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PrdBase, PrdRun, ProjectPrd, StudioPresetId } from '@open-design/contracts/studio';
+import { PRD_EXTRAS, type PrdBase, type PrdChapter, type PrdOptions, type PrdRun, type ProjectPrd, type StudioPresetId } from '@open-design/contracts/studio';
 import { useI18n } from '../i18n';
-import { onePrdText } from './locale';
+import { onePrdText, workflowText } from './locale';
 
 export const ONEPRD_EVENT = {
   context: 'oneprd:context',
   sync: 'oneprd:sync',
   proposal: 'oneprd:proposal',
   refresh: 'oneprd:refresh',
+  start: 'oneprd:start',
 } as const;
 
 export type OneprdEvent = keyof typeof ONEPRD_EVENT;
@@ -28,9 +29,12 @@ export type OneprdDetail = {
   base?: PrdBase;
   oneprd?: ProjectPrd;
   prompt?: string;
+  section?: PrdChapter;
+  runId?: string;
 };
 
 export type OneprdRunResult = {
+  section?: PrdChapter;
   mode: 'generate' | 'extract';
   runId?: string;
   path?: string;
@@ -100,6 +104,8 @@ export function useOneprdComposer(options: {
 }) {
   const { projectId, onFillInput } = options;
   const [choice, setMode] = useState<OneprdMode | null>(null);
+  const [settings, setSettings] = useState<PrdOptions>({});
+  const [request, setRequest] = useState<OneprdDetail | null>(null);
   const [preset, setPreset] = useState<StudioPresetId | null>(null);
   const [context, setContext] = useState<OneprdDetail | null>(null);
   const contextRef = useRef<OneprdDetail | null>(null);
@@ -110,6 +116,9 @@ export function useOneprdComposer(options: {
 
   useEffect(() => {
     setMode(null);
+    setSettings({});
+    setPreset(null);
+    setRequest(null);
     setContext(null);
     contextRef.current = null;
     if (typeof window === 'undefined') return undefined;
@@ -124,15 +133,19 @@ export function useOneprdComposer(options: {
     };
     const stored = projectId ? lastContext.get(projectId) : undefined;
     if (stored) applyContext(stored);
+    const fill = (detail: OneprdDetail) => {
+      if (!sameFile(detail, projectId, contextRef.current?.path ?? null)) return;
+      pendingSync.delete(detail.projectId);
+      setMode('generate');
+      setRequest(detail.section ? detail : null);
+      setSettings({ outputs: PRD_EXTRAS.filter((key) => detail.oneprd?.[key] !== undefined) });
+      fillRef.current?.(detail.prompt ?? '');
+    };
     const queued = projectId ? pendingSync.get(projectId) : undefined;
-    if (queued) {
-      pendingSync.delete(projectId as string);
-      fillRef.current?.(queued.prompt ?? '');
-    }
+    if (queued) fill(queued);
     const fillInput = (event: Event) => {
       const detail = readOneprdDetail((event as CustomEvent).detail);
-      if (!detail || !sameFile(detail, projectId, contextRef.current?.path ?? null)) return;
-      fillRef.current?.(detail.prompt ?? '');
+      if (detail) fill(detail);
     };
     window.addEventListener(ONEPRD_EVENT.context, onContext);
     window.addEventListener(ONEPRD_EVENT.sync, fillInput);
@@ -142,10 +155,22 @@ export function useOneprdComposer(options: {
     };
   }, [projectId]);
 
-  const buildRun = useCallback(
-    () => buildPrdRun(mode, contextRef.current, preset),
-    [mode, preset],
-  );
+  const buildRun = (message?: string) => {
+    const run = buildPrdRun(mode, contextRef.current, preset);
+    if (run?.mode !== 'generate') return run;
+    if (request?.section && request.prompt && message?.startsWith(request.prompt.split('\n')[0]!)) {
+      return { ...run, section: request.section, path: request.path, base: request.base };
+    }
+    return { ...run, ...settings };
+  };
+
+  const startRun = (run: PrdRun) => {
+    if (projectId && run.path && run.section) dispatchOneprd('start', { projectId, path: run.path, section: run.section });
+    setRequest(null);
+    setMode(run.mode);
+    setPreset(run.preset ?? null);
+    if (!run.section) setSettings(run.outputs ? { outputs: run.outputs } : {});
+  };
 
   /**
    * 运行结束统一从这里出门：提取只交草稿，生成只发刷新；基线摘要变了
@@ -171,6 +196,8 @@ export function useOneprdComposer(options: {
       }
       dispatchOneprd('refresh', {
         projectId,
+        runId: result.runId,
+        section: result.section,
         path: result.path ?? current?.path ?? '',
         ...(result.base ? { base: result.base } : {}),
       });
@@ -182,6 +209,9 @@ export function useOneprdComposer(options: {
   return {
     mode,
     setMode,
+    settings,
+    setSettings,
+    startRun,
     preset,
     setPreset,
     context,
@@ -192,6 +222,8 @@ export function useOneprdComposer(options: {
 }
 
 export type OneprdToggleProps = {
+  settings?: PrdOptions;
+  onSettings?: (settings: PrdOptions) => void;
   mode: OneprdMode;
   onModeChange: (mode: OneprdMode) => void;
   /** 只有选中了项目文件才提供「仅提取需求」。 */
@@ -199,9 +231,13 @@ export type OneprdToggleProps = {
   disabled?: boolean;
 };
 
-export function OneprdToggle({ mode, onModeChange, hasFile, disabled }: OneprdToggleProps) {
+export function OneprdToggle({ mode, onModeChange, hasFile, disabled, settings = {}, onSettings }: OneprdToggleProps) {
   const { locale } = useI18n();
   const label = onePrdText(locale);
+  const copy = workflowText(locale);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const approach = settings.approach ?? 'direct';
+  const outputs = settings.outputs ?? [];
   const toggle = (next: OneprdMode) => onModeChange(mode === next ? 'off' : next);
   return (
     <span className="oneprd-toggle" data-testid="oneprd-toggle">
@@ -214,8 +250,33 @@ export function OneprdToggle({ mode, onModeChange, hasFile, disabled }: OneprdTo
         onClick={() => toggle('generate')}
         data-testid="oneprd-toggle-generate"
       >
-        {label.generate}
+        {mode === 'generate' && onSettings ? 'PRD ✓' : label.generate}
       </button>
+      {mode === 'generate' && onSettings && <>
+        <button type="button" disabled={disabled} className="oneprd-toggle__btn" aria-haspopup="dialog"
+          onClick={() => dialog.current?.showModal()}>
+          {copy[approach]}{outputs.length ? ' +' + outputs.length : ''} ▾
+        </button>
+        <dialog ref={dialog} className="oneprd-options" aria-label={copy.settings}>
+          <strong>{copy.settings}</strong>
+          {(['explore', 'clarify', 'direct'] as const).map((key, index) => (
+            <label key={key}>
+              <input type="radio" name="prd-approach" checked={key === approach}
+                onChange={() => onSettings({ ...settings, approach: key })} />
+              <span>{copy[key]}<small>{copy.hints[index]}</small></span>
+            </label>
+          ))}
+          <strong>{copy.extras}</strong>
+          <div>{PRD_EXTRAS.map((key) => (
+            <label key={key}>
+              <input type="checkbox" checked={outputs.includes(key)} onChange={(event) => onSettings({
+                ...settings, outputs: event.target.checked ? [...outputs, key] : outputs.filter((item) => item !== key),
+              })} />{copy.labels[key]}
+            </label>
+          ))}</div>
+          <button type="button" className="oneprd-toggle__btn is-active" onClick={() => dialog.current?.close()}>{copy.done}</button>
+        </dialog>
+      </>}
       {hasFile ? (
         <button
           type="button"

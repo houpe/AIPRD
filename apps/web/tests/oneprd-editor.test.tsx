@@ -106,10 +106,10 @@ function Harness({
         active={active}
         view={view}
         count={0}
-        sourceLabel="源码"
-        onMode={() => {}}
         onView={setView}
       />
+      <button aria-pressed={view === 'doc'} onClick={() => setView('doc')}>编辑章节</button>
+      <button aria-pressed={view === 'flow'} onClick={() => setView('flow')}>编辑流程</button>
       <OneprdEditor
         projectId={projectId}
         path={path}
@@ -128,7 +128,6 @@ function Harness({
 function TabsHarness() {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const setHostRef = useCallback((element: HTMLDivElement | null) => setHost(element), []);
-  const [open, setOpen] = useState(false);
   const [view, setView] = useState<OneprdTab>('rules');
   const [count, setCount] = useState(0);
   return (
@@ -138,30 +137,22 @@ function TabsHarness() {
       </div>
       <OneprdTabs
         mode="preview"
-        active={open}
+        active
         view={view}
         count={count}
-        sourceLabel="源码"
-        onMode={() => {}}
-        onView={(next) => {
-          if (open && view === next) {
-            setOpen(false);
-            return;
-          }
-          setView(next);
-          setOpen(true);
-        }}
+        onView={next => setView(next === view ? 'rules' : next)}
       />
+      <button onClick={() => setView('doc')}>编辑章节</button>
       <OneprdEditor
         projectId="p1"
         path="index.html"
         host={host}
         reloadKey={0}
-        active={open}
+        active
         view={view}
         onView={setView}
         onCount={setCount}
-        onClose={() => setOpen(false)}
+        onClose={() => setView('rules')}
       />
     </div>
   );
@@ -189,7 +180,7 @@ function mount(
 
 // 默认停在画布（无侧栏）视图，规则编辑在「PRD 文档」里打开。
 function openDoc() {
-  fireEvent.click(screen.getByRole('tab', { name: 'PRD 文档' }));
+  fireEvent.click(screen.getByRole('button', { name: '编辑章节' }));
 }
 
 function sendRects(rects: unknown[]) {
@@ -237,6 +228,37 @@ afterEach(() => {
 });
 
 describe('oneprd editor', () => {
+  it('AI 编辑带上选中元素和文件，发送失败可重试，成功后退出', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const frame = document.createElement('iframe');
+    host.appendChild(frame);
+    const send = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const close = vi.fn();
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage');
+    const editor = render(<I18nProvider initial="zh-CN">
+      <OneprdEditor projectId="p1" path="preview/index.html" host={host} reloadKey={0} active={false}
+        onElementEdit={send} onClose={close} />
+    </I18nProvider>);
+    const data = { type: 'oneprd:edit', anchor: '@#hero', html: '<div id="hero">标题</div>' };
+    act(() => { window.dispatchEvent(new MessageEvent('message', { data, source: frame.contentWindow })); });
+    const field = await screen.findByLabelText('修改意见');
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ selected: '@#hero', on: false }), '*');
+    fireEvent.change(field, { target: { value: '改红色' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送给 AI' }));
+    await screen.findByRole('alert');
+    expect(send.mock.calls[0]![0]).toContain('改红色');
+    expect(send.mock.calls[0]![0]).toContain('preview/index.html');
+    expect(send.mock.calls[0]![0]).toContain(data.html);
+    expect(send.mock.calls[0]![1]).toBe(false);
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '发送到输入框' }));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(send).toHaveBeenLastCalledWith(send.mock.calls[0]![0], true);
+    editor.unmount();
+    host.remove();
+  });
+
   it('把隐藏、缺失、重复和文档规则分开，隐藏元素明确标注当前不可见', async () => {
     mount();
     openDoc();
@@ -284,40 +306,56 @@ describe('oneprd editor', () => {
     expect(calls.some((call) => call.init?.method === 'POST')).toBe(false);
   });
 
-  it('点选新建规则后留在画布并打开需求清单，不跳到全屏文档', async () => {
+  it('点选新建规则打开浮层，取消后不留空规则', async () => {
     mount();
+    const frame = document.querySelector('iframe')!;
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage');
     openDoc();
     await screen.findByDisplayValue('加一');
-    fireEvent.click(screen.getByRole('tab', { name: /需求标注/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /预览/ }));
     fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
     sendPicked('a7');
-    expect(screen.getByRole('tab', { name: /需求标注/ }).getAttribute('aria-selected')).toBe('true');
-    const dock = await screen.findByRole('complementary', { name: '需求清单' });
-    expect(within(dock).getByText('a7')).toBeTruthy();
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ selected: 'a7', on: false }), '*');
+    expect(screen.getByRole('tab', { name: /预览/ }).getAttribute('aria-selected')).toBe('true');
+    const note = await screen.findByLabelText('标注内容');
+    expect(screen.queryByRole('combobox', { name: '标注分类' })).toBeNull();
+    const more = screen.getByRole('button', { name: '更多选项' });
+    fireEvent.click(more);
+    fireEvent.change(screen.getByRole('combobox', { name: '标注分类' }), { target: { value: 'question' } });
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(screen.getByDisplayValue('待确认')).toBeTruthy();
+    fireEvent.change(note, { target: { value: '先填再清空' } });
+    fireEvent.change(note, { target: { value: '  ' } });
+    fireEvent.keyDown(note, { key: 'Escape' });
+    expect(calls.some(call => call.init?.method === 'POST')).toBe(false);
+    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ selected: '', on: false }), '*');
+    expect(screen.queryByLabelText('标注内容')).toBeNull();
     expect(screen.queryByRole('button', { name: '取消点选' })).toBeNull();
   });
 
-  it('点选已绑定的元素提示已占用，不误报缺少 data-aiprd', async () => {
+  it('在同一元素补充独立 Markdown 标注', async () => {
     mount();
     openDoc();
     await screen.findByDisplayValue('加一');
     fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
     sendPicked('a1');
-    expect(screen.getByText('这个元素已经绑定过规则了')).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText('标注内容'), { target: { value: '**确认**' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('预览'));
+    expect(screen.getByText('确认').tagName).toBe('STRONG');
     expect(screen.queryByText('该元素缺少 data-aiprd，请手绑选择器')).toBeNull();
   });
 
-  it('重绑到已被占用的锚点时提示且不改草稿', async () => {
+  it('支持重绑到已有标注的锚点', async () => {
     mount();
     openDoc();
     await screen.findByDisplayValue('隐藏项');
     const row = screen.getByDisplayValue('隐藏项').closest('li') as HTMLElement;
     fireEvent.click(within(row).getByText('重绑'));
     sendPicked('a1');
-    expect(screen.getByText('这个元素已绑定其他规则，请先解除')).toBeTruthy();
     openDoc();
     const again = screen.getByDisplayValue('隐藏项').closest('li') as HTMLElement;
-    expect(within(again).getByText('a2')).toBeTruthy();
+    expect(within(again).getByText('a1')).toBeTruthy();
   });
 
   it('重绑到自身已绑定的元素不报错也不改草稿', async () => {
@@ -357,7 +395,7 @@ describe('oneprd editor', () => {
     const first = screen.getByDisplayValue('加一').closest('li') as HTMLElement;
     fireEvent.click(within(first).getByText('删除'));
     expect(screen.getByText('已解除 1 个流程节点引用')).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: '流程图' }));
+    fireEvent.click(screen.getByRole('button', { name: '编辑流程' }));
     fireEvent.click(screen.getByRole('button', { name: /开始/ }));
     expect(screen.queryByRole('button', { name: /加一/ })).toBeNull();
     expect(screen.getByDisplayValue('开始')).toBeTruthy();
@@ -481,7 +519,7 @@ describe('oneprd editor', () => {
     openDoc();
     await screen.findByDisplayValue('加一');
     fireEvent.change(screen.getByLabelText('标题'), { target: { value: '脏草稿' } });
-    const reads = calls.filter((call) => call.url.endsWith('/versions')).length;
+    const reads = calls.filter((call) => call.url.endsWith('/versions') && call.init?.method !== 'POST').length;
     act(() => {
       window.dispatchEvent(
         new CustomEvent(ONEPRD_EVENT.refresh, {
@@ -491,7 +529,7 @@ describe('oneprd editor', () => {
     });
     expect(screen.getByText('已有新版本，但你有未保存的修改；先保存或丢弃后再刷新')).toBeTruthy();
     expect((screen.getByLabelText('标题') as HTMLInputElement).value).toBe('脏草稿');
-    expect(calls.filter((call) => call.url.endsWith('/versions')).length).toBe(reads);
+    expect(calls.filter((call) => call.url.endsWith('/versions') && call.init?.method !== 'POST').length).toBe(reads);
   });
 
   it('历史只读，恢复无需求版本后不串最新规则', async () => {
@@ -590,8 +628,9 @@ describe('oneprd editor', () => {
     expect(screen.queryByText('需求数据损坏，暂不展示清单')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
     sendPicked('a7');
-    expect(await screen.findByText('a7')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    fireEvent.change(await screen.findByLabelText('标注内容'), { target: { value: '提交前确认' } });
+    expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '关闭' }));
     await waitFor(() => expect(calls.some((call) => call.init?.method === 'POST')).toBe(true));
     const post = calls.find((call) => call.init?.method === 'POST');
     const body = JSON.parse(String(post?.init?.body)) as {
@@ -667,7 +706,7 @@ describe('oneprd editor', () => {
     mount();
     openDoc();
     await screen.findByDisplayValue('加一');
-    fireEvent.click(screen.getByRole('tab', { name: '流程图' }));
+    fireEvent.click(screen.getByRole('button', { name: '编辑流程' }));
     fireEvent.click(screen.getByRole('button', { name: /开始/ }));
     expect(screen.getByDisplayValue('开始')).toBeTruthy();
     expect(screen.getByText('下一步')).toBeTruthy();
@@ -681,7 +720,7 @@ describe('oneprd editor', () => {
     mount();
     openDoc();
     await screen.findByDisplayValue('加一');
-    fireEvent.click(screen.getByRole('tab', { name: /需求标注/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /预览/ }));
     sendRects([rect('a1')]);
     const badge = await screen.findByRole('button', { name: '规则 1' });
     fireEvent.click(badge);
@@ -756,7 +795,7 @@ describe('oneprd editor', () => {
     openDoc();
     await screen.findByDisplayValue('加一');
     fireEvent.change(screen.getByLabelText('标题'), { target: { value: '我的草稿' } });
-    const reads = calls.filter((call) => call.url.endsWith('/versions')).length;
+    const reads = calls.filter((call) => call.url.endsWith('/versions') && call.init?.method !== 'POST').length;
     view.rerender(
       <I18nProvider initial="zh-CN">
         <Harness active={false} />
@@ -769,20 +808,75 @@ describe('oneprd editor', () => {
       </I18nProvider>,
     );
     expect((screen.getByLabelText('标题') as HTMLInputElement).value).toBe('我的草稿');
-    expect(calls.filter((call) => call.url.endsWith('/versions')).length).toBe(reads);
+    expect(calls.filter((call) => call.url.endsWith('/versions') && call.init?.method !== 'POST').length).toBe(reads);
   });
 
-  it('二次确认关闭才丢弃草稿，首次只提示', async () => {
+  it('关闭时立即保存最后一次修改', async () => {
     mount();
     openDoc();
     await screen.findByDisplayValue('加一');
     fireEvent.change(screen.getByLabelText('标题'), { target: { value: '改了' } });
     fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-    expect(screen.getByText('有未保存的修改，再点一次丢弃')).toBeTruthy();
-    // 首次只提示，草稿还在。
-    expect((screen.getByLabelText('标题') as HTMLInputElement).value).toBe('改了');
-    fireEvent.click(screen.getByRole('button', { name: '有未保存的修改，再点一次丢弃' }));
-    expect((screen.getByLabelText('标题') as HTMLInputElement).value).toBe('计数器');
+    expect(await screen.findByText('已保存 v2')).toBeTruthy();
+    expect(screen.getByDisplayValue('改了')).toBeTruthy();
+  });
+
+  it('保存请求未返回时继续输入，下一次写入接上新版本', async () => {
+    let finish!: (value: unknown) => void;
+    const first = new Promise(resolve => { finish = resolve; });
+    const posts: Array<{ prdBase: PrdBase; oneprd: ProjectPrd }> = [];
+    respond = (url, init) => {
+      if (init?.method !== 'POST') return defaultRespond(url, init);
+      posts.push(JSON.parse(String(init.body)));
+      return posts.length === 1 ? first : ok({ version: version('v3', 3) });
+    };
+    mount();
+    openDoc();
+    await screen.findByDisplayValue('加一');
+    const title = screen.getByLabelText('标题');
+    fireEvent.change(title, { target: { value: '第一稿' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    fireEvent.change(title, { target: { value: '最后一稿' } });
+    expect(posts).toHaveLength(1);
+    finish(ok({ version: version('v2', 2, { contentDigest: 'digest-2' }) }));
+    await screen.findByText('已保存 v3');
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).toMatchObject({ prdBase: { versionId: 'v2', digest: 'digest-2' }, oneprd: { title: '最后一稿' } });
+  });
+
+  it('关闭时保存失败会保留标注，重新关闭可重试', async () => {
+    respond = (url, init) => init?.method === 'POST' ? fail(500, 'write failed') : defaultRespond(url, init);
+    mount();
+    openDoc();
+    await screen.findByDisplayValue('加一');
+    fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
+    sendPicked('a7');
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('标注内容'), { target: { value: '重试后保留' } });
+    fireEvent.click(dialog.getByRole('button', { name: '关闭' }));
+    expect((await dialog.findByRole('alert')).textContent).toContain('保存失败');
+    expect(dialog.getByDisplayValue('重试后保留')).toBeTruthy();
+    respond = defaultRespond;
+    fireEvent.click(dialog.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls.filter(call => call.init?.method === 'POST')).toHaveLength(2);
+  });
+
+  it('标注边写边保存，保存后继续编辑且保留草稿状态', async () => {
+    mount();
+    openDoc();
+    await screen.findByDisplayValue('加一');
+    fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
+    sendPicked('a7');
+    const note = await screen.findByLabelText('标注内容');
+    fireEvent.change(note, { target: { value: '第一句' } });
+    fireEvent.change(note, { target: { value: '最后一句' } });
+    await screen.findByText('已保存 v2', {}, { timeout: 2500 });
+    const posts = calls.filter(call => call.init?.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(String(posts[0]?.init?.body)).oneprd.rules.at(-1)).toMatchObject({ detail: '最后一句', status: 'draft' });
+    expect(screen.getByLabelText('标注内容')).toBe(note);
+    expect(screen.queryByText('未保存')).toBeNull();
   });
 
   it('首次从空保存后仍能同步整份，再次改动只同步新改动', async () => {
@@ -802,8 +896,10 @@ describe('oneprd editor', () => {
     await screen.findByText('该文件还没有需求');
     fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
     sendPicked('a7');
-    await screen.findByText('a7');
-    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    fireEvent.change(await screen.findByLabelText('标注内容'), { target: { value: '提交确认' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    openDoc();
     await waitFor(() => expect(calls.some((call) => call.init?.method === 'POST')).toBe(true));
     // 首次保存前是 null，保存后仍应把这次已存的规则算进同步。
     fireEvent.click(screen.getByRole('button', { name: '同步到对话' }));
@@ -836,19 +932,19 @@ describe('oneprd editor', () => {
     mount();
     openDoc();
     await screen.findByDisplayValue('加一');
-    fireEvent.click(screen.getByRole('tab', { name: /需求标注/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /预览/ }));
     sendRects([rect('a1')]);
     fireEvent.click(await screen.findByRole('button', { name: '规则 1' }));
     expect(screen.getByRole('complementary', { name: '需求清单' })).toBeTruthy();
     // 切到流程图，清单应关闭。
-    fireEvent.click(screen.getByRole('tab', { name: /流程图/ }));
-    fireEvent.click(screen.getByRole('tab', { name: /需求标注/ }));
+    fireEvent.click(screen.getByRole('button', { name: '编辑流程' }));
+    fireEvent.click(screen.getByRole('tab', { name: /预览/ }));
     expect(screen.queryByRole('complementary', { name: '需求清单' })).toBeNull();
     // 点选中切走再切回，点选态要清掉。
     fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
     expect(screen.getByRole('button', { name: '取消点选' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'PRD 文档' }));
-    fireEvent.click(screen.getByRole('tab', { name: /需求标注/ }));
+    fireEvent.click(screen.getByRole('button', { name: '编辑章节' }));
+    fireEvent.click(screen.getByRole('tab', { name: /预览/ }));
     expect(screen.queryByRole('button', { name: '取消点选' })).toBeNull();
   });
 
@@ -858,7 +954,7 @@ describe('oneprd editor', () => {
     await screen.findByDisplayValue('加一');
     const row = screen.getByDisplayValue('加一').closest('li') as HTMLElement;
     fireEvent.click(within(row).getByText('流程'));
-    expect(screen.getByRole('tab', { name: '流程图' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: '编辑流程' }).getAttribute('aria-pressed')).toBe('true');
     expect(await screen.findByDisplayValue('开始')).toBeTruthy();
   });
 
@@ -926,11 +1022,9 @@ describe('oneprd editor', () => {
   it('顶栏文字标签直接打开对应视图，计数打开文件就能看到', async () => {
     mountTabs();
     // 抽屉没打开时计数已经可读，不用先找图标点开。
-    expect(await screen.findByRole('tab', { name: /需求标注\s*4/ })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'PRD 文档' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: /流程图/ }));
-    expect(await screen.findByTestId('oneprd-panel')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: '流程图' }).getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByRole('tab', { name: /预览\s*4/ })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'PRD 文档' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: '流程图' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: '版本历史' }));
     expect(screen.getByRole('tab', { name: '版本历史' }).getAttribute('aria-selected')).toBe('true');
     // 再点同一个标签收起抽屉，回到原生预览。
@@ -940,13 +1034,13 @@ describe('oneprd editor', () => {
 
   it('计数跟着草稿变化', async () => {
     mountTabs();
-    await screen.findByRole('tab', { name: /需求标注\s*4/ });
-    fireEvent.click(screen.getByRole('tab', { name: /需求标注/ }));
-    fireEvent.click(screen.getByRole('tab', { name: 'PRD 文档' }));
+    await screen.findByRole('tab', { name: /预览\s*4/ });
+    fireEvent.click(screen.getByRole('tab', { name: /预览/ }));
+    fireEvent.click(screen.getByRole('button', { name: '编辑章节' }));
     await screen.findByDisplayValue('隐藏项');
     const row = screen.getByDisplayValue('隐藏项').closest('li') as HTMLElement;
     fireEvent.click(within(row).getByText('删除'));
-    await waitFor(() => expect(screen.getByRole('tab', { name: /需求标注\s*3/ })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('tab', { name: /预览\s*3/ })).toBeTruthy());
   });
 });
 
@@ -977,8 +1071,36 @@ describe('流程图与标注增强', () => {
     mount();
     openDoc();
     await screen.findByDisplayValue('加一');
-    fireEvent.click(screen.getByRole('tab', { name: '流程图' }));
+    fireEvent.click(screen.getByRole('button', { name: '编辑流程' }));
   };
+
+  it('选中分支插入一步，保留原条件，撤销、重做整次操作', async () => {
+    await mountBranch();
+    fireEvent.click(screen.getByText('超过 5000'));
+    fireEvent.click(screen.getByRole('button', { name: '插入步骤' }));
+    expect(document.querySelector('[data-edge="n1-n5"]')).toBeTruthy();
+    expect(document.querySelector('[data-edge="n5-n2"]')).toBeTruthy();
+    expect(screen.getByText('超过 5000')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+    expect(document.querySelector('[data-edge="n1-n2"]')).toBeTruthy();
+    expect(document.querySelector('[data-node="n5"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '重做' }));
+    expect(document.querySelector('[data-edge="n5-n2"]')).toBeTruthy();
+  });
+
+  it('节点可直接追加下一步，拖动后切换页签保留位置', async () => {
+    await mountBranch();
+    fireEvent.click(screen.getByRole('button', { name: '添加下一步' }));
+    expect(document.querySelector('[data-edge="n1-n5"]')).toBeTruthy();
+    const node = document.querySelector<HTMLElement>('[data-node="n5"]')!;
+    const left = parseFloat(node.style.left);
+    fireEvent.pointerDown(node, { clientX: 10, clientY: 10, button: 0 });
+    fireEvent.pointerMove(window, { clientX: 110, clientY: 10 });
+    fireEvent.pointerUp(window, { clientX: 110, clientY: 10 });
+    fireEvent.click(screen.getByRole('button', { name: '编辑章节' }));
+    fireEvent.click(screen.getByRole('button', { name: '编辑流程' }));
+    expect(parseFloat(document.querySelector<HTMLElement>('[data-node="n5"]')!.style.left)).toBeGreaterThan(left + 50);
+  });
 
   it('画出有向分支、循环和孤立节点，并在线上显示分支条件', async () => {
     await mountBranch();
@@ -995,7 +1117,7 @@ describe('流程图与标注增强', () => {
     await mountBranch();
     fireEvent.click(screen.getByRole('button', { name: /开始/ }));
     fireEvent.click(screen.getByRole('button', { name: /加一/ }));
-    expect(screen.getByRole('tab', { name: 'PRD 文档' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: '编辑章节' }).getAttribute('aria-pressed')).toBe('true');
     expect(await screen.findByDisplayValue('加一')).toBeTruthy();
   });
 
@@ -1056,6 +1178,22 @@ describe('流程图与标注增强', () => {
 
 
 describe('PRD 文档章节与工具条', () => {
+  it('章节补生成只回填，未保存时禁用，规则标题修改可查关联节点', async () => {
+    const listener = vi.fn();
+    window.addEventListener(ONEPRD_EVENT.sync, listener);
+    mount();
+    openDoc();
+    await screen.findByDisplayValue('加一');
+    const button = screen.getByRole('button', { name: '补生成 · 数据埋点' }) as HTMLButtonElement;
+    fireEvent.click(button);
+    expect(listener.mock.calls[0]?.[0].detail).toMatchObject({ section: 'events', path: 'index.html', base: prdBase });
+    expect(listener.mock.calls[0]?.[0].detail.prompt).toContain('点击按钮加一');
+    window.removeEventListener(ONEPRD_EVENT.sync, listener);
+    fireEvent.change(screen.getByDisplayValue('加一'), { target: { value: '加二' } });
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText(/变更影响/).parentElement?.textContent).toContain('→ 开始');
+  });
+
   it('文档目录可定位章节，新增三章可编辑并随保存提交', async () => {
     mount();
     openDoc();
@@ -1077,6 +1215,21 @@ describe('PRD 文档章节与工具条', () => {
       const body = JSON.parse(String(post!.init!.body)) as { oneprd: ProjectPrd };
       expect(body.oneprd.risks).toBe('新增风险');
     });
+  });
+
+  it('文档工具条的预览按钮在新标签打开项目预览页', async () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    mount();
+    openDoc();
+    await screen.findByDisplayValue('加一');
+    fireEvent.click(screen.getByTestId('oneprd-doc-preview'));
+    expect(open).toHaveBeenCalledWith(
+      expect.stringContaining('?projectId=p1'),
+      '_blank',
+      'noopener,noreferrer',
+    );
+    expect(String(open.mock.calls[0]?.[0])).toContain('page=index.html');
+    open.mockRestore();
   });
 
   it('复制 Markdown 带上三章，分享切到版本历史', async () => {

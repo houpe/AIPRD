@@ -1,16 +1,24 @@
 // 流程图（类 draw.io 画布）：默认 1:1 可平移缩放；节点可拖动、双击改名，
 // 从节点底部圆点拖到另一节点连线，双击连线或标签改条件。
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from 'react';
 
 import { useI18n } from '../i18n';
 import { oneprdEditorText } from './editor-i18n';
-import { graphLayout, LABEL_HEIGHT, LABEL_PAD, LABEL_ROW, NODE_SIZE, type FlowEdge, type FlowNode, type PositionedNode } from './flow-model';
+import { graphLayout, LABEL_HEIGHT, LABEL_PAD, LABEL_ROW, NODE_SIZE, type FlowEdge, type FlowNode, type PositionedEdge, type PositionedNode } from './flow-model';
 import styles from './FlowGraph.module.css';
 
 export interface FlowGraphProps {
   nodes: readonly FlowNode[];
   edges: readonly FlowEdge[];
   activeNode: string | null;
+  activeEdge?: FlowEdge | null;
+  actions?: ReactNode;
+  onSelectEdge?: (edge: FlowEdge) => void;
+  onEditEdge?: (edge: FlowEdge, label: string) => void;
+  onAddNode?: (connected: boolean) => FlowNode;
+  onMove?: (id: string, point: Point) => void;
+  onReset?: () => void;
+  onOpenNode?: (nodeId: string) => void;
   onSelectNode: (nodeId: string) => void;
   onRenameNode?: (nodeId: string, label: string) => void;
   onRenameEdge?: (from: string, to: string, label: string) => void;
@@ -42,7 +50,7 @@ interface LabelBox extends Box {
 
 interface EdgeShape {
   key: string;
-  edge: FlowEdge & { corridor?: number | null };
+  edge: PositionedEdge;
   points: [Point, Point, Point, Point];
   label: LabelBox | null;
 }
@@ -52,6 +60,7 @@ interface GraphGeometry {
   shapes: EdgeShape[];
   width: number;
   height: number;
+  shift: number;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -78,7 +87,7 @@ function tally(edges: readonly FlowEdge[], pick: (edge: FlowEdge) => string): Ma
 // 边标签先落 graphLayout 分好的层间通道里，通道内一行一个；用户拖过节点后再做一次避让。
 function shapeEdges(
   nodes: readonly PositionedNode[],
-  edges: readonly (FlowEdge & { corridor?: number | null })[],
+  edges: readonly PositionedEdge[],
   rows: readonly number[],
 ): EdgeShape[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
@@ -130,7 +139,7 @@ function shapeEdges(
       const boxWidth = textWidth(edge.label);
       const middleX = (points[0].x + 3 * points[1].x + 3 * points[2].x + points[3].x) / 8;
       let top: number;
-      if (typeof edge.corridor === 'number') {
+      if (!from.offset && !to.offset && typeof edge.corridor === 'number') {
         const lane = laneSeen.get(edge.corridor) ?? 0;
         laneSeen.set(edge.corridor, lane + 1);
         top = corridorTop(edge.corridor) + LABEL_PAD + lane * LABEL_ROW;
@@ -150,11 +159,11 @@ function buildGraph(
   offsets: Readonly<Record<string, Point>>,
 ): GraphGeometry {
   const laid = graphLayout(nodes, edges);
-  // 通道行号按自动布局的行算，拖节点不会让标签跳通道。
+  // 自动布局的标签使用预留通道，手动移动后跟随曲线中点。
   const rows = [...new Set(laid.nodes.map((node) => node.y))].sort((a, b) => a - b);
   const placed = laid.nodes.map((node) => {
-    const offset = offsets[node.id];
-    return offset ? { ...node, x: node.x + offset.x, y: node.y + offset.y } : node;
+    const offset = Object.hasOwn(offsets, node.id) ? offsets[node.id] : node.offset;
+    return offset ? { ...node, offset, x: node.x + offset.x, y: node.y + offset.y } : node;
   });
   const shapes = shapeEdges(placed, laid.edges, rows);
   // 手动拖动后标签可能落到节点或别的标签上，逐行上下挪开。
@@ -216,7 +225,7 @@ function buildGraph(
     ...labels.map((label) => label.y + label.height + PAD),
     ...shapes.flatMap((shape) => shape.points.map((point) => point.y + PAD)),
   );
-  return { nodes: placed, shapes, width, height };
+  return { nodes: placed, shapes, width, height, shift: dx };
 }
 
 function curveMiddle(points: [Point, Point, Point, Point]): Point {
@@ -231,6 +240,14 @@ export function FlowGraph({
   nodes,
   edges,
   activeNode,
+  activeEdge,
+  actions,
+  onSelectEdge,
+  onEditEdge,
+  onAddNode,
+  onMove,
+  onReset,
+  onOpenNode,
   onSelectNode,
   onRenameNode,
   onRenameEdge,
@@ -248,10 +265,10 @@ export function FlowGraph({
   const [linkingFrom, setLinkingFrom] = useState<string | null>(null);
   const [linkPoint, setLinkPoint] = useState<Point | null>(null);
   const [editNode, setEditNode] = useState<{ id: string; value: string } | null>(null);
-  const [editEdge, setEditEdge] = useState<{ from: string; to: string; value: string; x: number; y: number; width: number } | null>(null);
+  const [editEdge, setEditEdge] = useState<{ edge: FlowEdge; value: string; x: number; y: number; width: number } | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
-  const dragRef = useRef<{ id: string; startX: number; startY: number; base: Point; moved: boolean } | null>(null);
+  const dragRef = useRef<{ id: string; startX: number; startY: number; base: Point; offset?: Point } | null>(null);
   const suppressClickRef = useRef<string | null>(null);
   const arrowId = `flow-arrow-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
@@ -281,6 +298,10 @@ export function FlowGraph({
     if (geometry.width > viewport.width || geometry.height > viewport.height) setFitted(true);
   }, [geometry, viewport]);
   const scale = fitted ? fitScale : manualScale;
+  // 按自动布局预留两侧空间，拖动过程中画布原点固定。
+  const span = Math.max(0, ...autoNodes.map(node => node.x + NODE_SIZE.width + PAD));
+  const inset = Math.max(0, (viewport.width / scale - span) / 2);
+  const left = Math.max(0, inset - geometry.shift) * scale;
   const zoom = (next: number) => {
     setFitted(false);
     setManualScale(clamp(next, MIN_SCALE, MAX_SCALE));
@@ -293,29 +314,41 @@ export function FlowGraph({
       if (!drag || drag.id !== draggingId) return;
       const dx = event.clientX - drag.startX;
       const dy = event.clientY - drag.startY;
-      if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-      drag.moved = true;
+      if (!drag.offset && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      if (!drag.offset) {
+        setManualScale(scale);
+        setFitted(false);
+      }
       const origin = autoNodes.find((node) => node.id === drag.id);
-      const minX = origin ? PAD - origin.x : 0;
+      const minX = origin ? PAD - origin.x - inset : 0;
       const minY = origin ? PAD - origin.y : 0;
-      setOffsets((previous) => ({
-        ...previous,
-        [drag.id]: { x: Math.max(minX, drag.base.x + dx / scale), y: Math.max(minY, drag.base.y + dy / scale) },
-      }));
+      const offset = { x: Math.max(minX, drag.base.x + dx / scale), y: Math.max(minY, drag.base.y + dy / scale) };
+      drag.offset = offset;
+      setOffsets(previous => ({ ...previous, [drag.id]: offset }));
     };
-    const up = () => {
+    const up = (event: PointerEvent) => {
       const drag = dragRef.current;
-      if (drag?.moved) suppressClickRef.current = drag.id;
+      if (event.type === 'pointercancel') {
+        setOffsets({});
+      } else if (drag?.offset) {
+        suppressClickRef.current = drag.id;
+        if (onMove) {
+          onMove(drag.id, drag.offset);
+          setOffsets({});
+        }
+      }
       dragRef.current = null;
       setDraggingId(null);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
     return () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
     };
-  }, [draggingId, scale, autoNodes]);
+  }, [draggingId, scale, autoNodes, onMove, inset]);
 
   const toCanvas = (clientX: number, clientY: number): Point => {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -327,6 +360,9 @@ export function FlowGraph({
     if (!linkingFrom) return;
     const move = (event: PointerEvent) => setLinkPoint(toCanvas(event.clientX, event.clientY));
     const up = (event: PointerEvent) => {
+      setLinkingFrom(null);
+      setLinkPoint(null);
+      if (event.type === 'pointercancel') return;
       const point = toCanvas(event.clientX, event.clientY);
       const target = geometry.nodes.find(
         (node) =>
@@ -337,14 +373,14 @@ export function FlowGraph({
           point.y <= node.y + NODE_SIZE.height,
       );
       if (target) onAddEdge?.(linkingFrom, target.id);
-      setLinkingFrom(null);
-      setLinkPoint(null);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
     return () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- toCanvas 跟随 scale 变化，scale 已在依赖里
   }, [linkingFrom, geometry, scale, onAddEdge]);
@@ -377,7 +413,7 @@ export function FlowGraph({
   const startPan = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 && event.button !== undefined) return;
     const target = event.target as Element;
-    if (target.closest('[data-node],[data-edge-label],[data-handle],button,input,select,textarea')) return;
+    if (target.closest('[data-node],[data-edge],[data-edge-label],[data-handle],button,input,select,textarea')) return;
     const element = viewportRef.current;
     if (!element) return;
     const startX = event.clientX;
@@ -391,19 +427,21 @@ export function FlowGraph({
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   };
 
   const startNodeDrag = (event: ReactPointerEvent<HTMLButtonElement>, node: PositionedNode) => {
     if (event.button !== 0 && event.button !== undefined) return;
+    suppressClickRef.current = null;
     dragRef.current = {
       id: node.id,
       startX: event.clientX,
       startY: event.clientY,
-      base: offsets[node.id] ?? { x: 0, y: 0 },
-      moved: false,
+      base: Object.hasOwn(offsets, node.id) ? offsets[node.id]! : node.offset ?? { x: 0, y: 0 },
     };
     setDraggingId(node.id);
   };
@@ -417,12 +455,12 @@ export function FlowGraph({
   };
 
   const openEdgeEdit = (shape: EdgeShape) => {
+    if (!onRenameEdge && !onEditEdge) return;
     const middle = curveMiddle(shape.points);
     const box = shape.label;
     const width = Math.max(box?.width ?? 90, 90);
     setEditEdge({
-      from: shape.edge.from,
-      to: shape.edge.to,
+      edge: shape.edge.source,
       value: shape.edge.label,
       x: box ? box.x : middle.x - width / 2,
       y: box ? box.y : middle.y - LABEL_HEIGHT / 2,
@@ -440,9 +478,17 @@ export function FlowGraph({
 
   const commitEdgeEdit = () => {
     if (!editEdge) return;
-    const edge = geometry.shapes.find((shape) => shape.edge.from === editEdge.from && shape.edge.to === editEdge.to);
-    if (edge && editEdge.value !== edge.edge.label) onRenameEdge?.(editEdge.from, editEdge.to, editEdge.value);
+    const { edge, value } = editEdge;
+    if (edges.includes(edge) && value !== edge.label) {
+      if (onEditEdge) onEditEdge(edge, value);
+      else onRenameEdge?.(edge.from, edge.to, value);
+    }
     setEditEdge(null);
+  };
+
+  const createNode = (connected: boolean) => {
+    const node = onAddNode?.(connected);
+    if (node) setEditNode({ id: node.id, value: node.label });
   };
 
   const kindClass = { start: styles.nodeStart, end: styles.nodeEnd, normal: styles.nodeNormal };
@@ -452,13 +498,27 @@ export function FlowGraph({
   return (
     <div className={styles.root} data-scale={scale.toFixed(3)} data-fit={fitted ? 'true' : 'false'}>
       <div className={styles.toolbar}>
-        <span className={styles.hint}>{text.flowHint}</span>
+        {onAddNode ? (
+          <div className={styles.controls}>
+            <button type="button" className="oneprd-button" onClick={() => createNode(false)}>{text.nodeAdd}</button>
+            {(activeNode || activeEdge) && (
+              <button type="button" className="oneprd-button oneprd-button--primary" onClick={() => createNode(true)}>
+                {activeEdge ? text.edgeInsert : text.nodeNext}
+              </button>
+            )}
+            {actions}
+          </div>
+        ) : <span className={styles.hint}>{onOpenNode ? text.flowOpen : onRenameNode ? text.flowHint : text.readOnly}</span>}
         <div className={styles.controls}>
           <button
             type="button"
             className={styles.zoomButton}
-            disabled={Object.keys(offsets).length === 0}
-            onClick={() => setOffsets({})}
+            disabled={!Object.keys(offsets).length && !(onReset && nodes.some(node => node.offset))}
+            onClick={() => {
+              setOffsets({});
+              onReset?.();
+              setFitted(true);
+            }}
           >
             {text.layoutReset}
           </button>
@@ -476,13 +536,14 @@ export function FlowGraph({
           </div>
         </div>
       </div>
-      <div className={styles.viewport} ref={viewportRef} onPointerDown={startPan}>
-        <div className={styles.spacer} style={{ width: geometry.width * scale, height: geometry.height * scale }}>
+      {onAddNode && <div className={styles.guide}>{text.flowHint}</div>}
+      <div className={styles.viewport} tabIndex={-1} ref={viewportRef} onPointerDown={startPan}>
+        <div className={styles.spacer} style={{ width: left + geometry.width * scale, height: geometry.height * scale }}>
           <div
             className={styles.canvas}
             data-canvas
             ref={canvasRef}
-            style={{ width: geometry.width, height: geometry.height, transform: `scale(${scale})` }}
+            style={{ left, width: geometry.width, height: geometry.height, transform: `scale(${scale})` }}
           >
             <svg className={styles.edges} width={geometry.width} height={geometry.height} role="group" aria-label={text.tabFlow}>
               <defs>
@@ -491,20 +552,15 @@ export function FlowGraph({
                 </marker>
               </defs>
               {geometry.shapes.map((shape) => {
-                const active = activeNode === shape.edge.from || activeNode === shape.edge.to;
+                const active = activeEdge === shape.edge.source || activeNode === shape.edge.from || activeNode === shape.edge.to;
                 const [p0, p1, p2, p3] = shape.points;
+                const path = 'M' + p0.x + ',' + p0.y + ' C' + p1.x + ',' + p1.y + ' ' + p2.x + ',' + p2.y + ' ' + p3.x + ',' + p3.y;
                 return (
-                  <g key={shape.key} data-edge={`${shape.edge.from}-${shape.edge.to}`} data-active={active ? 'true' : 'false'}>
-                    <path
-                      className={`${styles.edge}${active ? ` ${styles.edgeActive}` : ''}`}
-                      d={`M${p0.x},${p0.y} C${p1.x},${p1.y} ${p2.x},${p2.y} ${p3.x},${p3.y}`}
-                      markerEnd={`url(#${arrowId})`}
-                      onDoubleClick={(event) => {
-                        event.stopPropagation();
-                        openEdgeEdit(shape);
-                      }}
-                    >
-                      <title>{`${shape.edge.from} → ${shape.edge.to}${shape.edge.label ? `：${shape.edge.label}` : ''}`}</title>
+                  <g key={shape.key} data-edge={shape.edge.from + '-' + shape.edge.to} data-active={active}
+                    onClick={() => onSelectEdge?.(shape.edge.source)} onDoubleClick={() => openEdgeEdit(shape)}>
+                    {onSelectEdge && <path d={path} className={styles.hit} />}
+                    <path className={active ? styles.edgeActive : styles.edge} d={path} fill="none" markerEnd={'url(#' + arrowId + ')'}>
+                      <title>{shape.edge.from} → {shape.edge.to} {shape.edge.label}</title>
                     </path>
                   </g>
                 );
@@ -525,6 +581,8 @@ export function FlowGraph({
                     key={`label-${shape.key}`}
                     className={styles.labelGroup}
                     data-edge-label
+                    data-selected={activeEdge === shape.edge.source}
+                    onClick={() => onSelectEdge?.(shape.edge.source)}
                     onDoubleClick={(event) => {
                       event.stopPropagation();
                       openEdgeEdit(shape);
@@ -573,7 +631,8 @@ export function FlowGraph({
                   onPointerDown={(event) => startNodeDrag(event, node)}
                   onDoubleClick={(event) => {
                     event.stopPropagation();
-                    setEditNode({ id: node.id, value: node.label });
+                    if (onOpenNode) onOpenNode(node.id);
+                    else if (onRenameNode) setEditNode({ id: node.id, value: node.label });
                   }}
                 >
                   <strong>{node.label || text.nodeName}</strong>
@@ -581,7 +640,7 @@ export function FlowGraph({
                 </button>
               );
             })}
-            {geometry.nodes.map((node) => (
+            {onAddEdge && geometry.nodes.map((node) => (
               <button
                 key={`handle-${node.id}`}
                 type="button"
@@ -597,14 +656,17 @@ export function FlowGraph({
                 className={styles.nodeInput}
                 aria-label={text.nodeName}
                 autoFocus
+                onFocus={event => event.currentTarget.select()}
                 value={editNode.value}
                 style={{ left: editingNodeBox.x, top: editingNodeBox.y, width: NODE_SIZE.width, height: NODE_SIZE.height }}
                 onChange={(event) => setEditNode({ id: editNode.id, value: event.target.value })}
                 onBlur={commitNodeEdit}
                 onPointerDown={(event) => event.stopPropagation()}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') commitNodeEdit();
-                  else if (event.key === 'Escape') setEditNode(null);
+                  if (event.nativeEvent.isComposing) return;
+                  if (event.key === 'Enter') {
+                    viewportRef.current?.focus({ preventScroll: true });
+                  } else if (event.key === 'Escape') setEditNode(null);
                 }}
               />
             ) : null}
@@ -613,12 +675,14 @@ export function FlowGraph({
                 className={styles.labelInput}
                 aria-label={text.edgeCondition}
                 autoFocus
+                onFocus={event => event.currentTarget.select()}
                 value={editEdge.value}
                 style={{ left: editEdge.x, top: editEdge.y, width: editEdge.width, height: LABEL_HEIGHT + 6 }}
                 onChange={(event) => setEditEdge({ ...editEdge, value: event.target.value })}
                 onBlur={commitEdgeEdit}
                 onPointerDown={(event) => event.stopPropagation()}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
                   if (event.key === 'Enter') commitEdgeEdit();
                   else if (event.key === 'Escape') setEditEdge(null);
                 }}

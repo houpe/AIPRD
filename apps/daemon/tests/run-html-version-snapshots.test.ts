@@ -173,6 +173,29 @@ describe('AI HTML version snapshots', () => {
     });
   });
 
+  it('updates just the selected chapter without an HTML edit and rejects a stale retry', async () => {
+    const { projectsRoot, projectId, projectRoot } = await makeProject();
+    const html = '<html></html>';
+    await fs.writeFile(path.join(projectRoot, 'index.html'), html);
+    const saved = await createProjectFileVersion(projectsRoot, projectId, 'index.html', html, {
+      source: 'manual', prdBase: manualBase,
+      oneprd: { ...prdPage('提交申请', 'submit'), goal: '审批', events: '[r1] submit' } as never,
+    });
+    const update = (runId: string) => snapshotAiHtmlVersionsForRun({
+      projectsRoot, projectId, projectRoot, prompt: '仅更新测试', diff: { touchedPaths: [] },
+      oneprd: {
+        path: 'index.html', base: { ...manualBase, versionId: saved!.id }, section: 'testCases', runId,
+        pages: [{ path: 'index.html', raw: { testCases: '[r1] ' + runId, goal: 'overwrite' } }],
+      },
+    });
+    const result = await update('update');
+    const detail = await readProjectFileVersion(projectsRoot, projectId, 'index.html', result.snapshots[0]!.version.id);
+    expect(detail.content).toBe(html);
+    expect(detail.oneprd).toMatchObject({ goal: '审批', events: '[r1] submit', testCases: '[r1] update', runId: 'update' });
+    expect(await update('update')).toEqual(result);
+    await expect(update('late')).rejects.toMatchObject({ code: 'HTML_VERSION_SNAPSHOT_FAILED' });
+  });
+
   it('attaches only the pages this run actually produced', async () => {
     const { projectsRoot, projectId, projectRoot } = await makeProject();
     const aPath = path.join(projectRoot, 'a.html');

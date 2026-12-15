@@ -272,6 +272,7 @@ const PROJECT_RESOURCE_STRING_FLAGS = new Set([
 const PROJECT_BOOLEAN_FLAGS = new Set(['help', 'h', 'json', 'follow', 'thumbnail']);
 const RUN_START_STRING_FLAGS = new Set([
   ...PROJECT_RESOURCE_STRING_FLAGS,
+  'oneprd',
   'byok-protocol', 'byok-base-url', 'byok-api-version', 'byok-key-env',
 ]);
 const RUN_START_BOOLEAN_FLAGS = new Set([...PROJECT_BOOLEAN_FLAGS, 'byok-keyless']);
@@ -8596,6 +8597,7 @@ async function runRun(args) {
   if (args.length === 0 || args[0] === 'help' || args.includes('--help') || args.includes('-h')) {
     console.log(`Usage:
   od run start --project <projectId> [--conversation <id>] [--message "<text>"]
+               [--oneprd '{"mode":"generate","approach":"direct","outputs":["review","events"]}']
                [--prompt-file <path|->] [--task-execution <id>]
                [--client-request-id <id>]
                [--skill <id>[,<id>]] [--plugin <id>] [--inputs <json>] [--grant-caps a,b]
@@ -8906,6 +8908,12 @@ Common options:
         process.exit(2);
       }
       const body = { projectId: flags.project };
+      if (flags.oneprd !== undefined) {
+        try { body.oneprd = JSON.parse(flags.oneprd); } catch {
+          console.error('--oneprd must be valid JSON');
+          process.exit(2);
+        }
+      }
       if (byokProvider) body.byokProvider = byokProvider;
       if (flags.conversation) body.conversationId = flags.conversation;
       const message = await readRunMessageFromFlags(flags);

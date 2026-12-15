@@ -11699,7 +11699,7 @@ export async function startServer({
       byokMediaDefaults,
     } = chatBody;
     // onePRD 的输出契约挂在系统提示尾部；普通 run 与 OD Next 各在自己的入口拼上。
-    const oneprdSection = chatBody.oneprd ? renderOneprdRequirementDirective(chatBody.oneprd.preset) : '';
+    const oneprdSection = chatBody.oneprd ? renderOneprdRequirementDirective(chatBody.oneprd.preset, chatBody.oneprd) : '';
     lifecycle.mark('prompt_build_start');
     if (typeof projectId === 'string' && projectId) run.projectId = projectId;
     if (typeof conversationId === 'string' && conversationId)
@@ -12582,9 +12582,12 @@ export async function startServer({
       const outcome = await resolveRunArtifactOutcomeBeforeFinishAsync();
       if (!outcome?.diff || !outcome.projectRoot || !run.projectId) return;
       let oneprd: Parameters<typeof snapshotAiHtmlVersionsForRun>[0]['oneprd'];
-      if (prdRun?.mode === 'generate' && run.id) {
+      if (prdRun?.mode === 'generate' && !['explore', 'clarify'].includes(prdRun.approach) && run.id) {
         // 只认本轮最终回复里的提案；被取消或截断的回复没有完整代码块，也就没有提案。
-        const read = parseOneprdPages(finalTurnSegment(visibleAssistantText, oneprdReplyMark));
+        const read = parseOneprdPages(finalTurnSegment(visibleAssistantText, oneprdReplyMark), prdRun);
+        if (prdRun.section && (!read.ok || !read.pages.length)) {
+          throw new Error(read.ok ? 'Missing onePRD chapter' : read.message);
+        }
         if (read.ok) {
           if (read.pages.length > 0) {
             oneprd = {
@@ -12592,6 +12595,7 @@ export async function startServer({
               ...(prdRun.path ? { path: prdRun.path } : {}),
               ...(prdRun.base ? { base: prdRun.base } : {}),
               ...(prdRun.preset ? { preset: prdRun.preset } : {}),
+              section: prdRun.section,
               pages: read.pages,
             };
           }

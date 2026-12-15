@@ -390,6 +390,7 @@ import {
   type BrowserOpenRequest,
   type FileRefreshResult,
 } from './FileWorkspace';
+import { ANNOTATION_EVENT, type AnnotationEventDetail } from './PreviewDrawOverlay';
 import {
   type PluginFolderAgentAction,
 } from './design-files/pluginFolderActions';
@@ -10324,7 +10325,8 @@ export function ProjectView({
       abortRef.current = controller;
       cancelRef.current = cancelController;
       // 显式 meta（首页自动发送）优先，否则按输入区当前开关构造。
-      const oneprdRun = meta?.oneprd ?? oneprdComposerRef.current.buildRun();
+      const oneprdRun = meta?.oneprd ?? oneprdComposerRef.current.buildRun(userMsg.content?.trim());
+      if (oneprdRun) oneprdComposerRef.current.startRun(oneprdRun);
       const handlers = {
         onDelta: (delta: string) => {
           if (delta.trim()) { observedModelWork = true; retireHomeRejectionSource(); }
@@ -10517,9 +10519,10 @@ export function ProjectView({
             cancelController,
           );
           if (ownsCurrentRun) updateConversationLatestRun(finalRunStatus ?? 'succeeded', endedAt);
-          if (!runReportedCanceled && oneprdRun) {
+          if (oneprdRun && (!runReportedCanceled || oneprdRun.section)) {
             oneprdComposerRef.current.finishRun({
               mode: oneprdRun.mode,
+              section: oneprdRun.section,
               runId: finalizingRunId ?? undefined,
               path: oneprdRun.path,
             });
@@ -10718,6 +10721,7 @@ export function ProjectView({
           onProjectsRefresh();
         },
         onError: async (err: Error) => {
+          if (oneprdRun?.section) oneprdComposerRef.current.finishRun({ ...oneprdRun, runId: currentRunId ?? undefined });
           const canRestoreRejectedInput = !liveFocusClosed;
           liveFocusClosed = true;
           // Disconnect-time stamp, used as-is for non-generic-disconnect
@@ -12357,6 +12361,24 @@ export function ProjectView({
     [handleSend, project.id, project.metadata, analytics.track, currentConversationQueueDisabled, projectRunWorkspaceContext],
   );
   const commentQueueOnSend = currentConversationBusy && !currentConversationQueueDisabled;
+
+  const sendElementEdit = useCallback(async (prompt: string, draft: boolean) => {
+    if (!activeConversationId || projectMutationReadOnly) return false;
+    setWorkspaceFocused(false);
+    setCommentInspectorActive(false);
+    if (!draft) {
+      if (currentConversationQueueDisabled) return false;
+      return handleSend(prompt, [], [], { acceptDurableQueue: true, entryFrom: 'mark' });
+    }
+    return new Promise<boolean>((resolve) => {
+      const timeout = window.setTimeout(() => resolve(false), 3000);
+      const detail: AnnotationEventDetail = {
+        file: null, note: prompt, action: 'draft',
+        ack: ({ ok }) => { window.clearTimeout(timeout); resolve(ok); },
+      };
+      window.dispatchEvent(new CustomEvent(ANNOTATION_EVENT, { detail }));
+    });
+  }, [activeConversationId, projectMutationReadOnly, currentConversationQueueDisabled, handleSend]);
 
   const handleContinueRemainingTasks = useCallback(
     async (_assistantMessage: ChatMessage, todos: TodoItem[]) => {
@@ -15226,6 +15248,8 @@ export function ProjectView({
                 <span className="project-oneprd-controls">
                   <OneprdToggle
                     mode={oneprdComposer.mode}
+                    settings={oneprdComposer.settings}
+                    onSettings={oneprdComposer.setSettings}
                     onModeChange={oneprdComposer.setMode}
                     hasFile={false}
                     disabled={projectMutationReadOnly}
@@ -15344,6 +15368,7 @@ export function ProjectView({
           onRemovePreviewComment={removePreviewComment}
           onReorderPreviewComment={reorderPreviewComment}
           onSendBoardCommentAttachments={handleSendBoardCommentAttachments}
+          onElementEdit={sendElementEdit}
           onBrandExtractionStopRequest={projectIsProgrammaticBrandExtraction ? handleStop : undefined}
           onRequestBrowserUsePrompt={handleBrowserUsePrompt}
           onPluginFolderAgentAction={handlePluginFolderAgentAction}

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// 预览区顶部六个文字入口：同一可滚动组，只有当前一项选中。
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
@@ -12,7 +11,8 @@ import {
 import { FileViewer } from '../src/components/FileViewer';
 import { CollabProvider, type CollabContextValue } from '../src/collab/collab-context';
 import { I18nProvider } from '../src/i18n';
-import { OneprdTabs } from '../src/oneprd/OneprdTabs';
+import { ProjectRequirements, projectGraph } from '../src/oneprd/ProjectRequirements';
+import { emptyPrd } from '../src/oneprd/editor-model';
 import type { ProjectFile } from '../src/types';
 
 vi.mock('../src/analytics/provider', () => ({
@@ -134,7 +134,7 @@ function renderViewer() {
   return render(
     <I18nProvider initial="zh-CN">
       <CollabProvider value={collab}>
-        <FileViewer {...props} />
+        <FileViewer {...props} onElementEdit={vi.fn()} />
       </CollabProvider>
     </I18nProvider>,
   );
@@ -146,70 +146,114 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('五个文字入口在同一个可滚动组里，不再显示源码', async () => {
+const sources = ['目录/申请.html', '审批.html'].map((path) => ({
+  path, title: path, mtime: 1,
+  prd: {
+    ...emptyPrd(path), goal: '目标 ' + path,
+    nodes: [{ id: 'start', label: '开始', ruleIds: ['r1'] }, { id: 'end', label: '完成', ruleIds: [] }],
+    edges: [{ from: 'start', to: 'end', label: '通过' }],
+  },
+}));
+
+it('合并流程时隔离不同页面的同名节点和规则', () => {
+  const graph = projectGraph(sources);
+  expect(new Set(graph.nodes.map((node) => node.id)).size).toBe(4);
+  expect(graph.nodes[0]!.ruleIds).not.toEqual(graph.nodes[2]!.ruleIds);
+  expect(graph.edges[1]).toMatchObject({ from: graph.nodes[2]!.id, to: graph.nodes[3]!.id });
+});
+
+it('双击项目流程节点时传递所属文件和原始节点 ID', async () => {
+  const open = vi.fn();
+  vi.stubGlobal('fetch', async () => Response.json({ pages: sources }));
+  render(<I18nProvider initial="zh-CN">
+    <ProjectRequirements projectId="p1" view="flow" files={sources.map(({ path }) => ({ name: path }))}
+      dirty={new Set()} onOpen={open} />
+  </I18nProvider>);
+  await screen.findByText('已有需求的页面 2/2');
+  fireEvent.doubleClick(document.querySelector('[data-node="目录/申请.html:end"]')!);
+  expect(open).toHaveBeenCalledWith('目录/申请.html', 'flow', 'end');
+});
+
+it('项目文档汇总未打开的页面，点击编辑时带回对应源文件', async () => {
+  const open = vi.fn();
+  const fetchPages = vi.fn(async (url: string) => Response.json(url.endsWith('/pages') ? { pages: sources } : []));
+  vi.stubGlobal('fetch', fetchPages);
+  const files = sources.map(({ path }) => ({ name: path })).concat({ name: '空白.html' });
+  render(<I18nProvider initial="zh-CN">
+    <ProjectRequirements projectId="p1" view="doc" files={files} dirty={new Set()} onOpen={open} />
+  </I18nProvider>);
+  expect(await screen.findByText('已有需求的页面 2/3')).toBeTruthy();
+  expect(screen.getByRole('option', { name: '空白' })).toBeTruthy();
+  expect(screen.getByText('目标 目录/申请.html')).toBeTruthy();
+  expect(screen.getByText('目标 审批.html')).toBeTruthy();
+  fireEvent.click(screen.getAllByRole('button', { name: '编辑章节' })[1]!);
+  expect(open).toHaveBeenCalledWith('审批.html', 'doc');
+  expect(fetchPages).toHaveBeenCalledTimes(2);
+});
+
+it('文档可跨页定位同名规则，外部更新后保留草稿并阻止覆盖', async () => {
+  const pages = sources.map(item => ({ ...item, prd: oneprd }));
+  const article = { id: 'doc', title: '审批说明', body: pages.map(({ path }) => '[' + path + '](#oneprd/' + encodeURIComponent(path) + '/r1)').join('\n\n') };
+  const request = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/pages')) return Response.json({ pages });
+    if (url.includes('oneprd-documents.json')) return Response.json([article]);
+    return new Response('<button data-aiprd="a1">提交</button>');
+  });
+  vi.stubGlobal('fetch', request);
+  render(<I18nProvider initial="zh-CN">
+    <ProjectRequirements projectId="p1" view="doc" files={pages.map(({ path }) => ({ name: path }))} dirty={new Set()} onOpen={vi.fn()} />
+  </I18nProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: article.title }));
+  for (const { path } of pages) {
+    fireEvent.click(screen.getByRole('link', { name: path }));
+    await waitFor(() => expect(document.querySelector('iframe')?.title).toBe(path));
+    expect(screen.getByRole('heading', { name: article.title })).toBeTruthy();
+  }
+  fireEvent.click(screen.getByRole('button', { name: '编辑文档' }));
+  fireEvent.change(screen.getByPlaceholderText('Markdown'), { target: { value: '本地修改' } });
+  article.body = '其他人保存的内容';
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('版本已被其他人更新');
+  expect(screen.getByDisplayValue('本地修改')).toBeTruthy();
+  expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+});
+
+it('从项目视图进入对应源文件的章节编辑器', async () => {
+  render(<I18nProvider initial="zh-CN"><FileViewer {...props} oneprdRequest={{ view: 'doc' }} /></I18nProvider>);
+  expect(await screen.findByDisplayValue('加一')).toBeTruthy();
+  expect(screen.getByTestId('oneprd-doc-export-word')).toBeTruthy();
+}, 20000);
+
+it('预览承载需求标注，保留版本历史入口', async () => {
   renderViewer();
   const group = await screen.findByRole('tablist', { name: 'View mode' });
   const labels = Array.from(group.querySelectorAll('button')).map((node) =>
     (node.textContent ?? '').replace('✓', '').trim(),
   );
-  expect(labels).toHaveLength(5);
-  expect(labels[0]).toBe('预览');
-  expect(labels[1]).toContain('需求标注');
-  expect(labels[2]).toBe('PRD 文档');
-  expect(labels[3]).toBe('流程图');
-  expect(labels[4]).toBe('版本历史');
+  expect(labels).toEqual([expect.stringContaining('预览'), '版本历史']);
   expect(screen.queryByRole('tab', { name: '源码' })).toBeNull();
   expect(screen.queryByRole('tab', { name: '代码' })).toBeNull();
 }, 20000);
 
 it('只有当前一项选中，计数用小圆形数字跟着清单走', async () => {
   renderViewer();
-  const preview = await screen.findByRole('tab', { name: '预览' });
+  const preview = await screen.findByRole('tab', { name: /预览/ });
   expect(preview.getAttribute('aria-selected')).toBe('true');
 
   // 打开文件就能看到计数（只有带锚点的两条规则算角标）。
-  const rulesTab = await screen.findByRole('tab', { name: /需求标注\s*2/ });
+  const rulesTab = await screen.findByRole('tab', { name: /预览\s*2/ });
   expect(rulesTab.querySelector('.oneprd-tabbar__count')?.textContent).toBe('2');
 
   fireEvent.click(rulesTab);
   // 需求操作条挂在顶部工具条的槽位里，画布上不再另占一行。
   const actions = await screen.findByTestId('oneprd-actions');
   expect(screen.getByTestId('oneprd-actions-slot').contains(actions)).toBe(true);
-  expect(screen.getByRole('button', { name: '点选元素' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: '同步到对话' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: '保存' })).toBeTruthy();
-  expect(screen.getByRole('tab', { name: /需求标注/ }).getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByRole('tab', { name: '预览' }).getAttribute('aria-selected')).toBe('false');
-
-  // 文档已有内容时标签显示完成徽标，但不改变标签名称。
-  expect(screen.getByTestId('oneprd-tab-done-doc')).toBeTruthy();
-  expect(screen.queryByTestId('oneprd-tab-done-flow')).toBeNull();
-
-  // 切回预览：操作条和抽屉收起，预览成为唯一选中项。
-  fireEvent.click(screen.getByRole('tab', { name: '预览' }));
-  await waitFor(() => expect(screen.queryByTestId('oneprd-actions')).toBeNull());
-  expect(screen.queryByTestId('oneprd-actions-slot')).toBeNull();
-  expect(screen.getByRole('tab', { name: '预览' }).getAttribute('aria-selected')).toBe('true');
-  expect(screen.getByRole('tab', { name: /需求标注/ }).getAttribute('aria-pressed')).toBe('false');
+  expect(Array.from(actions.querySelectorAll('button'), button => button.textContent)).toEqual(['点选元素', '手动编辑', 'AI 编辑']);
+  expect(screen.queryByRole('button', { name: '标记' })).toBeNull();
+  expect(screen.queryByRole('tab', { name: /需求标注/ })).toBeNull();
+  expect(screen.getByRole('tab', { name: /预览/ }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('tab', { name: '版本历史' }));
+  expect(rulesTab.getAttribute('aria-selected')).toBe('false');
+  fireEvent.click(rulesTab);
+  expect(rulesTab.getAttribute('aria-selected')).toBe('true');
 }, 20000);
-
-it('文档与流程图已有内容时显示完成徽标，且不改变标签名称', () => {
-  render(
-    <I18nProvider initial="zh-CN">
-      <OneprdTabs
-        mode="preview"
-        active={false}
-        view="rules"
-        count={2}
-        status={{ doc: true, flow: true }}
-        sourceLabel="源码"
-        onMode={() => {}}
-        onView={() => {}}
-      />
-    </I18nProvider>,
-  );
-  expect(screen.getByTestId('oneprd-tab-done-doc')).toBeTruthy();
-  expect(screen.getByTestId('oneprd-tab-done-flow')).toBeTruthy();
-  expect(screen.getByRole('tab', { name: 'PRD 文档' })).toBeTruthy();
-  expect(screen.getByRole('tab', { name: '流程图' })).toBeTruthy();
-});

@@ -14,8 +14,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.guide {
+  padding: 5px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.5;
   border-bottom: 1px solid var(--border);
 }
 
@@ -91,6 +100,8 @@
   min-height: 0;
   overflow: auto;
   cursor: grab;
+  background-image: radial-gradient(circle, var(--border) 1px, transparent 1px);
+  background-size: 16px 16px;
 }
 
 .viewport:active {
@@ -98,7 +109,8 @@
 }
 
 .spacer {
-  margin: 0 auto;
+  position: relative;
+  overflow: clip;
 }
 
 .canvas {
@@ -106,8 +118,6 @@
   top: 0;
   left: 0;
   transform-origin: 0 0;
-  background-image: radial-gradient(circle, var(--border) 1px, transparent 1px);
-  background-size: 16px 16px;
 }
 
 .edges {
@@ -115,6 +125,23 @@
   inset: 0;
   overflow: visible;
   color: var(--border-strong);
+}
+
+.hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  vector-effect: non-scaling-stroke;
+  cursor: pointer;
+}
+
+.hit + path {
+  pointer-events: none;
+}
+
+.labelGroup[data-selected="true"] .labelBox {
+  stroke: var(--accent);
+  stroke-width: 1.5;
 }
 
 .edge {
@@ -171,6 +198,7 @@
   font: inherit;
   text-align: left;
   cursor: grab;
+  touch-action: none;
 }
 
 .nodeDragging {
@@ -203,6 +231,7 @@
   border: 2px solid var(--accent);
   border-radius: 50%;
   background: var(--bg-panel);
+  touch-action: none;
   cursor: crosshair;
   z-index: 2;
   opacity: 0.55;

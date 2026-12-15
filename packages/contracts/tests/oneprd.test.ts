@@ -40,6 +40,12 @@ function prd(over: Partial<ProjectPrd> = {}): ProjectPrd {
 }
 
 describe('parseProjectPrd', () => {
+  it('保存手动布局，拒绝非法坐标', () => {
+    const node = { id: 'a', label: '申请', ruleIds: [], offset: { x: -30, y: 72 } };
+    expect(parseProjectPrd(prd({ nodes: [node] }), HTML).nodes).toEqual([node]);
+    expect(() => parseProjectPrd(prd({ nodes: [{ ...node, offset: { x: Infinity, y: 1 } }] }), HTML)).toThrow(/offset/);
+  });
+
   it('does not carry html into the saved requirement', () => {
     const raw = { ...prd({ rules: [rule({ anchor: 'submit' })] }), html: '<p>ignored</p>' };
     const parsed = parseProjectPrd(raw, HTML);
@@ -162,7 +168,7 @@ describe('mergeProjectPrd', () => {
 
     const merged = mergeProjectPrd(next, undefined, scriptHtml);
 
-    expect(merged.rules.map((item) => item.anchor)).toEqual(['submit', 'director-approve', '']);
+    expect(merged.rules.map((item) => item.anchor)).toEqual(['submit', 'director-approve', 'submit']);
   });
 
   it('does not invent a run id for the daemon to stamp', () => {
@@ -190,15 +196,16 @@ describe('mergeProjectPrd', () => {
     expect(merged.rules[0]!.anchor).toBe('submit');
   });
 
-  it('does not let a new rule take a binding that is already in use', () => {
-    const current = prd({ rules: [rule({ anchor: 'submit' })] });
+  it('retains distinct clauses for a shared element', () => {
+    const current = parseProjectPrd(prd({ rules: [rule({ anchor: 'submit', category: 'question' })] }), HTML);
     const next = prd({
       rules: [rule({ anchor: 'submit' }), rule({ id: 'r2', number: 2, anchor: 'submit' })],
     });
 
     const merged = mergeProjectPrd(next, current, HTML);
 
-    expect(merged.rules.map((item) => item.anchor)).toEqual(['submit', '']);
+    expect(merged.rules.map((item) => item.anchor)).toEqual(['submit', 'submit']);
+    expect(merged.rules[0]!.category).toBe('question');
   });
 
   it('ignores model-supplied suggestions and keeps the existing pending one', () => {

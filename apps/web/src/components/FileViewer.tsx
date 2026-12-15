@@ -295,8 +295,8 @@ import { HandoffButton } from './HandoffButton';
 import { SocialShareGrid } from './SocialShareGrid';
 import { Toast } from './Toast';
 import { OneprdEditor } from '../oneprd/OneprdEditor';
+import { Sparkles } from 'lucide-react';
 import { OneprdTabs, type OneprdTab } from '../oneprd/OneprdTabs';
-import { oneprdEditorText } from '../oneprd/editor-i18n';
 import { prdDeliveryText } from '../oneprd/PrdDelivery.i18n';
 import {
   LocalizedExportError,
@@ -1837,6 +1837,8 @@ interface Props {
   manualEditEntryAllowed?: boolean;
   /** onePRD 草稿是否有未保存修改（按文件），宿主据此拦截关闭/离开。 */
   onOneprdDirtyChange?: (fileName: string, dirty: boolean) => void;
+  oneprdRequest?: { view: 'doc' | 'flow'; nodeId?: string };
+  onElementEdit?: (prompt: string, draft: boolean) => Promise<boolean>;
 }
 
 function FileViewerLoadingSkeleton() {
@@ -1929,6 +1931,8 @@ export const FileViewer = memo(function FileViewer({
   onManualEditExitHandlerChange,
   manualEditEntryAllowed = true,
   onOneprdDirtyChange,
+  oneprdRequest,
+  onElementEdit,
 }: Props) {
   const t = useT();
   // Survives a temporary HtmlViewer unmount while workspace authority refreshes.
@@ -2041,6 +2045,8 @@ export const FileViewer = memo(function FileViewer({
         onManualEditExitHandlerChange={onManualEditExitHandlerChange}
         manualEditEntryAllowed={manualEditEntryAllowed}
         onOneprdDirtyChange={onOneprdDirtyChange}
+        oneprdRequest={oneprdRequest}
+        onElementEdit={onElementEdit}
       />
     );
   }
@@ -7337,6 +7343,8 @@ function HtmlViewer({
   onManualEditExitHandlerChange,
   manualEditEntryAllowed = true,
   onOneprdDirtyChange,
+  oneprdRequest,
+  onElementEdit,
 }: {
   projectId: string;
   projectKind: TrackingProjectKind;
@@ -7388,14 +7396,11 @@ function HtmlViewer({
   ) => void;
   manualEditEntryAllowed?: boolean;
   onOneprdDirtyChange?: (fileName: string, dirty: boolean) => void;
+  oneprdRequest?: { view: 'doc' | 'flow'; nodeId?: string };
+  onElementEdit?: (prompt: string, draft: boolean) => Promise<boolean>;
 }) {
   const { locale, t } = useI18n();
   // 需求模式的按钮文案跟宿主语言走，但键不进全局 Dict（19 个语言文件不在本任务范围）。
-  const oneprdText = oneprdEditorText(locale);
-  // 全局字典里 fileViewer.source 是「代码」；HTML 预览这里要「源码」，只在此处改。
-  const sourceLabel = locale.startsWith('zh')
-    ? locale === 'zh-TW' ? '源碼' : '源码'
-    : t('fileViewer.source');
   const iframeKeepAlivePool = useIframeKeepAlivePool();
   // Retained viewers prewarm new file revisions behind the active tab. Keeping
   // the live metadata here is what lets an agent edit finish loading before
@@ -8760,15 +8765,21 @@ function HtmlViewer({
   const [agentToolsOpen, setAgentToolsOpen] = useState(false);
   const [drawOverlayOpen, setDrawOverlayOpen] = useState(false);
   // 需求（onePRD）模式：和批注/标注/检查/直改共用同一套互斥开关。
-  const [oneprdOpen, setOneprdOpen] = useState(false);
+  const [annotating, setAnnotating] = useState(false);
+  const [aiEdit, setAiEdit] = useState(false);
+  const aiLabel = locale.startsWith('zh') ? 'AI 编辑' : 'AI edit';
+  const manualLabel = locale.startsWith('zh') ? '手动编辑' : 'Manual edit';
   const [oneprdHost, setOneprdHost] = useState<HTMLDivElement | null>(null);
   const [oneprdActionsHost, setOneprdActionsHost] = useState<HTMLDivElement | null>(null);
+  const [pickHost, setPickHost] = useState<HTMLDivElement | null>(null);
   const [oneprdView, setOneprdView] = useState<OneprdTab>('rules');
   const [oneprdCount, setOneprdCount] = useState(0);
-  const [oneprdStatus, setOneprdStatus] = useState({ doc: false, flow: false });
   // for hint managing hint box state
   const [openHintBox, setOpenHintBox] = useState(true);
   const [manualEditMode, setManualEditModeRaw] = useState(false);
+  const oneprdOpen = mode === 'preview' && !viewerOnly && !boardMode && !inspectMode && !drawOverlayOpen && !manualEditMode;
+  const editingAi = oneprdOpen && aiEdit;
+  const oneprdBridge = oneprdOpen && (editingAi || annotating || oneprdCount > 0);
   const manualEditLiveStylesRef = useRef<Map<string, {
     styles: Partial<ManualEditStyles>;
     version: number;
@@ -10532,7 +10543,7 @@ function HtmlViewer({
   // Edit is handled by its own freeze just below; these are the non-edit
   // passes (Mark/Draw, Inspect) that also must not be yanked out
   // from under the user by a background file change.
-  const annotationFreezeActive = drawOverlayOpen || inspectMode || oneprdOpen;
+  const annotationFreezeActive = drawOverlayOpen || inspectMode || editingAi || annotating;
   // Freeze the iframe input on the snapshot taken at Edit-mode entry. Any
   // source rewrite during edit (1.5s debounced set-style patches) stays
   // invisible to the iframe — live updates flow through od-edit-preview-style
@@ -10770,7 +10781,7 @@ function HtmlViewer({
     editMode: manualEditMode,
     urlModeBridge,
     inspectMode,
-    oneprdMode: oneprdOpen,
+    oneprdMode: oneprdBridge,
     drawMode: drawOverlayOpen,
     forceInline: (forceInline || needsPersistentStorage) && !needsPowered,
     needsSandboxShim: needsSandboxShim && !needsPowered,
@@ -11400,7 +11411,7 @@ function HtmlViewer({
     transportPreviewMeasurementDocumentEpoch,
     effectiveDeck ? 'deck' : 'html',
     srcDocBaseHref,
-    oneprdOpen ? 'oneprd' : '',
+    oneprdBridge ? 'oneprd' : '',
   ].join('\0');
   const previewStorageScopeKey = previewStorageKey(sourceAuthorizationScopeKey, projectId, file.name);
   const candidateSrcDocTransport = useMemo(
@@ -11441,7 +11452,7 @@ function HtmlViewer({
           // re-parses the whole document — the "reload from scratch on switch" the
           // user hit. Mirrors the always-on tweaks bridge rationale above.
           editBridge: true,
-          aiprdBridge: oneprdOpen,
+          aiprdBridge: oneprdBridge,
           paletteBridge: false,
           previewFocusGuard: true,
           previewObservability: true,
@@ -11465,7 +11476,7 @@ function HtmlViewer({
       reloadKey,
       transportPreviewMeasurementDocumentEpoch,
       srcDocBaseHref,
-      oneprdOpen,
+      oneprdBridge,
     ],
   );
   // A retained file tab stays full-sized but transparent, so a newer srcDoc can
@@ -15417,11 +15428,9 @@ function HtmlViewer({
     });
   }
 
-  function selectMode(nextMode: 'preview' | 'source') {
-    // Read-only viewer of a team-shared project can preview but not inspect source.
-    if (viewerOnly && nextMode === 'source') return;
-    if (nextMode === 'source') setDrawOverlayOpen(false);
-    setMode(nextMode);
+  function showPreview() {
+    setAiEdit(false);
+    setOneprdView('rules');
   }
 
   function activateBoard(nextTool?: BoardTool) {
@@ -15471,15 +15480,23 @@ function HtmlViewer({
 
   // 需求（onePRD）模式：与批注/标注/检查/直改互斥；进模式时预览源被冻结，
   // 免得后台文件变化把用户正在标注的文档换掉。
-  function activateOneprdTool(view?: OneprdTab) {
+  useEffect(() => {
+    if (oneprdRequest && (!oneprdOpen || editingAi || oneprdRequest.view !== oneprdView)) {
+      activateOneprdTool(oneprdRequest.view);
+    }
+  }, [oneprdRequest]);
+
+  function activateOneprdTool(view: OneprdTab | 'ai') {
+    if (view === 'ai' && (viewerOnly || !onElementEdit)) return;
     void capturePreviewScrollPosition();
-    if (oneprdOpen && (view === undefined || view === oneprdView)) {
-      setOneprdOpen(false);
+    if (oneprdOpen && (editingAi ? view === 'ai' : view === oneprdView)) {
+      showPreview();
       setAgentToolsOpen(false);
       return;
     }
-    if (view) setOneprdView(view);
     const activateOneprd = () => {
+      setAiEdit(view === 'ai');
+      if (view && view !== 'ai') setOneprdView(view);
       setCommentPanelOpen(false);
       setCommentCreateMode(false);
       setBoardMode(false);
@@ -15487,7 +15504,6 @@ function HtmlViewer({
       setInspectMode(false);
       setDrawOverlayOpen(false);
       setMode('preview');
-      setOneprdOpen(true);
       closeArtifactToolMenus();
     };
     if (manualEditMode) {
@@ -15515,7 +15531,7 @@ function HtmlViewer({
       setBoardMode(false);
       clearBoardComposer();
       setInspectMode(false);
-      setOneprdOpen(false);
+      showPreview();
       setMode('preview');
       setDrawOverlayOpen(true);
       closeArtifactToolMenus();
@@ -15545,7 +15561,7 @@ function HtmlViewer({
       clearBoardComposer();
       setInspectMode(false);
       setDrawOverlayOpen(false);
-      setOneprdOpen(false);
+      showPreview();
       setMode('preview');
       activateBoard('inspect');
       closeArtifactToolMenus();
@@ -15578,7 +15594,7 @@ function HtmlViewer({
       if (!activeCommentTarget) clearBoardComposer();
       setInspectMode(false);
       setDrawOverlayOpen(false);
-      setOneprdOpen(false);
+      showPreview();
       setMode('preview');
       activateBoard('inspect');
       closeArtifactToolMenus();
@@ -15626,7 +15642,7 @@ function HtmlViewer({
         clearBoardComposer();
         setInspectMode(false);
         setDrawOverlayOpen(false);
-        setOneprdOpen(false);
+        showPreview();
         setMode('preview');
         setManualEditViewportWidth(previewBodyRef.current?.clientWidth ?? null);
         setManualEditExitHandoffPending(false);
@@ -17413,29 +17429,38 @@ function HtmlViewer({
           >
             <Icon name="reload" size={14} />
           </button>
-          {/* 预览 / 源码 / 需求标注 / PRD 文档 / 流程图 / 版本历史 同一组，点文字就够。 */}
           <OneprdTabs
             mode={mode}
-            active={oneprdOpen}
+            active={oneprdOpen && !editingAi}
             view={oneprdView}
             count={oneprdCount}
-            status={oneprdStatus}
-            sourceDisabled={viewerOnly}
-            sourceLabel={sourceLabel}
-            sourceTitle={viewerOnly ? viewerOnlyDisabledTitle : sourceLabel}
-            onMode={(next) => {
-              fireArtifactToolbarClick(next);
-              setOneprdOpen(false);
-              selectMode(next);
-            }}
             onView={activateOneprdTool}
           />
-          {oneprdOpen ? (
-            <div
-              className="viewer-toolbar-oneprd-slot"
-              data-testid="oneprd-actions-slot"
-              ref={setOneprdActionsHost}
-            />
+          {showPreviewToolbarControls ? (
+            <div className="viewer-toolbar-oneprd-slot" data-testid="oneprd-actions-slot">
+              <div className="oneprd-actions oneprd-actions--toolbar" data-testid="oneprd-actions">
+                <div className="oneprd-action-host" ref={setPickHost} />
+                <button
+                  className="oneprd-button oneprd-edit"
+                  type="button"
+                  data-testid="manual-edit-mode-toggle"
+                  disabled={viewerOnly || (!manualEditMode && !manualEditEntryAllowed)}
+                  title={viewerOnly ? viewerOnlyDisabledTitle : manualLabel}
+                  aria-label={manualLabel}
+                  aria-pressed={manualEditMode}
+                  onClick={activateManualEditTool}
+                >
+                  <RemixIcon name="edit-line" size={14} /><span>{manualLabel}</span>
+                </button>
+                {onElementEdit && (
+                  <button type="button" className="oneprd-button oneprd-edit" title={aiLabel}
+                    aria-label={aiLabel} aria-pressed={editingAi} disabled={viewerOnly} onClick={() => activateOneprdTool('ai')}>
+                    <Sparkles size={14} aria-hidden /><span>{aiLabel}</span>
+                  </button>
+                )}
+                <div className="oneprd-action-host" ref={setOneprdActionsHost} />
+              </div>
+            </div>
           ) : null}
           {showPreviewToolbarControls && showDeckNavigation && !showDeckFloatingNav ? (
             <span
@@ -17485,6 +17510,8 @@ function HtmlViewer({
                 className={`viewer-action viewer-action-icon od-tooltip${drawOverlayOpen ? ' active' : ''}`}
                 type="button"
                 data-testid="draw-overlay-toggle"
+                hidden
+                style={{ display: 'none' }}
                 data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.mark')}
                 data-tooltip-placement="bottom"
                 disabled={viewerOnly}
@@ -17494,21 +17521,6 @@ function HtmlViewer({
                 onClick={activateDrawTool}
               >
                 <RemixIcon name="mark-pen-line" size={15} />
-              </button>
-              <span className="viewer-toolbar-tool-divider" aria-hidden />
-              <button
-                className={`viewer-action viewer-action-icon od-tooltip${manualEditMode ? ' active' : ''}`}
-                type="button"
-                data-testid="manual-edit-mode-toggle"
-                data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.edit')}
-                data-tooltip-placement="bottom"
-                disabled={viewerOnly || (!manualEditMode && !manualEditEntryAllowed)}
-                title={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.edit')}
-                aria-label={t('fileViewer.edit')}
-                aria-pressed={manualEditMode}
-                onClick={activateManualEditTool}
-              >
-                <RemixIcon name="edit-line" size={15} />
               </button>
             </div>
           ) : null}
@@ -17692,18 +17704,6 @@ function HtmlViewer({
                     </button>
                     <button
                       type="button"
-                      className={`viewer-toolbar-more-item${drawOverlayOpen ? ' active' : ''}`}
-                      role="menuitem"
-                      onClick={() => {
-                        activateDrawTool();
-                        setToolbarMoreOpen(false);
-                      }}
-                    >
-                      <RemixIcon name="mark-pen-line" size={15} />
-                      <span>{t('fileViewer.mark')}</span>
-                    </button>
-                    <button
-                      type="button"
                       className={`viewer-toolbar-more-item${manualEditMode ? ' active' : ''}`}
                       role="menuitem"
                       disabled={viewerOnly || (!manualEditMode && !manualEditEntryAllowed)}
@@ -17713,20 +17713,13 @@ function HtmlViewer({
                       }}
                     >
                       <RemixIcon name="edit-line" size={15} />
-                      <span>{t('fileViewer.edit')}</span>
+                      <span>{manualLabel}</span>
                     </button>
-                    <button
-                      type="button"
-                      className={`viewer-toolbar-more-item${oneprdOpen ? ' active' : ''}`}
-                      role="menuitem"
-                      onClick={() => {
-                        activateOneprdTool();
-                        setToolbarMoreOpen(false);
-                      }}
-                    >
-                      <RemixIcon name="file-list-3-line" size={15} />
-                      <span>{oneprdText.panelTitle}</span>
-                    </button>
+                    {onElementEdit && <button type="button" role="menuitem" disabled={viewerOnly}
+                      className={`viewer-toolbar-more-item${editingAi ? ' active' : ''}`}
+                      onClick={() => { activateOneprdTool('ai'); setToolbarMoreOpen(false); }}>
+                      <Sparkles size={15} aria-hidden /><span>{aiLabel}</span>
+                    </button>}
                     <button
                       ref={commentPanelToggleRef}
                       type="button"
@@ -17978,7 +17971,7 @@ function HtmlViewer({
                         disabled={streaming}
                         onClick={() => {
                           closeDeployMenu();
-                          if (!oneprdOpen || oneprdView !== 'history') activateOneprdTool('history');
+                          if (!oneprdOpen || editingAi || oneprdView !== 'history') activateOneprdTool('history');
                         }}
                       >
                         <span className="share-menu-icon"><RemixIcon name="file-zip-line" size={15} /></span>
@@ -18474,17 +18467,21 @@ function HtmlViewer({
                 key={`${projectId}:${file.name}`}
                 onFileSaved={onFileSaved}
                 projectId={projectId}
+                projectName={projectName}
                 path={file.name}
                 host={oneprdHost}
                 actionsHost={oneprdActionsHost}
+                pickHost={pickHost}
                 reloadKey={reloadKey}
-                active={oneprdOpen}
+                active={oneprdOpen && !editingAi}
+                onElementEdit={editingAi && !viewerOnly && workspaceActive ? onElementEdit : undefined}
                 view={oneprdView}
+                flowNode={oneprdRequest?.nodeId}
                 onView={setOneprdView}
                 onCount={setOneprdCount}
-                onStatus={setOneprdStatus}
                 workspaceContext={workspaceContext}
-                onClose={() => setOneprdOpen(false)}
+                onClose={showPreview}
+                onAnnotating={setAnnotating}
                 onDirtyChange={(dirty) => onOneprdDirtyChange?.(file.name, dirty)}
               />
               {boardMode ? (

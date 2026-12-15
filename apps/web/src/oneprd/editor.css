@@ -1,3 +1,162 @@
+.oneprd-note {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  color: var(--text);
+  box-shadow: var(--shadow-lg, 0 6px 28px #0002);
+  font-size: 13px;
+  pointer-events: auto;
+}
+.oneprd-note :is(header, footer) { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.oneprd-note header strong { margin-right: auto; }
+.oneprd-note footer .oneprd-link, .oneprd-note-options label { display: flex; align-items: center; gap: 5px; color: var(--text-muted); }
+.oneprd-note-options { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--border); }
+.oneprd-note select.oneprd-input { width: auto; }
+.oneprd-note .oneprd-button--primary { color: var(--accent-contrast); }
+.oneprd-note .oneprd-button--primary:disabled { opacity: .65; }
+.oneprd-note textarea.oneprd-input { min-height: 116px; line-height: 1.65; resize: vertical; }
+.oneprd-markdown { overflow-wrap: anywhere; line-height: 1.65; overflow: auto; }
+.oneprd-markdown p { margin: 4px 0; }
+.oneprd-markdown :is(ul, ol) { padding-left: 1.5em; }
+.oneprd-markdown a { color: var(--accent); }
+
+.oneprd-book {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  container-type: inline-size;
+}
+.oneprd-book > nav {
+  flex: 0 0 clamp(156px, 19%, 230px);
+  background: var(--bg);
+  padding: 10px;
+  border-right: 1px solid var(--border);
+  overflow: auto;
+}
+.oneprd-book nav summary { margin: 15px 6px 5px; font-size: 12px; }
+.oneprd-book nav details > div { display: flex; margin: 0; }
+.oneprd-book nav button {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.oneprd-book nav button + button { width: auto; flex: none; padding: 4px; }
+.oneprd-book nav button:hover { background: var(--bg-panel); }
+.oneprd-book nav button[aria-current=true] { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.oneprd-book button:disabled { opacity: .45; cursor: default; }
+.oneprd-reading, .oneprd-prototype, .oneprd-article-edit { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.oneprd-reader { min-height: 0; overflow: auto; flex: 1; }
+.oneprd-reading > header, .oneprd-prototype > header { min-height: 28px; padding: 9px 14px; border-bottom: 1px solid var(--border); }
+.oneprd-prototype > header .oneprd-link { height: 28px; }
+.oneprd-markdown a + a { margin-inline-start: 12px; }
+.oneprd-reading select.oneprd-button { max-width: min(100%, 230px); text-overflow: ellipsis; }
+.oneprd-article-edit { padding: 16px; gap: 12px; height: 100%; box-sizing: border-box; }
+.oneprd-article-edit textarea.oneprd-input { flex: 1; min-height: 140px; line-height: 1.8; resize: none; }
+.oneprd-reading [role=alert], .oneprd-prototype > p { padding: 12px; }
+.oneprd-prototype > header strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oneprd-prototype-stage { position: relative; flex: 1; min-height: 0; }
+.oneprd-prototype iframe { display: block; width: 100%; height: 100%; border: 0; background: white; }
+.oneprd-split { display: flex; min-width: 0; min-height: 0; }
+.oneprd-split [role=separator] { width: 6px; cursor: col-resize; background: var(--border); touch-action: none; }
+.oneprd-split [role=separator]:hover { background: var(--accent); }
+.oneprd-reader .oneprd-link { margin-inline-end: 10px; }
+.oneprd-reader strong + .oneprd-link { margin-inline-start: 10px; }
+@container (max-width: 720px) {
+  .oneprd-book > nav { flex-basis: 120px; }
+  .oneprd-book:has(.oneprd-split) > nav { position: absolute; z-index: 3; max-height: 60%; width: 175px; }
+  .oneprd-split { flex-basis: 48% !important; }
+  .oneprd-split [role=separator] { width: 1px; cursor: default; pointer-events: none; }
+}
+.oneprd-book { position: relative; flex-wrap: wrap; }
+@container (max-width: 550px) {
+  .oneprd-book > .oneprd-split { flex-basis: 100% !important; height: 45%; }
+  .oneprd-book > .oneprd-split + .oneprd-reading { height: 55%; }
+}
+
+.oneprd-project {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--bg-panel);
+  font-size: var(--ws-font-sm, 13px);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.oneprd-project header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--text-muted);
+}
+
+.oneprd-project > :is(header, details, p) {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.oneprd-project h2 {
+  margin: 0 auto 0 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.oneprd-project summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.oneprd-project > .oneprd-empty {
+  padding: 12px 16px;
+  line-height: 1.6;
+}
+
+.oneprd-project details > div {
+  margin-top: 8px;
+  line-height: 2;
+  max-height: 28vh;
+  overflow: auto;
+}
+
+.oneprd-project-doc {
+  width: min(90%, 840px);
+  margin: 0 auto;
+  line-height: 1.7;
+  font-size: 14px;
+}
+
+.oneprd-project-doc section {
+  border-bottom: 1px solid var(--border);
+  padding-block: 18px;
+}
+
+.oneprd-project-doc h3 { margin: 0 0 8px; }
+.oneprd-project header .oneprd-button { flex: none; }
+.oneprd-project-doc header { margin-block: 12px; }
+.oneprd-project-doc p { white-space: pre-wrap; margin: 4px 0 12px; }
+.oneprd-project-flow { flex: 1; min-height: 320px; }
+
 /* onePRD 面板与角标：只用宿主既有 token，不引入新设计变量。 */
 /* PRD 文档 / 流程图 / 版本历史整页打开：铺满预览区，不做右侧窄栏。 */
 .oneprd-panel {
@@ -34,14 +193,28 @@
 .viewer-toolbar-oneprd-slot {
   display: inline-flex;
   align-items: center;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  overflow-x: auto;
+  scrollbar-width: thin;
   min-width: 0;
   padding-left: 8px;
   border-left: 1px solid var(--border);
 }
 
-.viewer-toolbar-oneprd-slot:empty {
-  display: none;
+.oneprd-action-host {
+  display: contents;
+}
+
+.oneprd-actions .oneprd-edit[aria-pressed="true"] {
+  background: var(--accent-tint);
+  color: var(--text-strong);
+  border-color: var(--accent);
+}
+
+@container (max-width: 720px) {
+  .oneprd-actions .oneprd-edit span {
+    display: none;
+  }
 }
 
 .oneprd-actions .oneprd-button {
@@ -51,6 +224,16 @@
   border-radius: var(--ws-radius-xs, 8px);
   font-size: var(--ws-font-sm, 12px);
 }
+
+.oneprd-actions select.oneprd-button { width: 102px; padding: 0 5px; }
+.oneprd-actions--toolbar { max-width: none; flex-shrink: 0; }
+@container (max-width: 1100px) {
+  .viewer-toolbar-left:has(.oneprd-actions--toolbar) .oneprd-tabbar__tab { padding-inline: 6px; }
+  .oneprd-actions.oneprd-actions--toolbar { gap: 4px; }
+  .oneprd-actions--toolbar button.oneprd-button { padding-inline: 5px; }
+  .oneprd-actions--toolbar select.oneprd-button { width: 82px; }
+}
+.oneprd-actions .oneprd-message { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 
 .oneprd-actions .oneprd-button--icon,
 .oneprd-actions .oneprd-icon {
@@ -63,13 +246,13 @@
 }
 
 .oneprd-actions .oneprd-button--pick:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel));
-  color: var(--accent-strong, var(--accent));
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .oneprd-actions .oneprd-button--pick:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 14%, var(--bg-panel));
+  background: var(--accent-hover);
 }
 
 .oneprd-actions .oneprd-message {
@@ -731,7 +914,6 @@
   }
 }
 
-/* 预览区顶部六个文字入口：同一组横向滚动，窄屏整行另起，不藏文字、不挤右侧操作。 */
 .oneprd-tabbar {
   display: flex;
   align-items: center;
@@ -801,20 +983,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 完成徽标：装饰性小圆点，aria-hidden 不改变标签的可访问名称。 */
-.oneprd-tabbar__done {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--radius-pill, 999px);
-  background: color-mix(in srgb, var(--green, #2b8a3e) 16%, transparent);
-  color: var(--green, #2b8a3e);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-}
 
 @media (max-width: 720px) {
   .viewer-toolbar-left:has(.oneprd-tabbar) {
@@ -848,6 +1016,21 @@
   padding-bottom: 24px;
 }
 
+.oneprd-outline {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
+  border-radius: 10px;
+  background: var(--bg-panel-strong, var(--bg-panel));
+  font-size: 12px;
+}
+.oneprd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); column-gap: 28px; }
+.oneprd-outline summary { cursor: pointer; font-weight: 600; line-height: 2; }
+.oneprd-outline small { color: var(--text-muted); font-size: 11px; }
+.oneprd-output { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; padding: 4px 0; }
+.oneprd-branch { margin: 8px; padding-left: 12px; border-left: 2px solid var(--border); overflow-wrap: anywhere; }
+.oneprd-branch small { display: block; margin: 4px 8px; }
 .oneprd-doc__hero {
   margin: 0 0 14px;
   padding-bottom: 14px;
@@ -1229,7 +1412,7 @@
   gap: 8px;
 }
 
-/* 流程图：上图下编辑，画布有固定高度让「适应」缩放生效。 */
+/* 流程图：窄窗口把选中项的编辑栏放到画布下方。 */
 .oneprd-flow {
   position: relative;
   display: flex;
@@ -1246,7 +1429,8 @@
   gap: var(--ws-gap-md, 10px);
 }
 .oneprd-flow__side {
-  display: none;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 @container (min-width: 860px) {
@@ -1254,10 +1438,6 @@
     grid-template-columns: minmax(0, 1fr) 260px; /* inspector rail */
     gap: var(--ws-gap-md, 10px);
     align-items: stretch;
-  }
-  .oneprd-flow__side {
-    display: flex;
-    flex-direction: column;
   }
 }
 
@@ -1285,31 +1465,26 @@
 }
 
 .oneprd-flow__card {
-  position: absolute;
-  top: 44px;
-  right: 12px;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
+  flex: 1;
   gap: 8px;
-  width: 260px;
-  max-height: calc(100% - 64px);
   overflow: auto;
+  overflow-wrap: anywhere;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
   border-radius: 10px;
   background: var(--ws-surface, var(--bg-panel));
-  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
 }
 
-@container (min-width: 860px) {
+@container (max-width: 859px) {
+  .oneprd-flow__stage {
+    height: clamp(380px, calc(100vh - 340px), 660px);
+  }
   .oneprd-flow__card {
-    position: static;
-    flex: 1;
-    width: auto;
-    max-height: none;
-    border-color: var(--border);
-    box-shadow: none;
+    flex-flow: row wrap;
+    align-items: center;
+  }
+  .oneprd-flow__card > .oneprd-input {
+    flex: 1 1 145px;
+    min-width: 0;
   }
 }
 
@@ -1335,18 +1510,4 @@
 
 .oneprd-flow__edges .oneprd-edge {
   background: var(--bg-subtle, var(--bg));
-}
-
-.oneprd-flow > .oneprd-link {
-  align-self: flex-start;
-  padding: 4px 10px;
-  border: 1px dashed var(--border-strong);
-  border-radius: 8px;
-  font-size: 12px;
-}
-
-.oneprd-flow > .oneprd-link:hover {
-  border-color: var(--accent);
-  background: var(--bg-subtle, var(--bg));
-  color: var(--text-strong);
 }

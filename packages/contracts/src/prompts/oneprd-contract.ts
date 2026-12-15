@@ -11,13 +11,43 @@
  * daemon refuses that mode and this directive only covers generation.
  */
 
-import { isStudioPreset, studioPresetPrompt } from '../studio.js';
+import { isStudioPreset, studioPresetPrompt, type PrdRun, type PrdExtra } from '../studio.js';
 
 export const ONEPRD_JSON_FENCE = 'oneprd-json';
 
-export function renderOneprdRequirementDirective(preset?: string): string {
+const instructions: Record<PrdExtra, string> = {
+  review: 'Review rules, UI, flow and tests for conflicts and gaps. Give severity, evidence and fixes.',
+  plan: 'Break down implementation tasks, dependencies, milestones and acceptance gates. Flag unknown estimates.',
+  events: 'List analytics events with triggers, parameters, privacy limits and success metrics.',
+  experiment: 'Define A/B hypothesis, variants, population, guardrails and decision criteria.',
+  activation: 'Describe the activation path, first-value milestone, drop-offs and recovery actions.',
+};
+
+export function renderOneprdRequirementDirective(preset?: string, run?: PrdRun): string {
+  if (run?.approach === 'explore' || run?.approach === 'clarify') {
+    return [
+      '## onePRD discovery only',
+      'Summarize the user, scenario, goal, scope, exclusions and success criteria in the user language. Distinguish assumptions.',
+      run.approach === 'explore'
+        ? 'Offer 2–3 distinct solutions with trade-offs. Ask the user to choose a direction using a required radio question.'
+        : 'Ask 1–3 questions about unresolved decisions affecting the flow or acceptance criteria. If complete, ask for scope confirmation.',
+      'Use exactly one <question-form id="discovery" title="Confirm scope"> with JSON {"questions":[{"id":"scope","type":"radio","label":"…","required":true,"options":["…","…"]}]} adapted to the request. Recommend a choice with rationale. Stop after </question-form>. No tools, files or implementation this turn.',
+    ].join('\n');
+  }
+  if (run?.section) {
+    const key = run.section;
+    return [
+      '## onePRD single chapter',
+      'Only rewrite the requested chapter in the user language. Preserve the confirmed scope. Do not write files or generate a prototype.',
+      instructions[key as PrdExtra] ?? 'Use concrete outcomes, rules and acceptance criteria relevant to this chapter.',
+      'Prefix test cases and analytics events with the corresponding rule ID in square brackets, e.g. [r1].',
+      'End with one fenced oneprd-json block containing this shape, replacing the ellipsis with nonempty text:',
+      JSON.stringify({ pages: [{ path: run.path, [key]: '…' }] }),
+    ].join('\n');
+  }
   const lines = [
     '## onePRD requirement record',
+    'Proceed directly with the chosen scope. Carry forward discovery answers and exclusions. Keep rule IDs stable. Cross-check UI actions, flow branches and tests against the same rules. Flag open decisions as questions. Prefix each test case and analytics event with its rule ID in square brackets, e.g. [r1].',
     '',
     'This turn also returns the page\'s requirement record (onePRD). It is data for the host, not a deliverable:',
     `- End your final reply with exactly one fenced code block tagged \`${ONEPRD_JSON_FENCE}\`. Never put it in a file, a version, or the HTML.`,
@@ -36,7 +66,8 @@ export function renderOneprdRequirementDirective(preset?: string): string {
     '  ```',
     '',
     '  `status` may only be `draft` or `question` — confirming a rule belongs to the user. `anchor` is the `data-aiprd` value this rule governs, or `""` when it has none.',
-    '- Every rule that points at the page uses its own anchor: tag the element with `data-aiprd="<value>"`, give each value to exactly one element on that page, and never give two rules the same value. If the page builds its markup in JavaScript, still use the same `data-aiprd` values in the rendered output; the host checks anchors against the running prototype and asks the user to rebind any it cannot find.',
+    '- Tag each relevant rendered element with a unique data-aiprd value. Give each value to exactly one element per page, including JavaScript-rendered elements. Several rules may share that element and anchor. Give each rule a stable unique id and category (interaction, business, exception or question).',
+    '- For useful review states such as success/failure or empty/results, put data-aiprd-states="Success|Failure" on the anchored element using localized labels. Implement these states in the prototype: listen on document for the bubbling oneprd:state event, match event.target to the element and render event.detail.state. Previews must be local, reversible and free of submission or network side effects.',
     '- `nodes[]` and `edges[]` sketch the page\'s flow; both may be empty when it has no multi-step journey:',
     '',
     '  ```json',
@@ -48,6 +79,9 @@ export function renderOneprdRequirementDirective(preset?: string): string {
     '- Numbers are unique and start at 1. Build or edit the prototype pages first, then list one entry per page you created or changed in this turn. Do not restate pages from earlier turns. A page with no requirement change gets no entry.',
     '- The host keeps existing confirmed rules and records your rewrites as suggestions, so write what the page should say now, not a diff.',
   ];
+  for (const key of run?.outputs ?? []) {
+    lines.push('Include the additional page field "' + key + '" as plain text. ' + instructions[key]);
+  }
   if (isStudioPreset(preset)) {
     lines.push('', 'Follow this design system for the pages:', '', studioPresetPrompt(preset));
   }

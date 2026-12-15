@@ -71,6 +71,21 @@ function sseResponse(text: string): Response {
 }
 
 describe('useOneprdComposer', () => {
+  it('首页澄清后直接生成，保留预设和交付物，单章指令只生效一次', () => {
+    const { result } = renderHook(() => useOneprdComposer({ projectId: 'p1' }));
+    act(() => result.current.startRun({ mode: 'generate', approach: 'clarify', outputs: ['review'], preset: 'ztocc-jt' }));
+    expect(result.current.buildRun()).toEqual({ mode: 'generate', outputs: ['review'], preset: 'ztocc-jt' });
+    act(() => {
+      dispatchOneprd('context', contextDetail());
+      dispatchOneprd('sync', contextDetail({ prompt: '单章\n依据', section: 'plan' }));
+    });
+    const run = result.current.buildRun('单章\n依据');
+    expect(run).toMatchObject({ section: 'plan', base: BASE_A });
+    expect(run?.outputs).toBeUndefined();
+    act(() => result.current.startRun(run!));
+    expect(result.current.buildRun('单章\n依据')?.section).toBeUndefined();
+  });
+
   it('普通对话默认关闭，不携带 oneprd', () => {
     const { result } = renderHook(() => useOneprdComposer({ projectId: 'p1' }));
     expect(result.current.mode).toBe('off');

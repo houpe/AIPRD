@@ -14,11 +14,19 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
   window.__oneprdBridge = true;
   var anchors = [];
   var picking = false;
+  var editing = false;
+  var selected = '';
+  var guide = document.createElement('oneprd-guide');
+  guide.setAttribute('aria-hidden', 'true');
   // 锚点上限沿用 STUDIO_LIMITS.id（=120），注入进脚本，避免再写一份魔数。
   var ANCHOR_MAX = ${STUDIO_LIMITS.id};
   var style = document.createElement('style');
-  style.textContent = '[data-oneprd-hover],[data-oneprd-flash]{outline:2px solid #2f6feb !important;outline-offset:1px !important}' +
-    'html[data-oneprd-pick],html[data-oneprd-pick] *{cursor:crosshair !important}';
+  style.textContent = '[data-oneprd-flash]{outline:2px solid #2f6feb !important;outline-offset:1px !important}' +
+    'html[data-oneprd-pick],html[data-oneprd-pick] *{cursor:pointer !important}' +
+    'oneprd-guide{position:fixed;z-index:2147483646;pointer-events:none;box-sizing:border-box;outline:1px dashed #13864f;outline-offset:-1px}' +
+    'oneprd-guide::before,oneprd-guide::after{content:"";position:fixed;box-sizing:border-box;border:solid rgb(19 134 79 / 36%);pointer-events:none}' +
+    'oneprd-guide::before{left:0;right:0;top:inherit;height:inherit;border-width:1px 0}' +
+    'oneprd-guide::after{top:0;bottom:0;left:inherit;width:inherit;border-width:0 1px}';
   (document.head || document.documentElement).appendChild(style);
 
   function matches(anchor) {
@@ -31,6 +39,21 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
     } catch (error) {
       return [];
     }
+  }
+
+  function drawGuide() {
+    var node = picking ? document.querySelector('[data-oneprd-hover]') : matches(selected)[0];
+    var box = node && node.getBoundingClientRect();
+    if (!box || !box.width || !box.height || window.getComputedStyle(node).visibility === 'hidden') {
+      guide.remove();
+      return;
+    }
+    if (node.hasAttribute('data-oneprd-flash')) node.removeAttribute('data-oneprd-flash');
+    ['left', 'top', 'width', 'height'].forEach(function (key) {
+      var value = box[key] + 'px';
+      if (guide.style[key] !== value) guide.style[key] = value;
+    });
+    if (!guide.isConnected) document.documentElement.appendChild(guide);
   }
 
   function simpleId(node) {
@@ -66,7 +89,7 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
     var chain = parts.join('>');
     var full = !chain ? (scope ? '@' + scope : '') : (scope ? '@' + scope + ' ' + chain : '@' + chain);
     // 过长的选择器会拖慢父侧解析、也超出锚点上限：回空串让父侧报错，不回传巨大路径。
-    return full.length > ANCHOR_MAX ? '' : full;
+    return full.length > (editing ? 4096 : ANCHOR_MAX) ? '' : full;
   }
 
   // 弹窗/条件分支里的元素初始不在 DOM；源码里还能找到锚点就说明只是当前视图没渲染。
@@ -100,6 +123,7 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
       height: box ? box.height : 0,
       count: list.length,
       visible: visible,
+      states: node ? (node.getAttribute('data-aiprd-states') || '').split('|').map(function (state) { return state.trim(); }).filter(Boolean) : [],
       deferred: list.length === 0 && hasAnchorInSource(anchor, source),
     };
   }
@@ -107,6 +131,7 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
   // 先报父侧给的锚点，再补扫文档自带的 data-aiprd：
   // 重载那一瞬间父侧 probe 可能还没到，原型里写死的锚点也要能立刻出框。
   function report() {
+    if (picking || selected) drawGuide();
     var seen = Object.create(null), rects = [];
     var source = document.documentElement ? document.documentElement.innerHTML : '';
     function push(anchor, list) {
@@ -131,6 +156,7 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
 
   ['scroll', 'resize'].forEach(function (name) {
     window.addEventListener(name, schedule, true);
+    window.addEventListener(name, function () { if (picking || selected) drawGuide(); }, true);
   });
   if (window.MutationObserver) {
     new MutationObserver(schedule).observe(document.documentElement, {
@@ -152,10 +178,11 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
   function clearHover() {
     var previous = document.querySelector('[data-oneprd-hover]');
     if (previous) previous.removeAttribute('data-oneprd-hover');
+    if (!selected) guide.remove();
   }
 
   function owns(node) {
-    return node && node.closest ? node.closest('[data-aiprd]') : null;
+    return !editing && node && node.closest ? node.closest('[data-aiprd]') : null;
   }
 
   document.addEventListener('mouseover', function (event) {
@@ -163,6 +190,11 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
     clearHover();
     var node = owns(event.target) || (event.target && event.target.nodeType === 1 ? event.target : null);
     if (node) node.setAttribute('data-oneprd-hover', '');
+    drawGuide();
+  }, true);
+
+  document.addEventListener('mouseout', function (event) {
+    if (picking && !event.relatedTarget) clearHover();
   }, true);
 
   document.addEventListener('click', function (event) {
@@ -174,6 +206,24 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
     clearHover();
     picking = false;
     document.documentElement.removeAttribute('data-oneprd-pick');
+    if (editing && target) {
+      var selector = pathOf(target);
+      if (!selector) {
+        picking = true;
+        document.documentElement.setAttribute('data-oneprd-pick', '');
+        return;
+      }
+      var copy = target.cloneNode(true);
+      copy.querySelectorAll('script,style,oneprd-guide').forEach(function (child) { child.remove(); });
+      copy.querySelectorAll('input[type=password],input[type=hidden]').forEach(function (input) { input.removeAttribute('value'); });
+      if (copy.matches('input[type=password],input[type=hidden]')) copy.removeAttribute('value');
+      var html = copy.outerHTML
+        .replace(/\sdata-od-(?:runtime-id|source-path|edit-selected)="[^"]*"/g, '')
+        .replace(/\sdata-od-id="path-[^"]*"/g, '')
+        .replace(/(?:\?|&amp;)workspaceId=[\w%.-]+&amp;workspaceMemberId=[\w%.-]+/g, '');
+      parent.postMessage({ type: 'oneprd:edit', anchor: selector, html: html.slice(0, 12000), truncated: html.length > 12000 }, '*');
+      return;
+    }
     var anchor = owned ? owned.getAttribute('data-aiprd') || '' : '';
     // 手工标注：没有 data-aiprd 就生成 @ 选择器并写回元素，后续定位复用同一个锚点。
     if (!anchor && target) {
@@ -197,16 +247,28 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
   }, true);
 
   window.addEventListener('message', function (event) {
+    if (event.source && event.source !== parent) return;
     var data = event.data;
     if (!data || typeof data !== 'object') return;
     if (Array.isArray(data.anchors)) {
       anchors = data.anchors.filter(function (anchor) { return typeof anchor === 'string'; });
     }
     if (data.type === 'oneprd:probe') report();
+    if (data.type === 'oneprd:state') {
+      var targets = matches(data.anchor);
+      if (targets.length !== 1 || typeof data.state !== 'string') return;
+      var states = (targets[0].getAttribute('data-aiprd-states') || '').split('|');
+      if (!states.some(function (state) { return state.trim() === data.state; })) return;
+      targets[0].dispatchEvent(new CustomEvent('oneprd:state', { bubbles: true, detail: { state: data.state } }));
+      schedule();
+    }
     if (data.type === 'oneprd:pick') {
       picking = data.on === true;
+      editing = data.editing === true;
+      selected = !picking && typeof data.selected === 'string' ? data.selected : '';
       if (picking) document.documentElement.setAttribute('data-oneprd-pick', '');
       else { clearHover(); document.documentElement.removeAttribute('data-oneprd-pick'); }
+      drawGuide();
     }
     if (data.type === 'oneprd:focus') {
       var node = matches(data.anchor)[0];
@@ -224,6 +286,7 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
 })();` + '</script>';
 
 export type OneprdRect = {
+  states?: string[];
   anchor: string;
   x: number;
   y: number;
@@ -237,6 +300,7 @@ export type OneprdRect = {
 };
 
 export type OneprdBridgeMessage =
+  | { type: 'edit'; anchor: string; html: string; truncated: boolean }
   | { type: 'rects'; rects: OneprdRect[] }
   | { type: 'picked'; anchor: string }
   /** 点选态下按 Esc：父侧退出点选。 */
@@ -260,6 +324,7 @@ function toRect(raw: unknown): OneprdRect | null {
     height: row.height as number,
     count: typeof row.count === 'number' ? row.count : 1,
     visible: row.visible !== false,
+    ...(Array.isArray(row.states) ? { states: row.states.filter((state): state is string => typeof state === 'string' && !!state && state.length <= 40).slice(0, 12) } : {}),
     ...(row.deferred === true ? { deferred: true } : {}),
   };
 }
@@ -270,6 +335,11 @@ export function readOneprdMessage(raw: unknown): OneprdBridgeMessage | null {
   const row = raw as Record<string, unknown>;
   if (row.type === 'oneprd:cancel') return { type: 'cancel' };
   if (row.type === 'oneprd:ready') return { type: 'ready' };
+  if (row.type === 'oneprd:edit') {
+    if (typeof row.anchor !== 'string' || !row.anchor.startsWith('@') || row.anchor.length > 4096 ||
+        typeof row.html !== 'string' || !row.html || row.html.length > 12000) return null;
+    return { type: 'edit', anchor: row.anchor, html: row.html, truncated: row.truncated === true };
+  }
   if (row.type === 'oneprd:picked') {
     if (typeof row.anchor !== 'string' || row.anchor.length > 500) return null;
     return { type: 'picked', anchor: row.anchor };
@@ -292,8 +362,10 @@ export function setOneprdPicking(
   win: Window | null | undefined,
   on: boolean,
   anchors: string[],
+  selected = '',
+  editing = false,
 ): void {
-  win?.postMessage({ type: 'oneprd:pick', on, anchors }, '*');
+  win?.postMessage({ type: 'oneprd:pick', on, anchors, selected, editing }, '*');
 }
 
 export function focusOneprd(win: Window | null | undefined, anchor: string): void {
