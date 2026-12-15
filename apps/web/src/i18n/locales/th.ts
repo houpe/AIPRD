@@ -1008,6 +1008,8 @@ export const th: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'โปรเจกต์ทั้งหมด',
+  'entry.importProject': 'นำเข้าโปรเจกต์',
+  'entry.importProjectHint': 'เลือกโฟลเดอร์หลักของโปรเจกต์ (สำหรับ Vue เลือกโฟลเดอร์ที่มี package.json) การแก้ไขจะบันทึกลงในโฟลเดอร์เดิม',
   'entry.railGroupWorkspace': 'พื้นที่ทำงาน',
   'entry.railGroupCreate': 'สร้าง',
   'entry.navAllProjects': 'โปรเจกต์ทีม',

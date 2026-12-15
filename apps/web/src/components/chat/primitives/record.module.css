@@ -20,6 +20,7 @@
   background: var(--chat-bg-panel);
 }
 
+summary:has(> .summaryContent > .shimmer),
 .fold > summary {
   display: flex;
   align-items: center;
@@ -247,6 +248,7 @@
  * 正向三态 + 「四态同号」那条等式,外加一整组反向对照(抽屉 12 / 耗时 12 /
  * 步骤行、工具行、开场白一格没动)。
  */
+summary:has(> .summaryContent > .shimmer),
 .fold.flat > summary {
   margin-inline: -7px;
   padding: 6px 7px;
@@ -1174,7 +1176,8 @@
  * 「用时 · 1 分 20 秒」,时长前加分隔符。只挂在回合标题(执行记录壳)上,工具行等其他
  * 折叠头不受影响;分隔符走伪元素,时长文字本身不变。原推测项 A-04,现已确认。
  */
-.turnHead > summary .meta::before {
+.turnHead > summary .meta::before,
+.summaryContent:has(> .shimmer) + [data-testid='chat-foldable-elapsed']::before {
   content: '·';
   margin-right: 0.35em;
   /* 时长走等宽字体,而等宽字体里的「·」画成一个小方块(真机所见);分隔符跟状态词用同一种字体 */

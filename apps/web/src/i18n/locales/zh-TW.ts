@@ -1009,6 +1009,8 @@ export const zhTW: Dict = {
   "entry.navMembers": "成員",
   "entry.navWorkspaceSettings": "Workspace 設定",
   "entry.navDrafts": "全部專案",
+  "entry.importProject": "匯入專案",
+  "entry.importProjectHint": "請選擇專案根目錄（Vue 專案請選擇包含 package.json 的資料夾）。編輯會寫回原目錄。",
   "entry.railGroupWorkspace": "工作區",
   "entry.railGroupCreate": "創作",
   "entry.navAllProjects": "團隊專案",

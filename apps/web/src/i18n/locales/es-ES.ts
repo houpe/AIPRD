@@ -1019,6 +1019,8 @@ export const esES: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Todos los proyectos',
+  'entry.importProject': 'Importar proyecto',
+  'entry.importProjectHint': 'Selecciona la carpeta raíz del proyecto (con package.json para Vue). Los cambios se guardan en la carpeta original.',
   'entry.railGroupWorkspace': 'Espacio de trabajo',
   'entry.railGroupCreate': 'Crear',
   'entry.navAllProjects': 'Proyectos del equipo',

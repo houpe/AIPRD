@@ -1019,6 +1019,8 @@ export const ar: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'جميع المشاريع',
+  'entry.importProject': 'استيراد مشروع',
+  'entry.importProjectHint': 'اختر المجلد الرئيسي للمشروع (المجلد الذي يحتوي على package.json لمشاريع Vue). تُحفظ التعديلات في المجلد الأصلي.',
   'entry.railGroupWorkspace': 'مساحة العمل',
   'entry.railGroupCreate': 'الإنشاء',
   'entry.navAllProjects': 'مشاريع الفريق',

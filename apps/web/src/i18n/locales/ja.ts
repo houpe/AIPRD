@@ -1008,6 +1008,8 @@ export const ja: Dict = {
   'entry.navMembers': "メンバー",
   'entry.navWorkspaceSettings': "ワークスペース設定",
   'entry.navDrafts': 'すべてのプロジェクト',
+  'entry.importProject': 'プロジェクトを読み込む',
+  'entry.importProjectHint': 'プロジェクトのルート（Vue では package.json のあるフォルダー）を選択します。編集内容は元のフォルダーに保存されます。',
   'entry.railGroupWorkspace': 'ワークスペース',
   'entry.railGroupCreate': '作成',
   'entry.navAllProjects': 'チームプロジェクト',

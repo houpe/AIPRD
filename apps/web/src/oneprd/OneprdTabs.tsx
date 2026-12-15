@@ -30,7 +30,9 @@ export function OneprdTabs({
             key={id}
             type="button"
             role="tab"
-            className={`oneprd-tabbar__tab${selected ? ' is-active' : ''}`}
+            className={`oneprd-tabbar__tab od-tooltip${selected ? ' is-active' : ''}`}
+            data-tooltip={label}
+            data-tooltip-placement="bottom"
             aria-selected={selected}
             aria-pressed={selected}
             onClick={() => onView(id)}

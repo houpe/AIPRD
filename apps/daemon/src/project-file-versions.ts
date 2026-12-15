@@ -13,6 +13,7 @@ import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/p
 import path from 'node:path';
 
 import { isSafeId, kindFor, mimeFor, resolveProjectDir, validateProjectPath } from './projects.js';
+import { readSnapshot, writeSnapshot } from './storage/oneprd-snapshots.js';
 
 const VERSION_ROOT = '.file-versions';
 const VERSION_MANIFEST = 'manifest.json';
@@ -443,9 +444,13 @@ function prdForSnapshot(options: CreateProjectFileVersionOptions, html: string):
 }
 
 async function readPrdText(
+  projectsRoot: string,
+  projectId: string,
   root: string,
   ref: { contentPath: string; digest: string },
 ): Promise<string> {
+  const snapshot = readSnapshot(projectsRoot, projectId, ref.digest);
+  if (snapshot && projectFileVersionContentDigest(snapshot) === ref.digest) return snapshot;
   let text: string;
   try {
     text = await readFile(path.join(root, ref.contentPath), 'utf8');
@@ -456,15 +461,18 @@ async function readPrdText(
   if (projectFileVersionContentDigest(text) !== ref.digest) {
     throw codedError('version oneprd data is corrupt', 'ECORRUPT');
   }
+  writeSnapshot(projectsRoot, projectId, ref.digest, text);
   return text;
 }
 
 async function readPrdRef(
+  projectsRoot: string,
+  projectId: string,
   root: string,
   ref: { contentPath: string; digest: string },
   html: string,
 ): Promise<ProjectPrd> {
-  const text = await readPrdText(root, ref);
+  const text = await readPrdText(projectsRoot, projectId, root, ref);
   try {
     return parseProjectPrd(JSON.parse(text), html);
   } catch {
@@ -585,7 +593,7 @@ export async function readProjectFileVersion(
     content,
   };
   if (entry.prd) {
-    result.oneprd = await readPrdRef(root, entry.prd, content);
+    result.oneprd = await readPrdRef(projectsRoot, projectId, root, entry.prd, content);
   }
   return result;
 }
@@ -651,7 +659,7 @@ async function createProjectFileVersionUnlocked(
   if (options.oneprd !== undefined) {
     oneprd = prdForSnapshot(options, text);
   } else if (inheritFrom?.prd) {
-    const inherited = JSON.parse(await readPrdText(root, inheritFrom.prd)) as ProjectPrd;
+    const inherited = JSON.parse(await readPrdText(projectsRoot, projectId, root, inheritFrom.prd)) as ProjectPrd;
     if (source === 'restore') {
       oneprd = inherited;
     } else {
@@ -696,6 +704,7 @@ async function createProjectFileVersionUnlocked(
     const prdPath = prdContentPath(version, id);
     await writeFile(path.join(root, prdPath), prdText);
     entry.prd = { contentPath: prdPath, digest: projectFileVersionContentDigest(prdText) };
+    writeSnapshot(projectsRoot, projectId, entry.prd.digest, prdText);
   }
   await writeFile(path.join(root, contentPath), text);
   const nextEntries = [...entries, entry];

@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { FileToolsDock, ProjectNavDock } from '../../src/components/workspaceTabsDock';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildWorkspacePermissions,
@@ -546,7 +547,7 @@ function renderWorkspace(element: React.ReactElement) {
 
 function getTabByName(container: HTMLElement, name: RegExp): HTMLElement {
   const tabs = Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]'));
-  const tab = tabs.find((node) => name.test(node.textContent ?? ''));
+  const tab = tabs.find((node) => name.test(node.title));
   if (!tab) throw new Error(`Could not find tab matching ${name}`);
   return tab;
 }
@@ -1542,6 +1543,41 @@ describe('FileWorkspace upload input', () => {
     expect(markup).toMatch(
       /role="tablist"[\s\S]*data-testid="design-files-tab"[\s\S]*artifact\.html/,
     );
+  });
+
+  it('keeps project controls outside the scrolling desktop file strip', () => {
+    const dock = document.createElement('div');
+    const tools = document.createElement('div');
+    const { container } = render(
+      <ProjectNavDock.Provider value={dock}>
+        <FileToolsDock.Provider value={tools}>
+          <FileWorkspace
+            projectId="project-1"
+            projectKind="prototype"
+            files={[workspaceFile('artifact.html'), { ...workspaceFile('111.sketch.json'), kind: 'sketch' }]}
+            liveArtifacts={[]}
+            onRefreshFiles={vi.fn()}
+            isDeck={false}
+            tabsState={{ tabs: ['artifact.html', '111.sketch.json'], active: 'artifact.html' }}
+            onTabsStateChange={vi.fn()}
+          />
+        </FileToolsDock.Provider>
+      </ProjectNavDock.Provider>,
+    );
+
+    expect(dock.querySelectorAll('.ws-tab')).toHaveLength(4);
+    expect(within(dock).getByTestId('design-files-tab')).toBeTruthy();
+    expect(within(dock).getByTestId('workspace-oneprd-preview')).toBeTruthy();
+    expect(tools.querySelector('.ws-tabs-actions #app-chrome-file-actions')).toBeTruthy();
+    expect(container.querySelector('.ws-tabs-actions')).toBeNull();
+    const strip = container.querySelector('.ws-tabs-bar')!;
+    expect(strip.querySelectorAll('.ws-tab')).toHaveLength(2);
+    const page = strip.querySelector('[data-tooltip="artifact.html"]')!;
+    const board = strip.querySelector('[data-tooltip="111.sketch.json"]')!;
+    expect(page.querySelector('.ws-tab-label')?.textContent).toBe('artifact');
+    expect(page.querySelector('.pv-icon--page')).toBeTruthy();
+    expect(board.querySelector('.ws-tab-label')?.textContent).toBe('111');
+    expect(board.querySelector('.pv-icon--board')).toBeTruthy();
   });
 
   it('labels the same workspace control as chat restore while focused', () => {
@@ -2903,7 +2939,7 @@ describe('FileWorkspace launcher tab creation', () => {
     expect(rootTab.title).toContain('Downloading from the team');
     expect(rootTab.getAttribute('aria-label')).toContain('Downloading from the team');
     expect(rootTab.querySelector('svg')).toBeTruthy();
-    expect(screen.getByText('notes.txt')).toBeTruthy();
+    expect(screen.getAllByText('notes.txt').length).toBeGreaterThan(0);
     expect(screen.queryByTestId('design-files-syncing')).toBeNull();
   });
 
@@ -5147,9 +5183,9 @@ it('renames a file tab from its right-click menu and keeps the active tab on the
       onTabsStateChange={onTabsStateChange}
     />,
   );
-  const tab = screen.getAllByRole('tab').find((node) => node.textContent?.includes('home.html'));
-  expect(tab).toBeTruthy();
-  fireEvent.contextMenu(tab!, { clientX: 100, clientY: 80 });
+  const tab = screen.getByRole('tab', { name: 'home.html' });
+  expect(tab.querySelector('.ws-tab-label')?.textContent).toBe('home');
+  fireEvent.contextMenu(tab, { clientX: 100, clientY: 80 });
   const renameItem = await screen.findByRole('menuitem', { name: /重命名|Rename/i });
   fireEvent.click(renameItem);
   const input = within(tab!).getByRole('textbox') as HTMLInputElement;

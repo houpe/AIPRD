@@ -1,19 +1,29 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { ProjectPrd, RuleStatus } from '@open-design/contracts/studio';
-import { Icon } from '../components/Icon';
+import { PRD_CHAPTERS, PRD_LABELS, type ProjectPrd, type RuleStatus } from '@open-design/contracts/studio';
 import { renderMarkdown } from '../runtime/markdown';
 import { appendResourceQuery } from '../collab/workspace-identity';
 import { projectRawUrl } from '../providers/registry';
 import { bookFile, readBook, type Article } from './DocumentBook';
 import { PrototypePane } from './PrototypePane';
+import { SketchPreview } from '../components/SketchPreview';
+import { ProjectFileTree, type ProjectTreeFile } from './ProjectFileTree';
+import { PreviewDocsGroup } from './PreviewDocsGroup';
+import {
+  emptyPageMeta,
+  pageStorageKey,
+  readPageMeta,
+  type PageMeta,
+} from './page-library';
 import './editor.css';
 import './ProjectPreviewPage.css';
 
 export type PreviewPage = {
   path: string;
   title: string;
+  kind?: 'html' | 'sketch';
   version?: number;
   prd: ProjectPrd | null;
+  sketchText?: string;
 };
 
 export type PreviewPayload = {
@@ -30,11 +40,16 @@ const RULE_STATUS: Record<RuleStatus, string> = {
 export function previewPageSlug(path: string): string {
   return (
     path
+      .replace(/\.sketch\.json$/iu, '')
       .replace(/\.html?$/iu, '')
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, '-')
       .replace(/^-+|-+$/gu, '') || 'page'
   );
+}
+
+export function isSketchPage(page: PreviewPage): boolean {
+  return page.kind === 'sketch' || /\.sketch\.json$/iu.test(page.path);
 }
 
 export function resolvePreviewPage(pages: PreviewPage[], requested: string | null): string | null {
@@ -82,77 +97,6 @@ export function buildPreviewTree(pages: PreviewPage[]): PreviewFolder {
   };
   sortFolders(root);
   return root;
-}
-
-function pageCount(folder: PreviewFolder): number {
-  return (
-    folder.pages.length + folder.folders.reduce((total, child) => total + pageCount(child), 0)
-  );
-}
-
-function PreviewTree({
-  root,
-  selectedPath,
-  collapsed,
-  onToggleFolder,
-  onSelectPage,
-}: {
-  root: PreviewFolder;
-  selectedPath: string | null;
-  collapsed: Set<string>;
-  onToggleFolder: (path: string) => void;
-  onSelectPage: (path: string) => void;
-}) {
-  const pageItem = (page: PreviewPage) => (
-    <button
-      key={page.path}
-      type="button"
-      className={`pv-nav-item${page.path === selectedPath ? ' is-active' : ''}`}
-      aria-current={page.path === selectedPath ? 'page' : undefined}
-      title={page.path}
-      onClick={() => onSelectPage(page.path)}
-    >
-      <span className="pv-nav-item__row">
-        <span className="pv-nav-item__name">{page.title}</span>
-        {page.prd?.rules.length ? (
-          <span className="pv-nav-item__badge">{page.prd.rules.length}</span>
-        ) : null}
-      </span>
-      <span className="pv-nav-item__path">{page.path}</span>
-    </button>
-  );
-
-  const folderItem = (folder: PreviewFolder) => {
-    const isCollapsed = collapsed.has(folder.path);
-    return (
-      <div className="pv-folder" key={folder.path}>
-        <button
-          type="button"
-          className="pv-folder__toggle"
-          aria-expanded={!isCollapsed}
-          onClick={() => onToggleFolder(folder.path)}
-        >
-          <Icon name={isCollapsed ? 'chevron-right' : 'chevron-down'} size={13} />
-          <Icon name="folder" size={14} />
-          <span className="pv-folder__name">{folder.name}</span>
-          <span className="pv-folder__count">{pageCount(folder)}</span>
-        </button>
-        {isCollapsed ? null : (
-          <div className="pv-folder__children">
-            {folder.pages.map(pageItem)}
-            {folder.folders.map(folderItem)}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  return (
-    <nav className="pv-tree" aria-label="项目页面">
-      {root.pages.map(pageItem)}
-      {root.folders.map(folderItem)}
-    </nav>
-  );
 }
 
 function workspaceQuery(): string {
@@ -210,23 +154,7 @@ function PageDocument({ prd, active, onLocate }: {
         ) : (
           <ol className="pv-rules">
             {rules.map((rule) => (
-              <li className="pv-rule" id={'pv-rule-' + rule.id} key={rule.id} aria-current={active === rule.id}>
-                <div className="pv-rule__head">
-                  <span className="pv-rule__no">{rule.number}</span>
-                  <h4 className="pv-rule__title">{rule.title || '未命名需求'}</h4>
-                  <span className={`pv-status pv-status--${rule.status}`}>
-                    {RULE_STATUS[rule.status]}
-                  </span>
-                </div>
-                {rule.detail?.trim() ? <div className="oneprd-markdown">{renderMarkdown(rule.detail)}</div> : null}
-                {rule.acceptance?.trim() ? (
-                  <p className="pv-acceptance">
-                    <span>验收标准</span>
-                    {rule.acceptance}
-                  </p>
-                ) : null}
-                {rule.anchor && <button type="button" className="oneprd-link pv-locate" onClick={() => onLocate(rule.id)}>定位原型</button>}
-              </li>
+              <RuleItem key={rule.id} rule={rule} active={active === rule.id} onLocate={() => onLocate(rule.id)} />
             ))}
           </ol>
         )}
@@ -273,6 +201,84 @@ function PageDocument({ prd, active, onLocate }: {
   );
 }
 
+type PreviewRule = ProjectPrd['rules'][number];
+
+function RuleItem({ rule, active, onLocate }: {
+  rule: PreviewRule;
+  active: boolean;
+  onLocate: () => void;
+}) {
+  return (
+    <li className="pv-rule" id={'pv-rule-' + rule.id} aria-current={active}>
+      <div className="pv-rule__head">
+        <span className="pv-rule__no">{rule.number}</span>
+        <h4 className="pv-rule__title">{rule.title || '未命名需求'}</h4>
+        <span className={`pv-status pv-status--${rule.status}`}>
+          {RULE_STATUS[rule.status]}
+        </span>
+      </div>
+      {rule.detail?.trim() ? <div className="oneprd-markdown">{renderMarkdown(rule.detail)}</div> : null}
+      {rule.acceptance?.trim() ? (
+        <p className="pv-acceptance">
+          <span>验收标准</span>
+          {rule.acceptance}
+        </p>
+      ) : null}
+      {rule.anchor && <button type="button" className="oneprd-link pv-locate" onClick={onLocate}>定位原型</button>}
+    </li>
+  );
+}
+
+/** 项目级 PRD 文档：所有页面的章节与需求规则汇总，与工作区「PRD 文档」阅读区一致。 */
+function ProjectDocument({ pages, active, onLocate }: {
+  pages: PreviewPage[];
+  active: string | null;
+  onLocate: (pagePath: string, ruleId: string) => void;
+}) {
+  const docs = pages.filter(
+    (page): page is PreviewPage & { prd: ProjectPrd } => Boolean(page.prd),
+  );
+  const totalRules = docs.reduce((sum, page) => sum + page.prd.rules.length, 0);
+  return (
+    <div className="pv-document">
+      {PRD_CHAPTERS.map((key) => {
+        const sources = docs.filter((page) => page.prd[key]?.trim());
+        if (sources.length === 0) return null;
+        return (
+          <Chapter key={key} title={PRD_LABELS[key]}>
+            {sources.map((page) => (
+              <div className="pv-chapter-doc" key={page.path}>
+                <h4 className="pv-chapter-page">{page.title}</h4>
+                <div className="oneprd-markdown">{renderMarkdown(page.prd[key]!)}</div>
+              </div>
+            ))}
+          </Chapter>
+        );
+      })}
+      <section className="pv-section">
+        <div className="pv-section__head">
+          <h3 className="pv-section__title">需求规则</h3>
+          <span className="pv-count">{totalRules}</span>
+        </div>
+        {docs.map((page) => (
+          <div className="pv-chapter-doc" key={page.path}>
+            <h4 className="pv-chapter-page">{page.title}</h4>
+            {page.prd.rules.length === 0 ? (
+              <p className="pv-muted">还没有需求规则。</p>
+            ) : (
+              <ol className="pv-rules">
+                {page.prd.rules.map((rule) => (
+                  <RuleItem key={rule.id} rule={rule} active={active === rule.id} onLocate={() => onLocate(page.path, rule.id)} />
+                ))}
+              </ol>
+            )}
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
+
 export function ProjectPreviewPage() {
   const [projectId] = useState(
     () => new URLSearchParams(window.location.search).get('projectId') ?? '',
@@ -285,8 +291,9 @@ export function ProjectPreviewPage() {
   const [bookError, setBookError] = useState(false);
   const [payload, setPayload] = useState<PreviewPayload | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [projectDoc, setProjectDoc] = useState(false);
   const [focus, setFocus] = useState<{ id: string } | null>(null);
-  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
+  const [pageMeta, setPageMeta] = useState<PageMeta>(() => emptyPageMeta());
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -340,14 +347,34 @@ export function ProjectPreviewPage() {
     };
   }, [projectId, requestedPage]);
 
+  useEffect(() => {
+    if (!projectId) {
+      setPageMeta(emptyPageMeta());
+      return undefined;
+    }
+    setPageMeta(readPageMeta(projectId));
+    const key = pageStorageKey(projectId);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === key || event.key === null) setPageMeta(readPageMeta(projectId));
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [projectId]);
+
   const selected = useMemo(
     () => payload?.pages.find((page) => page.path === selectedPath) ?? null,
     [payload, selectedPath],
   );
 
+  const docTitle = projectDoc ? '项目 PRD 文档' : article?.title || selected?.title || payload?.project.name || '';
+  useEffect(() => {
+    if (docTitle) document.title = docTitle;
+  }, [docTitle]);
+
   const selectPage = (pagePath: string) => {
     setFocus(null);
     setArticle(undefined);
+    setProjectDoc(false);
     setSelectedPath(pagePath);
     const url = new URL(window.location.href);
     url.searchParams.delete('document');
@@ -359,6 +386,17 @@ export function ProjectPreviewPage() {
     path: selected?.path ?? '', label: selected?.title ?? '',
     anchor: selected?.prd?.rules.find(rule => rule.id === focus?.id)?.anchor ?? '',
   }), [selected, focus]);
+
+  const treeFiles = useMemo<ProjectTreeFile[]>(
+    () =>
+      (payload?.pages ?? []).map((page) => ({
+        path: page.path,
+        title: page.title,
+        kind: isSketchPage(page) ? 'board' : 'page',
+        ...(page.prd?.rules.length ? { badge: page.prd.rules.length } : {}),
+      })),
+    [payload],
+  );
 
   if (loading) {
     return (
@@ -377,16 +415,40 @@ export function ProjectPreviewPage() {
   if (!payload) return null;
 
   const pages = payload.pages ?? [];
-  const tree = buildPreviewTree(pages);
-  const toggleFolder = (folderPath: string) => {
-    setCollapsedFolders((current) => {
-      const next = new Set(current);
-      if (next.has(folderPath)) next.delete(folderPath);
-      else next.add(folderPath);
-      return next;
-    });
-  };
+  const pageItems = pages.filter((page) => !isSketchPage(page));
+  const sketchItems = pages.filter(isSketchPage);
+  const docItems = [
+    ...(pages.some((page) => page.prd) ? [{
+      id: 'prd:project',
+      title: '项目 PRD 文档',
+      active: projectDoc && !article,
+      onSelect: () => {
+        setArticle(undefined);
+        setProjectDoc(true);
+        setFocus(null);
+        const url = new URL(window.location.href);
+        url.searchParams.delete('document');
+        url.searchParams.delete('page');
+        window.history.replaceState(window.history.state, '', url.toString());
+      },
+    }] : []),
+    ...articles.map((item) => ({
+      id: item.id,
+      title: item.title,
+      active: article?.id === item.id,
+      onSelect: () => {
+        setProjectDoc(false);
+        setArticle(item);
+        const url = new URL(window.location.href);
+        url.searchParams.set('document', item.id);
+        window.history.replaceState(window.history.state, '', url.toString());
+      },
+    })),
+  ];
   const prd = selected?.prd ?? null;
+  const isSketch = Boolean(
+    selected && (selected.kind === 'sketch' || /\.sketch\.json$/iu.test(selected.path)),
+  );
   const confirmed = prd?.rules.filter((rule) => rule.status === 'confirmed').length ?? 0;
   const pending = prd?.rules.filter((rule) => rule.status === 'question').length ?? 0;
 
@@ -396,41 +458,66 @@ export function ProjectPreviewPage() {
         <header className="pv-sidebar__head">
           <span className="pv-eyebrow">PRD 预览</span>
           <h1 className="pv-project">{payload.project.name || payload.project.id}</h1>
-          <span className="pv-count">{pages.length} 个页面</span>
+          <span className="pv-count">
+            {pageItems.length} 个页面{sketchItems.length > 0 ? ` · ${sketchItems.length} 个白板` : ''}
+          </span>
         </header>
         {bookError && <p role="alert">项目文档加载失败</p>}
-        {articles.length > 0 && <nav className="pv-tree" aria-label="项目文档">
-          <span className="pv-count">项目文档</span>
-          {articles.map(item => <button type="button" key={item.id}
-            className={'pv-nav-item' + (item.id === article?.id ? ' is-active' : '')}
-            onClick={() => {
-              setArticle(item);
-              const url = new URL(window.location.href);
-              url.searchParams.set('document', item.id);
-              window.history.replaceState(window.history.state, '', url.toString());
-            }}>{item.title}</button>)}
-        </nav>}
+        <ProjectFileTree
+          files={treeFiles}
+          meta={pageMeta}
+          selectedPath={article ? null : selectedPath}
+          onSelectFile={(file) => selectPage(file.path)}
+          leading={<PreviewDocsGroup docs={docItems} />}
+        />
         {pages.length === 0 ? (
-          <p className="pv-sidebar__empty">这个项目还没有可预览的 HTML 页面。</p>
-        ) : (
-          <PreviewTree
-            root={tree}
-            selectedPath={article ? null : selectedPath}
-            collapsed={collapsedFolders}
-            onToggleFolder={toggleFolder}
-            onSelectPage={selectPage}
-          />
-        )}
+          <p className="pv-sidebar__empty">这个项目还没有可预览的页面或白板。</p>
+        ) : null}
       </aside>
 
-      {!article && selected && <PrototypePane key={selected.path} projectId={projectId} query={workspaceQuery()} target={target}
+      {!article && !projectDoc && selected && !isSketch && <PrototypePane key={selected.path} projectId={projectId} query={workspaceQuery()} target={target}
         rules={prd?.rules ?? []} selected={focus?.id ?? null} onSelect={id => {
           if (!id) return;
           setFocus({ id });
           document.getElementById('pv-rule-' + id)?.scrollIntoView?.({ block: 'nearest' });
         }} />}
-      <main className="pv-main" key={article?.id ?? 'doc:' + selectedPath}>
-        {article ? <article className="pv-article oneprd-markdown">
+      {!article && !projectDoc && selected && isSketch ? (
+        <section className="oneprd-prototype pv-sketch-pane" aria-label="白板预览">
+          <header>
+            <strong title={selected.path}>{selected.title}</strong>
+            <span className="pv-count">白板</span>
+          </header>
+          <div className="pv-sketch-stage">
+            {selected.sketchText?.trim() ? (
+              <SketchPreview
+                projectId={projectId}
+                file={{ kind: 'sketch', name: selected.path, mtime: 0 }}
+                sketchText={selected.sketchText}
+              />
+            ) : (
+              <p className="pv-empty">这个白板还没有内容。</p>
+            )}
+          </div>
+        </section>
+      ) : null}
+      {!article && !projectDoc && selected && isSketch ? null : (
+      <main className={`pv-main${projectDoc && !article ? ' pv-main--project' : ''}`} key={projectDoc && !article ? 'project-doc' : article?.id ?? 'doc:' + selectedPath}>
+        {projectDoc && !article ? (
+          <article className="pv-article">
+            <header className="pv-article__head">
+              <p className="pv-path">项目文档</p>
+              <h2 className="pv-title">项目 PRD 文档</h2>
+              <div className="pv-meta">
+                <span>{pages.filter((page) => page.prd).length} 个页面</span>
+                <span>{pages.reduce((sum, page) => sum + (page.prd?.rules.length ?? 0), 0)} 条需求</span>
+              </div>
+            </header>
+            <ProjectDocument pages={pages} active={focus?.id ?? null} onLocate={(path, id) => {
+              selectPage(path);
+              setFocus({ id });
+            }} />
+          </article>
+        ) : article ? <article className="pv-article oneprd-markdown">
           <h2 className="pv-title">{article.title}</h2>
           {renderMarkdown(article.body, { onLinkClick: (href, event) => {
             if (!href.startsWith('#oneprd/')) return;
@@ -467,9 +554,10 @@ export function ProjectPreviewPage() {
             )}
           </article>
         ) : (
-          <p className="pv-empty">这个项目还没有可预览的 HTML 页面。</p>
+          <p className="pv-empty">这个项目还没有可预览的页面或白板。</p>
         )}
       </main>
+      )}
     </div>
   );
 }

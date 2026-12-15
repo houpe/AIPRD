@@ -1019,6 +1019,8 @@ export const de: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Alle Projekte',
+  'entry.importProject': 'Projekt importieren',
+  'entry.importProjectHint': 'Projektordner auswählen (bei Vue mit package.json). Änderungen werden im Originalordner gespeichert.',
   'entry.railGroupWorkspace': 'Arbeitsbereich',
   'entry.railGroupCreate': 'Erstellen',
   'entry.navAllProjects': 'Teamprojekte',

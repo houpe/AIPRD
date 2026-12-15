@@ -1008,6 +1008,8 @@ export const hu: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Összes projekt',
+  'entry.importProject': 'Projekt importálása',
+  'entry.importProjectHint': 'Válaszd ki a projekt gyökérmappáját (Vue esetén a package.json fájlt tartalmazó mappát). A módosítások az eredeti mappába kerülnek.',
   'entry.railGroupWorkspace': 'Munkaterület',
   'entry.railGroupCreate': 'Létrehozás',
   'entry.navAllProjects': 'Csapatprojektek',

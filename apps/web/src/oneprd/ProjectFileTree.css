@@ -1,0 +1,191 @@
+/* Shared project file tree: categories (页面 / 白板 / 其他), folders, drag hierarchy
+   and inline folder creation. Reused by design files, PRD directory and preview. */
+.pv-tree,
+.pv-group,
+.pv-folder,
+.pv-group__children,
+.pv-folder__children {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pv-group { gap: 3px; }
+.pv-group + .pv-group {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ws-line, var(--border));
+}
+
+.pv-group__head,
+.pv-doc-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pv-tree :is(.pv-group__toggle, .pv-folder__toggle, .pv-nav-item) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms, color 140ms;
+}
+
+.pv-tree .pv-group__toggle,
+.pv-tree .pv-doc-row .pv-nav-item {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.pv-tree .pv-group__toggle { color: var(--text-strong); }
+.pv-tree .od-icon { flex-shrink: 0; }
+.pv-group__toggle .od-icon,
+.pv-folder__toggle .od-icon { color: var(--text-muted); }
+.pv-icon--page { color: var(--blue); }
+.pv-icon--board { color: var(--green); }
+
+.pv-group__count,
+.pv-nav-item__badge {
+  flex: 0 0 auto;
+  min-width: 18px;
+  padding-inline: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.pv-folder__count {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-group__add,
+.pv-doc-row > button:not(.pv-nav-item) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.pv-group__add { margin-right: 4px; }
+.pv-group__children,
+.pv-folder__children {
+  margin-left: 14px;
+  padding-left: 7px;
+  border-left: 1px solid var(--border);
+  gap: 1px;
+}
+
+.pv-nav-item__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pv-nav-item__name,
+.pv-folder__name,
+.pv-group__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pv-folder__name,
+.pv-nav-item__name { flex: 1; }
+.pv-nav-item__name { font-weight: 500; }
+
+.pv-tree button:hover:not(:disabled),
+.pv-tree .pv-nav-item.is-active {
+  background: var(--bg-subtle);
+  color: var(--text-strong);
+}
+
+.pv-nav-item.is-active .pv-nav-item__name { font-weight: 600; }
+.pv-nav-item.is-active .pv-nav-item__badge { background: var(--bg-panel); }
+.pv-tree .is-dragging { opacity: 0.5; }
+.pv-tree .is-drop-target {
+  background: var(--blue-bg);
+  box-shadow: inset 0 0 0 1px var(--blue-border);
+  border-radius: 8px;
+}
+
+.pv-tree button:focus-visible,
+.pv-tree .pv-folder-create input:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+/* Inline new-folder form inside a group. */
+.pv-folder-create {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+}
+
+.pv-folder-create input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.pv-folder-create button {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.pv-folder-create button[type='submit'] {
+  border-color: var(--border-strong);
+  color: var(--text-strong);
+}

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { JSDOM } from 'jsdom';
 
+import { buildManualEditBridge } from '../src/edit-mode/bridge';
 import { ONEPRD_BRIDGE_SCRIPT, readOneprdMessage } from '../src/oneprd/bridge';
 
 // 注入脚本是 `<script ...>…</script>` 包裹的一段 IIFE，取内部 JS 执行。
@@ -123,6 +124,20 @@ describe('iframe 内桥行为', () => {
     send(win, { type: 'oneprd:pick', on: true, editing });
     click(win, 'path');
     expect(posted).toContainEqual(expect.objectContaining({ anchor: '@#buy' }));
+  });
+
+  it.each([false, true])('动态商品名与手动编辑共用最近的可编辑卡片 editing=%s', (editing) => {
+    const { win, doc, posted } = boot('<article id="product" data-od-id="kiwi"></article>');
+    win.eval(buildManualEditBridge(false).replace(/^<script[^>]*>/, '').replace(/<\/script>\s*$/, ''));
+    const card = doc.querySelector('article')!;
+    card.innerHTML = '<button><span>翠香猕猴桃</span></button>';
+    send(win, { type: 'oneprd:pick', on: true, editing });
+    doc.querySelector('span')!.dispatchEvent(new win.MouseEvent('mouseover', { bubbles: true }));
+    expect(doc.querySelector('[data-oneprd-hover]')).toBe(card);
+    click(win, 'span');
+    expect(posted).toContainEqual(expect.objectContaining({
+      type: editing ? 'oneprd:edit' : 'oneprd:picked', anchor: '@#product',
+    }));
   });
 
   it('相同锚点的卡片只定位到点选的那一个', () => {

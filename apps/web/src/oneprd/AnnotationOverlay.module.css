@@ -19,7 +19,7 @@
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: var(--red, #bf3542);
+  background: color-mix(in srgb, var(--red, #bf3542) 76%, black);
   color: #fff;
   font: inherit;
   font-size: 11px;
@@ -287,7 +287,7 @@
   padding: 0 5px;
   border-radius: var(--radius-pill, 999px);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent-strong, var(--accent));
+  color: var(--text-strong);
   font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

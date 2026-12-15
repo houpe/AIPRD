@@ -1008,6 +1008,8 @@ export const id: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Semua proyek',
+  'entry.importProject': 'Impor proyek',
+  'entry.importProjectHint': 'Pilih folder utama proyek (untuk Vue, folder berisi package.json). Perubahan disimpan di folder asli.',
   'entry.railGroupWorkspace': 'Ruang kerja',
   'entry.railGroupCreate': 'Buat',
   'entry.navAllProjects': 'Proyek tim',

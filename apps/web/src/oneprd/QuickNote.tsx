@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import type { StudioRule } from '@open-design/contracts/studio';
 import { useI18n } from '../i18n';
@@ -88,7 +88,7 @@ export function QuickNote({ rule, rect, stage, busy, onClose, onChange, onSync, 
   onClose: () => void;
   onChange: (rule: StudioRule) => void;
   onSync: () => void;
-  error: string | undefined;
+  error: ReactNode;
 }) {
   const { locale } = useI18n();
   const text = oneprdEditorText(locale);

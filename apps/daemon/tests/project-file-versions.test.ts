@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -16,6 +16,8 @@ import {
   resolveProjectFileVersionContentMatch,
 } from '../src/project-file-versions.js';
 import { ensureProject } from '../src/projects.js';
+import { closeDatabase, openDatabase } from '../src/db.js';
+import { bindSnapshots } from '../src/storage/oneprd-snapshots.js';
 
 describe('project file versions', () => {
   async function withProject(fn: (projectsRoot: string, projectId: string) => Promise<void>) {
@@ -552,13 +554,16 @@ describe('project file versions', () => {
       title: '手机号必填',
       detail: '提交前校验手机号为空',
       acceptance: '手机号为空时阻止提交',
-      status: 'draft',
+      status: 'draft' as const,
       anchor: 'login-phone',
     };
     const prdV1 = {
       title: '登录页需求',
       background: '旧页面没有校验',
       goal: '补齐必填校验',
+      ideal: '',
+      testCases: '',
+      risks: '',
       rules: [rule1],
       nodes: [],
       edges: [],
@@ -570,6 +575,43 @@ describe('project file versions', () => {
     const digestOf = (text: string) => createHash('sha256').update(text).digest('hex');
     const html1 = '<html><body>v1</body></html>';
     const html2 = '<html><body>v2</body></html>';
+
+    it('keeps onePRD in SQLite across restarts and backfills existing snapshots', async () => {
+      await withProject(async (projectsRoot, projectId) => {
+        const dataDir = path.join(projectsRoot, 'test-db');
+        const first = await createProjectFileVersion(projectsRoot, projectId, '首页.html', html1, {
+          source: 'ai', oneprd: prdV1, prdBase: { versionId: null, digest: digestOf(html1) },
+        });
+        const open = () => {
+          const db = openDatabase(projectsRoot, { dataDir });
+          bindSnapshots(db, projectsRoot);
+          return db;
+        };
+        const db = open();
+        try {
+          db.prepare('INSERT INTO projects (id, name, created_at, updated_at) VALUES (?, ?, 0, 0)').run(projectId, '青禾');
+          const read = (id: string) => readProjectFileVersion(projectsRoot, projectId, '首页.html', id);
+          expect((await read(first.id)).oneprd).toEqual(prdV1);
+          const second = await createProjectFileVersion(projectsRoot, projectId, '首页.html', html1, {
+            source: 'manual', oneprd: prdV2, prdBase: { versionId: first.id, digest: digestOf(html1) },
+          });
+          expect(db.prepare('SELECT digest FROM oneprd_snapshots WHERE project_id = ?').all(projectId)).toHaveLength(2);
+          closeDatabase();
+          const reopened = open();
+          const store = path.join(projectsRoot, projectId, '.file-versions');
+          for (const file of await readdir(store, { recursive: true })) {
+            if (file.endsWith('.prd.json')) await rm(path.join(store, file));
+          }
+          expect((await read(first.id)).oneprd).toEqual(prdV1);
+          expect((await read(second.id)).oneprd?.rules).toEqual(prdV2.rules);
+          reopened.prepare('DELETE FROM projects WHERE id = ?').run(projectId);
+          expect(reopened.prepare('SELECT digest FROM oneprd_snapshots').all()).toHaveLength(0);
+          await expect(read(first.id)).rejects.toMatchObject({ code: 'ECORRUPT' });
+        } finally {
+          closeDatabase();
+        }
+      });
+    });
 
     it('stores oneprd beside each version and restores it with the html', async () => {
       await withProject(async (projectsRoot, projectId) => {

@@ -145,6 +145,10 @@ interface TabDragTarget {
 interface Props {
   route: Route;
   projects: Project[];
+  projectNavRef?: (element: HTMLDivElement | null) => void;
+  fileToolsRef?: (element: HTMLDivElement | null) => void;
+  theme?: 'light' | 'dark';
+  onThemeChange?: (theme: 'light' | 'dark') => void;
   /**
    * Persisted Workspace binding for the project currently named by `route`.
    * `null` is an authoritative unbound/local project; `undefined` means the
@@ -893,6 +897,10 @@ function DockRowPreview({
 export function WorkspaceTabsBar({
   route,
   projects,
+  projectNavRef,
+  fileToolsRef,
+  theme = 'light',
+  onThemeChange,
   activeProjectWorkspaceId,
   onboardingCompleted = false,
   identityScopeKey,
@@ -2179,7 +2187,9 @@ export function WorkspaceTabsBar({
       <div className="workspace-tabs-dropdown" data-testid="workspace-tabs-dropdown">
         <button
           type="button"
-          className="workspace-tabs-dropdown__trigger"
+          className="workspace-tabs-dropdown__trigger od-tooltip"
+          data-tooltip={t('recentProjects.title')}
+          data-tooltip-placement="bottom"
           aria-haspopup="listbox"
           aria-expanded={dockMenuOpen}
           onClick={() => setDockMenuOpen((v) => !v)}
@@ -2446,26 +2456,38 @@ export function WorkspaceTabsBar({
       className={`app-chrome-header workspace-tabs-chrome${tabsDockEl ? ' is-docked' : ''}`}
       aria-label="Workspace tabs"
     >
-      <div className="app-chrome-traffic-space workspace-tabs-traffic" aria-hidden />
-      {/* Docked mode: the chrome row keeps the brand-logo button plus the
-          account actions host at the window's top-right; the strip renders in
-          the chat column's dock, level with
-          the workspace 设计文件 row. The strip's own pinned entry tab hides
-          inside the dock (CSS) — this button is its chrome-row stand-in.
-          In chat the logo means 回到首页. */}
-      {(tabsDockEl || settingsPageChrome) && state.tabs[0] ? (
-        <button
-          type="button"
-          className="workspace-tabs-home-chrome od-tooltip"
-          aria-label={t('entry.navHome')}
-          title={t('entry.navHome')}
-          data-tooltip={t('entry.navHome')}
-          data-tooltip-placement="bottom"
-          data-testid="workspace-home-chrome"
-          onClick={() => openTab(state.tabs[0]!)}
-        >
-          <ChromeHomeGlyph />
-        </button>
+      <div className="workspace-chrome-start">
+        <div className="app-chrome-traffic-space workspace-tabs-traffic" aria-hidden />
+        {(tabsDockEl || settingsPageChrome) && state.tabs[0] ? (
+          <button
+            type="button"
+            className="workspace-tabs-home-chrome od-tooltip"
+            aria-label={t('entry.navHome')}
+            title={t('entry.navHome')}
+            data-tooltip={t('entry.navHome')}
+            data-tooltip-placement="bottom"
+            data-testid="workspace-home-chrome"
+            onClick={() => openTab(state.tabs[0]!)}
+          >
+            <ChromeHomeGlyph />
+          </button>
+        ) : null}
+        {tabsDockEl && onThemeChange ? (
+          <button
+            type="button"
+            className="workspace-theme-toggle od-tooltip"
+            aria-label={t('entry.accountToggleTheme')}
+            title={t('entry.accountToggleTheme')}
+            data-tooltip={t('entry.accountToggleTheme')}
+            data-tooltip-placement="bottom"
+            onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
+          >
+            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+          </button>
+        ) : null}
+      </div>
+      {tabsDockEl && projectNavRef ? (
+        <div ref={projectNavRef} className="workspace-project-nav" role="tablist" aria-label={t('workspaceTabs.project')} />
       ) : null}
       {dockPortal(
       <>
@@ -2710,11 +2732,14 @@ export function WorkspaceTabsBar({
       </div>
       </>,
       )}
-      <div
-        id={WORKSPACE_CHROME_ACCOUNT_ACTIONS_ID}
-        className="workspace-chrome-account-actions"
-        data-testid="workspace-chrome-account-actions"
-      />
+      <div className="workspace-chrome-end">
+        {tabsDockEl && fileToolsRef ? <div ref={fileToolsRef} className="app workspace-file-tools" /> : null}
+        <div
+          id={WORKSPACE_CHROME_ACCOUNT_ACTIONS_ID}
+          className="workspace-chrome-account-actions"
+          data-testid="workspace-chrome-account-actions"
+        />
+      </div>
       {/* Portalled: the chrome header is a backdrop-filtered box, which would
           contain a fixed dialog rendered inside it. `MoveToTeamConfirmDialog`
           portals itself. */}

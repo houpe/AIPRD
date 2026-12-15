@@ -263,7 +263,7 @@ describe("DesignFilesPanel sections", () => {
   });
 
   it("defaults to the All tab with category tabs and preview thumbnails", () => {
-    renderPanel([
+    const { onOpenFile } = renderPanel([
       file({ name: "home.html", kind: "html", mime: "text/html" }),
       file({ name: "flow.sketch.json", kind: "sketch", mime: "application/json" }),
       file({ name: "shot.png", kind: "image", mime: "image/png" }),
@@ -275,6 +275,17 @@ describe("DesignFilesPanel sections", () => {
     expect(screen.getByTestId("design-files-tab-cat:image")).toBeTruthy();
 
     expect(screen.getByTestId("design-files-all-grid")).toBeTruthy();
+    const tree = screen.getByRole("navigation", { name: "项目页面" });
+    const board = tree.querySelector('[data-tooltip="flow.sketch.json"]');
+    expect(board?.textContent).toBe("flow");
+    fireEvent.click(board!);
+    expect(onOpenFile).toHaveBeenCalledWith("flow.sketch.json");
+    expect(tree.querySelector(".pv-nav-item__path")).toBeNull();
+    const pages = tree.querySelector('[data-testid="pv-group-pages"]')!;
+    fireEvent.click(pages.querySelector(".pv-group__toggle")!);
+    expect(pages.querySelector(".pv-nav-item")).toBeNull();
+    fireEvent.click(pages.querySelector(".pv-group__toggle")!);
+    expect(pages.querySelector(".pv-nav-item")?.textContent).toBe("home");
     expect(screen.getByTestId("design-file-row-home.html")).toBeTruthy();
     expect(
       screen.getByTestId("design-file-row-flow.sketch.json").querySelector(".sketch-preview"),
@@ -1152,7 +1163,7 @@ describe("DesignFilesPanel pending sync (downloadPending)", () => {
         downloadPending
       />,
     );
-    expect(screen.getByText("version-one.txt")).toBeTruthy();
+    expect(screen.getAllByText("version-one.txt").length).toBeGreaterThan(0);
     expect(document.querySelector(".skeleton-block")).toBeNull();
 
     rerender(
@@ -1163,7 +1174,7 @@ describe("DesignFilesPanel pending sync (downloadPending)", () => {
       />,
     );
     expect(screen.queryByText("version-one.txt")).toBeNull();
-    expect(screen.getByText("version-two.txt")).toBeTruthy();
+    expect(screen.getAllByText("version-two.txt").length).toBeGreaterThan(0);
     expect(document.querySelector(".skeleton-block")).toBeNull();
   });
 });

@@ -10,6 +10,7 @@ import { workflowText } from './locale';
 import { FlowGraph } from './FlowGraph';
 import { htmlPageDocs, readPageMeta, sortPages, type PageDoc, type PageFile } from './page-library';
 import { DocumentBook } from './DocumentBook';
+import type { ProjectTreeFile } from './ProjectFileTree';
 import { renderMarkdown } from '../runtime/markdown';
 import './editor.css';
 
@@ -62,6 +63,12 @@ export function ProjectRequirements({ projectId, projectName, view, files, dirty
   const node = graph.nodes.find((item) => item.id === selected) ?? graph.nodes[0];
   const missing = payload ? entries.filter((entry) => !entry.prd) : [];
   const title = view === 'doc' ? text.barDoc : text.barFlow;
+  const treeFiles: ProjectTreeFile[] = (payload?.pages ?? []).map((page) => ({
+    path: page.path,
+    title: page.title,
+    kind: page.kind === 'sketch' || /\.sketch\.json$/iu.test(page.path) ? 'board' : 'page',
+    ...(page.prd?.rules.length ? { badge: page.prd.rules.length } : {}),
+  }));
   const openPreview = async () => {
     if (flushPending && !await flushPending()) return;
     const previewPath = node?.entry.path ?? docs[0]?.path ?? entries[0]?.path ?? '';
@@ -99,20 +106,23 @@ export function ProjectRequirements({ projectId, projectName, view, files, dirty
         {dirty.size > 0 && <span className="oneprd-chip oneprd-chip--dirty">{copy.savedOnly}</span>}
         <button
           type="button"
-          className="oneprd-button"
+          className="oneprd-button od-tooltip"
+          data-tooltip={text.docPreview}
+          data-tooltip-placement="bottom"
           data-testid="oneprd-project-preview"
           onClick={openPreview}
         >
           {text.docPreview}
         </button>
-        <button type="button" className="oneprd-button" onClick={() => setRevision(revision + 1)}>{t('fileViewer.reload')}</button>
+        <button type="button" className="oneprd-button od-tooltip" data-tooltip={t('fileViewer.reload')}
+          data-tooltip-placement="bottom" onClick={() => setRevision(revision + 1)}>{t('fileViewer.reload')}</button>
       </header>
       {missing.length > 0 && <details>
         <summary>{copy.uncovered} · {missing.length}</summary>
         <div>{missing.map((entry) => <div key={entry.path}>{pageLink(entry)}</div>)}</div>
       </details>}
       {payload && !docs.length && view === 'flow' && <div className="oneprd-empty"><p>{copy.projectEmpty}</p><p>{text.emptyHint}</p></div>}
-      {view === 'doc' && <DocumentBook projectId={projectId} pages={entries}
+      {view === 'doc' && <DocumentBook projectId={projectId} pages={entries} treeFiles={treeFiles}
         viewerOnly={viewerOnly} revision={revision + (refreshKey ?? 0)}>
         {(path, locate) => {
           const shown = path ? docs.filter(entry => entry.path === path) : docs;

@@ -762,6 +762,7 @@ export function buildManualEditBridge(enabled: boolean): string {
     }
     return null;
   }
+  window.__odEditTarget = closestTarget;
   function caretRangeFromClick(clickEvent){
     try {
       if (document.caretPositionFromPoint) {

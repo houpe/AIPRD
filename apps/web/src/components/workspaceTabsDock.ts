@@ -12,7 +12,10 @@
  * A module registry + window event keeps the two sibling React trees
  * decoupled, mirroring the entryRailBridge / openWorkspaceTab patterns.
  */
-import { useCallback, useRef } from 'react';
+import { createContext, useCallback, useRef } from 'react';
+
+export const ProjectNavDock = createContext<HTMLElement | null>(null);
+export const FileToolsDock = createContext<HTMLElement | null>(null);
 
 const WORKSPACE_TABS_DOCK_EVENT = 'open-design:workspace-tabs:dock-changed';
 

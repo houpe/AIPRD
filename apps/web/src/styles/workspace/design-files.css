@@ -344,6 +344,41 @@
   color: var(--text-muted);
 }
 .df-section { display: flex; flex-direction: column; gap: 0; }
+/* All tab: left project tree (categories / folders / drag / new folder) + preview grid. */
+.df-all-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.df-all-tree {
+  position: sticky;
+  top: 0;
+  flex: 0 0 240px;
+  width: 240px;
+  min-width: 0;
+  max-height: calc(100vh - 220px);
+  box-sizing: border-box;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--ws-line, var(--border-soft));
+  border-radius: var(--ws-radius-md, 12px);
+  background: color-mix(in srgb, var(--bg-subtle) 32%, var(--bg-panel));
+  scrollbar-width: thin;
+}
+.df-all-content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+@media (max-width: 860px) {
+  .df-all-layout { flex-direction: column; }
+  .df-all-tree {
+    position: static;
+    flex: 0 0 auto;
+    width: 100%;
+    max-height: none;
+  }
+}
 .df-section + .df-section { margin-top: 0; }
 .df-section-label {
   font-size: 10.5px;

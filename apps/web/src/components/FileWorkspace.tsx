@@ -4,6 +4,7 @@ import type { RecoveryActionBlockReason } from '../runtime/chat/recovery-gating'
 import {
   memo,
   useCallback,
+  useContext,
   useDeferredValue,
   useEffect,
   useMemo,
@@ -58,6 +59,7 @@ import { navigate, registerNavigationGuard } from '../router';
 import { PendingSaves } from '../oneprd/useAutosave';
 import { oneprdEditorText } from '../oneprd/editor-i18n';
 import { oneprdPreviewUrl } from '../oneprd/preview-url';
+import { projectFileLabel } from '../oneprd/page-library';
 import { FileText, Workflow } from 'lucide-react';
 import { ProjectRequirements } from '../oneprd/ProjectRequirements';
 import { downloadDesignSystemArchive, downloadProjectArchive } from '../runtime/exports';
@@ -191,7 +193,7 @@ const SketchEnginePrewarm = dynamic(
   () => import('./SketchEnginePrewarm').then((mod) => mod.SketchEnginePrewarm),
   { ssr: false },
 );
-import { useWorkspaceTabsDockRef } from './workspaceTabsDock';
+import { FileToolsDock, ProjectNavDock, useWorkspaceTabsDockRef } from './workspaceTabsDock';
 import {
   emptySketchScene,
   isSketchJsonFileName,
@@ -1608,6 +1610,8 @@ export function FileWorkspace({
   const tabsBarRef = useRef<HTMLDivElement | null>(null);
   // Focus-mode dock host for the workspace tab strip (workspaceTabsDock.ts).
   const focusTabsDockRef = useWorkspaceTabsDockRef();
+  const projectNav = useContext(ProjectNavDock);
+  const fileTools = useContext(FileToolsDock);
   const draggedTabNameRef = useRef<string | null>(null);
   const browserTabSequenceRef = useRef(0);
   const openFileRef = useRef<(name: string) => void>(() => {});
@@ -3792,6 +3796,23 @@ export function FileWorkspace({
     return ids;
   }, [designSystemProject, visibleOrderedWorkspaceTabs]);
 
+  // Browser tab title follows the active page/document instead of the fixed app name.
+  useEffect(() => {
+    const view = projectViews.find((item) => item.id === activeTab);
+    const browser = browserTabs.find((tab) => tab.id === activeTab);
+    const label = activeTab === DESIGN_FILES_TAB
+      ? designFilesTabLabel
+      : view
+        ? oneprdEditorText(locale)[view.label]
+        : browser
+          ? browser.title?.trim() || browser.label
+          : activeTab.startsWith('__')
+            ? ''
+            : activeTab.replace(/\.[a-z0-9]+$/i, '');
+    document.title = [label, projectName].filter(Boolean).join(' · ') || 'oneDesign';
+    return () => { document.title = 'oneDesign'; };
+  }, [activeTab, browserTabs, designFilesTabLabel, locale, projectName]);
+
   // Per-tab handler sets with stable identities. Tab is memoized; the inline
   // closures the strip map used to create handed every Tab fresh props on
   // each FileWorkspace render, turning the memo into a no-op. Handlers
@@ -4032,7 +4053,7 @@ export function FileWorkspace({
       resizeObserver?.disconnect();
       window.removeEventListener('resize', requestMeasure);
     };
-  }, [browserTabs.length, designSystemProject, tabNames.length]);
+  }, [browserTabs.length, designSystemProject, projectNav, tabNames.length]);
 
   useEffect(() => {
     if (!projectShareMenuOpen) return;
@@ -4166,6 +4187,111 @@ export function FileWorkspace({
     }
   }
 
+  const fileActions = (
+    <div className="ws-tabs-actions">
+      {!initialMaterializationPending && fileActionsBefore ? (
+        <div className="ws-tabs-file-actions-before">{fileActionsBefore}</div>
+      ) : null}
+      {!initialMaterializationPending && headerActions ? (
+        <div className="ws-tabs-project-actions">{headerActions}</div>
+      ) : null}
+      {/* Pure portal host. Whatever file is open owns these actions and
+          portals them in; with no file open there is nothing to act on, so
+          the slot stays empty rather than rendering a permanently-disabled
+          "Version history" and a project-level Share that duplicates the
+          one on the project card. */}
+      <div
+        id={APP_CHROME_FILE_ACTIONS_ID}
+        className="ws-tabs-file-actions"
+        data-app-chrome-file-actions="true"
+        hidden={!viewerFileActive}
+      />
+    </div>
+  );
+
+  const projectTabs = (
+    <>
+      {!initialMaterializationPending && designSystemProject ? (
+        <button
+          type="button"
+          className={`ws-tab design-system-tab od-tooltip ${activeTab === DESIGN_SYSTEM_TAB ? 'active' : ''}`}
+          data-tooltip={t('dsManager.tabDesignSystem')}
+          data-tooltip-placement="bottom"
+          role="tab"
+          aria-selected={activeTab === DESIGN_SYSTEM_TAB}
+          tabIndex={0}
+          data-testid="design-system-project-tab"
+          onClick={() => setPersistedActive(DESIGN_SYSTEM_TAB)}
+          title={t('dsManager.tabDesignSystem')}
+        >
+          <span className="tab-icon" aria-hidden>
+            <Icon name="blocks" size={13} />
+          </span>
+          <span className="ws-tab-label">{t('dsManager.tabDesignSystem')}</span>
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className={`ws-tab design-files-tab od-tooltip ${initialMaterializationPending || designFilesTabActive ? 'active' : ''}`}
+        data-tooltip={designFilesTabTitle}
+        data-tooltip-placement="bottom"
+        role="tab"
+        aria-selected={initialMaterializationPending || designFilesTabActive}
+        aria-label={designFilesTabTitle}
+        tabIndex={0}
+        data-testid="design-files-tab"
+        onClick={() => setPersistedActive(DESIGN_FILES_TAB)}
+        title={designFilesTabTitle}
+      >
+        <span className="tab-icon" aria-hidden>
+          {fileSyncBadge ? (
+            <FileSyncBadge state={fileSyncBadge} size={14} />
+          ) : (
+            <Icon name="grid" size={14} />
+          )}
+        </span>
+        <span className="ws-tab-label">{designFilesTabLabel}</span>
+      </button>
+      {!initialMaterializationPending && projectViews.map(({ id, label, icon: TabIcon }) => (
+        <button key={id} type="button" role="tab" aria-selected={activeTab === id}
+          className={activeTab === id ? 'ws-tab od-tooltip active' : 'ws-tab od-tooltip'}
+          data-tooltip={oneprdEditorText(locale)[label]}
+          data-tooltip-placement="bottom"
+          onClick={() => focusWorkspaceTab(id)}>
+          <span className="tab-icon" aria-hidden><TabIcon size={14} /></span>
+          <span className="ws-tab-label">{oneprdEditorText(locale)[label]}</span>
+        </button>
+      ))}
+      {!initialMaterializationPending ? (
+        <button
+          type="button"
+          className="ws-tab oneprd-preview-tab od-tooltip"
+          data-tooltip={locale.startsWith('zh') ? '在新标签页预览整个项目' : 'Preview the project in a new tab'}
+          data-tooltip-placement="bottom"
+          data-testid="workspace-oneprd-preview"
+          title={oneprdEditorText(locale).docPreview}
+          onClick={async () => {
+            if (pendingSaves.current.size && !await flushPending()) return;
+            const base = oneprdPreviewUrl({
+              origin: window.location.origin,
+              projectId,
+              projectName,
+              path: /\.html?$/i.test(activeTab) ? activeTab : '',
+            });
+            window.open(
+              workspaceContext ? workspaceResourceUrl(base, workspaceContext) : base,
+              '_blank',
+              'noopener,noreferrer',
+            );
+          }}
+        >
+          <span className="tab-icon" aria-hidden><Icon name="eye" size={14} /></span>
+          <span className="ws-tab-label">{oneprdEditorText(locale).docPreview}</span>
+        </button>
+      ) : null}
+    </>
+  );
+
   return (
     <div
       className={[
@@ -4238,76 +4364,7 @@ export function FileWorkspace({
             clearTabDragState();
           }}
         >
-          {!initialMaterializationPending && designSystemProject ? (
-            <button
-              type="button"
-              className={`ws-tab design-system-tab ${activeTab === DESIGN_SYSTEM_TAB ? 'active' : ''}`}
-              role="tab"
-              aria-selected={activeTab === DESIGN_SYSTEM_TAB}
-              tabIndex={0}
-              data-testid="design-system-project-tab"
-              onClick={() => setPersistedActive(DESIGN_SYSTEM_TAB)}
-              title={t('dsManager.tabDesignSystem')}
-            >
-              <span className="tab-icon" aria-hidden>
-                <Icon name="blocks" size={13} />
-              </span>
-              <span className="ws-tab-label">{t('dsManager.tabDesignSystem')}</span>
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className={`ws-tab design-files-tab ${initialMaterializationPending || designFilesTabActive ? 'active' : ''}`}
-            role="tab"
-            aria-selected={initialMaterializationPending || designFilesTabActive}
-            aria-label={designFilesTabTitle}
-            tabIndex={0}
-            data-testid="design-files-tab"
-            onClick={() => setPersistedActive(DESIGN_FILES_TAB)}
-            title={designFilesTabTitle}
-          >
-            <span className="tab-icon" aria-hidden>
-              {fileSyncBadge ? (
-                <FileSyncBadge state={fileSyncBadge} size={14} />
-              ) : (
-                <Icon name="grid" size={14} />
-              )}
-            </span>
-            <span className="ws-tab-label">{designFilesTabLabel}</span>
-          </button>
-          {!initialMaterializationPending && projectViews.map(({ id, label, icon: TabIcon }) => (
-            <button key={id} type="button" role="tab" aria-selected={activeTab === id}
-              className={activeTab === id ? 'ws-tab active' : 'ws-tab'}
-              onClick={() => focusWorkspaceTab(id)}>
-              <span className="tab-icon" aria-hidden><TabIcon size={14} /></span>
-              <span className="ws-tab-label">{oneprdEditorText(locale)[label]}</span>
-            </button>
-          ))}
-          {!initialMaterializationPending ? (
-            <button
-              type="button"
-              className="ws-tab oneprd-preview-tab"
-              data-testid="workspace-oneprd-preview"
-              title={oneprdEditorText(locale).docPreview}
-              onClick={async () => {
-                if (pendingSaves.current.size && !await flushPending()) return;
-                const base = oneprdPreviewUrl({
-                  origin: window.location.origin,
-                  projectId,
-                  projectName,
-                  path: /\.html?$/i.test(activeTab) ? activeTab : '',
-                });
-                window.open(
-                  workspaceContext ? workspaceResourceUrl(base, workspaceContext) : base,
-                  '_blank',
-                  'noopener,noreferrer',
-                );
-              }}
-            >
-              <span className="tab-icon" aria-hidden><Icon name="eye" size={14} /></span>
-              <span className="ws-tab-label">{oneprdEditorText(locale).docPreview}</span>
-            </button>
-          ) : null}
+          {projectNav ? createPortal(projectTabs, projectNav) : projectTabs}
           {!initialMaterializationPending ? visibleOrderedWorkspaceTabs.map((entry) => {
             if (entry.kind === 'browser') {
               const browserTab = entry.browserTab;
@@ -4334,7 +4391,8 @@ export function FileWorkspace({
               sketchEntry && (sketchEntry.dirty || !sketchEntry.persisted) ? ' •' : '';
             const onDisk = visibleFiles.find((f) => f.name === name);
             const liveArtifact = liveArtifactEntries.find((entry) => entry.tabId === name);
-            const kind = liveArtifact ? 'live-artifact' : onDisk?.kind ?? (isSketchName(name) ? 'sketch' : 'text');
+            const fileKind = isSketchName(name) ? 'sketch' : /\.html?$/i.test(name) ? 'html' : 'text';
+            const kind = liveArtifact ? 'live-artifact' : onDisk?.kind ?? fileKind;
             const isTerminal = isTerminalTabId(name);
             const isSideChat = isSideChatTabId(name);
             // Terminal and side-chat tabs are not files: give them a friendly
@@ -4353,7 +4411,7 @@ export function FileWorkspace({
               );
               label = conv?.title?.trim() || t('workspace.sideChatDefaultTitle');
             } else {
-              label = `${liveArtifact?.title ?? name}${dirtyMark}`;
+              label = `${liveArtifact?.title ?? projectFileLabel(name)}${dirtyMark}`;
             }
             const iconNameOverride: IconName | undefined = isTerminal
               ? 'terminal'
@@ -4373,6 +4431,7 @@ export function FileWorkspace({
               <Tab
                 key={name}
                 label={label}
+                title={!isTerminal && !isSideChat && !liveArtifact ? name + dirtyMark : undefined}
                 iconNameOverride={iconNameOverride}
                 syncBadge={tabSyncBadge}
                 active={activeTab === name}
@@ -4421,27 +4480,7 @@ export function FileWorkspace({
             <Icon name="plus" size={15} />
           </button>
         </div> : null}
-        {/* Pinned to the right for project/file actions; the tab launcher sits
-            next to the file tabs so its spatial relationship stays clear. */}
-        <div className="ws-tabs-actions">
-          {!initialMaterializationPending && fileActionsBefore ? (
-            <div className="ws-tabs-file-actions-before">{fileActionsBefore}</div>
-          ) : null}
-          {!initialMaterializationPending && headerActions ? (
-            <div className="ws-tabs-project-actions">{headerActions}</div>
-          ) : null}
-          {/* Pure portal host. Whatever file is open owns these actions and
-              portals them in; with no file open there is nothing to act on, so
-              the slot stays empty rather than rendering a permanently-disabled
-              "Version history" and a project-level Share that duplicates the
-              one on the project card. */}
-          <div
-            id={APP_CHROME_FILE_ACTIONS_ID}
-            className="ws-tabs-file-actions"
-            data-app-chrome-file-actions="true"
-            hidden={!viewerFileActive}
-          />
-        </div>
+        {fileTools ? createPortal(fileActions, fileTools) : fileActions}
       </div>
       {!initialMaterializationPending && launcherOpen ? (
         <TabLauncherMenu
@@ -8791,6 +8830,7 @@ const Tab = memo(function Tab({
 }) {
   const t = useT();
   const iconName = iconNameOverride ?? kindIconName(kind);
+  const iconClass = kind === 'html' ? 'pv-icon--page' : kind === 'sketch' ? 'pv-icon--board' : undefined;
   const syncBadgeLabel = syncBadge
     ? syncBadge === 'downloading'
       ? t('workspace.fileSyncDownloading')
@@ -8912,6 +8952,7 @@ const Tab = memo(function Tab({
         beginRename();
       } : undefined}
       role="tab"
+      aria-label={iconClass ? tabTooltip : undefined}
       aria-selected={active}
       tabIndex={0}
       title={tabTooltip}
@@ -8930,7 +8971,7 @@ const Tab = memo(function Tab({
         </span>
       ) : iconName ? (
         <span className="tab-icon" aria-hidden>
-          <Icon name={iconName} size={13} />
+          <Icon name={iconName} size={iconClass ? 16 : 14} className={iconClass} />
         </span>
       ) : null}
       <span className="ws-tab-text">
@@ -9096,14 +9137,15 @@ function kindIconName(
   | 'file-code'
   | 'globe'
   | 'image'
-  | 'pencil'
+  | 'file-text'
+  | 'artboard'
   | 'file'
   | null {
   if (kind === 'browser') return 'globe';
   if (kind === 'live-artifact') return 'file-code';
-  if (kind === 'html') return 'file-code';
+  if (kind === 'html') return 'file-text';
   if (kind === 'image') return 'image';
-  if (kind === 'sketch') return 'pencil';
+  if (kind === 'sketch') return 'artboard';
   if (kind === 'code') return 'file-code';
   if (kind === 'text') return 'file';
   return 'file';

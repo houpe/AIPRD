@@ -42,25 +42,6 @@
   border-right: 1px solid var(--border);
   overflow: auto;
 }
-.oneprd-book nav summary { margin: 15px 6px 5px; font-size: 12px; }
-.oneprd-book nav details > div { display: flex; margin: 0; }
-.oneprd-book nav button {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  padding: 7px 8px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  text-align: left;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.oneprd-book nav button + button { width: auto; flex: none; padding: 4px; }
-.oneprd-book nav button:hover { background: var(--bg-panel); }
-.oneprd-book nav button[aria-current=true] { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .oneprd-book button:disabled { opacity: .45; cursor: default; }
 .oneprd-reading, .oneprd-prototype, .oneprd-article-edit { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .oneprd-reader { min-height: 0; overflow: auto; flex: 1; }
@@ -80,7 +61,9 @@
 .oneprd-reader .oneprd-link { margin-inline-end: 10px; }
 .oneprd-reader strong + .oneprd-link { margin-inline-start: 10px; }
 @container (max-width: 720px) {
-  .oneprd-book > nav { flex-basis: 120px; }
+  .oneprd-book > nav { flex-basis: 148px; padding-inline: 6px; }
+  .oneprd-book .pv-group__children { margin-left: 8px; padding-left: 3px; }
+  .oneprd-book .pv-tree .pv-nav-item { padding-inline: 4px; }
   .oneprd-book:has(.oneprd-split) > nav { position: absolute; z-index: 3; max-height: 60%; width: 175px; }
   .oneprd-split { flex-basis: 48% !important; }
   .oneprd-split [role=separator] { width: 1px; cursor: default; pointer-events: none; }
@@ -205,10 +188,10 @@
   display: contents;
 }
 
-.oneprd-actions .oneprd-edit[aria-pressed="true"] {
-  background: var(--accent-tint);
+.oneprd-actions .oneprd-button[aria-pressed="true"] {
+  background: var(--bg-subtle);
   color: var(--text-strong);
-  border-color: var(--accent);
+  border-color: var(--text-strong);
 }
 
 @container (max-width: 720px) {
@@ -243,16 +226,6 @@
 
 .oneprd-actions .oneprd-icon {
   height: var(--ws-control-sm, 28px);
-}
-
-.oneprd-actions .oneprd-button--pick:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);
-}
-
-.oneprd-actions .oneprd-button--pick:hover:not(:disabled) {
-  background: var(--accent-hover);
 }
 
 .oneprd-actions .oneprd-message {
@@ -707,7 +680,7 @@
 
 .oneprd-versions li.is-selected .oneprd-version__num {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent-strong, var(--accent));
+  color: var(--text-strong);
 }
 
 .oneprd-version__info {
@@ -822,7 +795,7 @@
   height: 20px;
   border-radius: var(--radius-pill, 999px);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent-strong, var(--accent));
+  color: var(--text-strong);
   font-size: 10.5px;
   font-weight: 700;
 }
@@ -976,8 +949,8 @@
   height: 16px;
   padding: 0 var(--ws-gap-xs, 4px);
   border-radius: var(--radius-pill, 999px);
-  background: var(--accent-tint, transparent);
-  color: var(--accent);
+  background: var(--bg-subtle);
+  color: var(--text-strong);
   font-size: 10px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -1231,7 +1204,7 @@
   box-sizing: border-box;
   border-radius: var(--radius-pill, 999px);
   background: var(--accent-tint, var(--bg-subtle, var(--bg)));
-  color: var(--accent-strong, var(--accent));
+  color: var(--text-strong);
   font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

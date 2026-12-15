@@ -93,6 +93,7 @@ import {
   removeWorkspaceProjectTabs,
   WorkspaceTabsBar,
 } from './components/WorkspaceTabsBar';
+import { FileToolsDock, ProjectNavDock } from './components/workspaceTabsDock';
 import { WorkspaceTopRightAccountCluster } from './components/EntryNavRail';
 
 const DesignSystemCreationFlow = dynamic(
@@ -1694,6 +1695,8 @@ function AppInner() {
   // can't overwrite the saved state with `''` before hydration lands.
   const [composioConfigLoading, setComposioConfigLoading] = useState(true);
   const [workspaceTabsReset, setWorkspaceTabsReset] = useState(0);
+  const [projectNav, setProjectNav] = useState<HTMLElement | null>(null);
+  const [fileTools, setFileTools] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     navigationTiming.observeRoute(route);
   }, [route]);
@@ -6276,6 +6279,10 @@ function AppInner() {
       >
         <WorkspaceTabsBar
           key={workspaceTabsReset}
+          projectNavRef={clientType === 'desktop' ? setProjectNav : undefined}
+          fileToolsRef={clientType === 'desktop' ? setFileTools : undefined}
+          theme={config.theme === 'dark' ? 'dark' : 'light'}
+          onThemeChange={(theme) => void handleConfigPersist({ ...config, theme })}
           route={route}
           // The ambient list may still be loading (or belong to a different
           // selected Workspace) while a deep-linked project is already open.
@@ -6338,7 +6345,9 @@ function AppInner() {
           />
         ) : null}
         <div className="workspace-shell__body">
-          {appMain}
+          <ProjectNavDock.Provider value={projectNav}>
+            <FileToolsDock.Provider value={fileTools}>{appMain}</FileToolsDock.Provider>
+          </ProjectNavDock.Provider>
         </div>
       </div>
       {clientType === 'desktop' ? null : (

@@ -61,7 +61,7 @@ describe('kindFor', () => {
   });
 
   it('classifies code-like extensions as code (incl. .py from issue #61)', () => {
-    for (const ext of ['.js', '.mjs', '.cjs', '.ts', '.tsx', '.json', '.css', '.py']) {
+    for (const ext of ['.js', '.mjs', '.cjs', '.ts', '.tsx', '.vue', '.json', '.css', '.py']) {
       expect(kindFor(`module${ext}`)).toBe('code');
     }
   });
@@ -95,6 +95,7 @@ describe('mimeFor', () => {
     expect(mimeFor('a.html')).toBe('text/html; charset=utf-8');
     expect(mimeFor('a.htm')).toBe('text/html; charset=utf-8');
     expect(mimeFor('a.css')).toBe('text/css; charset=utf-8');
+    expect(mimeFor('src/App.vue')).toBe('text/plain; charset=utf-8');
     expect(mimeFor('a.js')).toBe('text/javascript; charset=utf-8');
     expect(mimeFor('a.mjs')).toBe('text/javascript; charset=utf-8');
     expect(mimeFor('a.cjs')).toBe('text/javascript; charset=utf-8');

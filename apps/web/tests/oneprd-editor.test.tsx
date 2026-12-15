@@ -844,6 +844,28 @@ describe('oneprd editor', () => {
     expect(posts[1]).toMatchObject({ prdBase: { versionId: 'v2', digest: 'digest-2' }, oneprd: { title: '最后一稿' } });
   });
 
+  it('服务短暂中断只在标注框提示一次，恢复后自动保存最后一稿', async () => {
+    let attempts = 0;
+    respond = (url, init) => {
+      if (init?.method === 'POST' && ++attempts === 1) return fail(503, 'unavailable');
+      return defaultRespond(url, init);
+    };
+    mount('首页.html');
+    const pick = await screen.findByRole('button', { name: '点选元素' });
+    await waitFor(() => expect(pick.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(pick);
+    sendPicked('@#flashZone');
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('标注内容'), { target: { value: '222222' } });
+    fireEvent.click(dialog.getByRole('button', { name: '关闭' }));
+    expect((await dialog.findByRole('alert')).textContent).toContain('自动重试');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    await screen.findByText('已保存 v2', {}, { timeout: 3000 });
+    expect(attempts).toBe(2);
+    expect(dialog.getByDisplayValue('222222')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('关闭时保存失败会保留标注，重新关闭可重试', async () => {
     respond = (url, init) => init?.method === 'POST' ? fail(500, 'write failed') : defaultRespond(url, init);
     mount();

@@ -2565,11 +2565,22 @@ a.avatar-item:visited {
 }
 html[data-theme='dark'] .split:has(.split-chat-slot:not(.split-chat-slot-hidden)) > .workspace {
   border-left-color: var(--border-soft);
+  border-image: var(--project-divider, none) 0 0 0 1;
 }
 @media (prefers-color-scheme: dark) {
   html:not([data-theme]) .split:has(.split-chat-slot:not(.split-chat-slot-hidden)) > .workspace {
     border-left-color: var(--border-soft);
+    border-image: var(--project-divider, none) 0 0 0 1;
   }
+}
+.workspace-shell--desktop .split {
+  --divider-ink: color-mix(in srgb, var(--text) 9%, transparent);
+  --project-divider: linear-gradient(
+    transparent var(--radius-lg),
+    var(--divider-ink) 44px,
+    var(--divider-ink) calc(100% - 44px),
+    transparent calc(100% - var(--radius-lg))
+  );
 }
 .split-resize-handle::before {
   content: "";

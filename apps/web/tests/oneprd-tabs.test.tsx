@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import {
@@ -191,6 +191,28 @@ it('项目文档汇总未打开的页面，点击编辑时带回对应源文件'
   expect(fetchPages).toHaveBeenCalledTimes(2);
 });
 
+it('项目文档分组提供项目级 PRD 文档入口，点击显示全部页面需求', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url.endsWith('/pages') ? Response.json({ pages: sources }) : new Response('', { status: 404 }),
+  ));
+  render(<I18nProvider initial="zh-CN">
+    <ProjectRequirements projectId="p1" view="doc" files={sources.map(({ path }) => ({ name: path }))}
+      dirty={new Set()} onOpen={vi.fn()} />
+  </I18nProvider>);
+  expect(await screen.findByText('已有需求的页面 2/2')).toBeTruthy();
+  const nav = screen.getByRole('navigation', { name: '文档目录' });
+  expect(nav.querySelector('.pv-icon--page')).toBeTruthy();
+  expect(nav.querySelector('.pv-nav-item__path')).toBeNull();
+  const toggle = within(nav).getByRole('button', { name: /项目文档/ });
+  fireEvent.click(toggle);
+  expect(within(nav).queryByRole('button', { name: '项目 PRD 文档' })).toBeNull();
+  fireEvent.click(toggle);
+  const doc = within(nav).getByRole('button', { name: '项目 PRD 文档' });
+  fireEvent.click(doc);
+  expect(await screen.findByText('目标 目录/申请.html')).toBeTruthy();
+  expect(screen.getByText('目标 审批.html')).toBeTruthy();
+});
+
 it('文档可跨页定位同名规则，外部更新后保留草稿并阻止覆盖', async () => {
   const pages = sources.map(item => ({ ...item, prd: oneprd }));
   const article = { id: 'doc', title: '审批说明', body: pages.map(({ path }) => '[' + path + '](#oneprd/' + encodeURIComponent(path) + '/r1)').join('\n\n') };
@@ -269,6 +291,10 @@ it('只有当前一项选中，计数用小圆形数字跟着清单走', async (
   const actions = await screen.findByTestId('oneprd-actions');
   expect(screen.getByTestId('oneprd-actions-slot').contains(actions)).toBe(true);
   expect(Array.from(actions.querySelectorAll('button'), button => button.textContent)).toEqual(['点选元素', '手动编辑', 'AI 编辑']);
+  expect(actions.querySelectorAll('button[aria-pressed="false"]')).toHaveLength(3);
+  fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
+  fireEvent.click(screen.getByRole('button', { name: '取消点选', pressed: true }));
+  expect(screen.getByRole('button', { name: '点选元素', pressed: false })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '标记' })).toBeNull();
   expect(screen.queryByRole('tab', { name: /需求标注/ })).toBeNull();
   expect(screen.getByRole('tab', { name: /预览/ }).getAttribute('aria-pressed')).toBe('true');

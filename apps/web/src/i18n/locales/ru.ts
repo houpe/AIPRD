@@ -1008,6 +1008,8 @@ export const ru: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Все проекты',
+  'entry.importProject': 'Импорт проекта',
+  'entry.importProjectHint': 'Выберите корневую папку проекта (для Vue — с package.json). Изменения сохраняются в исходной папке.',
   'entry.railGroupWorkspace': 'Рабочая область',
   'entry.railGroupCreate': 'Создание',
   'entry.navAllProjects': 'Командные проекты',

@@ -15,7 +15,14 @@ import {
 } from '../collab/workspace-identity';
 import { useProjectCollabContext } from '../collab/collab-context';
 import { OneprdPagesPanel } from '../oneprd/OneprdPagesPanel';
-import { htmlPageDocs } from '../oneprd/page-library';
+import { ProjectFileTree, type ProjectTreeFile } from '../oneprd/ProjectFileTree';
+import {
+  emptyPageMeta,
+  htmlPageDocs,
+  readPageMeta,
+  writePageMeta,
+  type PageMeta,
+} from '../oneprd/page-library';
 import { pageDirectoryText } from '../oneprd/page-i18n';
 import { buildSrcdoc } from '../runtime/srcdoc';
 import type { LiveArtifactWorkspaceEntry, ProjectFile, ProjectFileKind, ProjectFolder } from '../types';
@@ -567,6 +574,11 @@ export function DesignFilesPanel({
   const [renaming, setRenaming] = useState<{ name: string; draft: string; saving: boolean } | null>(null);
   const [copiedLocalPath, setCopiedLocalPath] = useState<string | null>(null);
   const [currentDir, setCurrentDir] = useState<string>(() => navState?.currentDir ?? '');
+  const [treeMeta, setTreeMeta] = useState<PageMeta>(emptyPageMeta);
+  const updateTreeMeta = (next: PageMeta) => {
+    setTreeMeta(next);
+    writePageMeta(projectId, next);
+  };
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const projectMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -640,6 +652,26 @@ export function DesignFilesPanel({
   const allFiles = useMemo(
     () => [...filesAtCurrentDir].sort((a, b) => b.mtime - a.mtime),
     [filesAtCurrentDir],
+  );
+
+  useEffect(() => {
+    setTreeMeta(readPageMeta(projectId));
+  }, [projectId]);
+
+  const allTreeFiles = useMemo<ProjectTreeFile[]>(
+    () =>
+      allFiles.map((file) => {
+        const relative = currentDir === '' || !file.name.startsWith(`${currentDir}/`)
+          ? file.name
+          : file.name.slice(currentDir.length + 1);
+        const kind: ProjectTreeFile['kind'] = fileCategory(file) === 'html'
+          ? 'page'
+          : /\.sketch\.json$/i.test(file.name)
+            ? 'board'
+            : 'other';
+        return { path: file.name, title: relative.split('/').pop() || relative, kind };
+      }),
+    [allFiles, currentDir],
   );
 
   // Active category tab (null = default). Declared before the reset effect
@@ -1816,9 +1848,22 @@ export function DesignFilesPanel({
               ) : null}
               {resolvedTab === 'all' ? (
                 <div className="df-section" key="all">
-                  <div className="df-card-grid" data-testid="design-files-all-grid">
-                    {limitGridEntries(allFiles).map((f) => renderPageCard(f, fileCategory(f)))}
-                    {renderGridSentinel(allFiles)}
+                  <div className="df-all-layout">
+                    <aside className="df-all-tree">
+                      <ProjectFileTree
+                        files={allTreeFiles}
+                        meta={treeMeta}
+                        editable={!viewerOnly}
+                        onMetaChange={updateTreeMeta}
+                        onSelectFile={(file) => onOpenFile(file.path)}
+                      />
+                    </aside>
+                    <div className="df-all-content">
+                      <div className="df-card-grid" data-testid="design-files-all-grid">
+                        {limitGridEntries(allFiles).map((f) => renderPageCard(f, fileCategory(f)))}
+                        {renderGridSentinel(allFiles)}
+                      </div>
+                    </div>
                   </div>
                 </div>
               ) : null}

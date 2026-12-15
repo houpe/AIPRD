@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { oneprdPreviewUrl, previewSlug } from '../src/oneprd/preview-url';
 import {
@@ -87,8 +87,15 @@ describe('ProjectPreviewPage', () => {
     expect(await screen.findByRole('heading', { name: 'PRD 演示' })).toBeTruthy();
     expect(globalThis.fetch).toHaveBeenCalledWith('/api/projects/make/oneprd/pages');
 
+    // 项目文档分组提供项目级 PRD 文档入口（不需要额外的手工文档文件）。
+    const docsGroup = screen.getByTestId('pv-group-docs');
+    expect(docsGroup.textContent).toContain('项目文档');
+    expect(within(docsGroup).getByRole('button', { name: '项目 PRD 文档' })).toBeTruthy();
+    expect(document.title).toBe('第二页');
+
     // 嵌套目录的 HTML 页面作为文件夹的子项渲染在树里。
-    expect(screen.getByRole('button', { name: /第一页/ })).toBeTruthy();
+    const pagesGroup = screen.getByTestId('pv-group-pages');
+    expect(within(pagesGroup).getByRole('button', { name: /第一页/ })).toBeTruthy();
     const folder = document.querySelector('.pv-folder__toggle') as HTMLButtonElement;
     expect(folder).toBeTruthy();
     expect(folder.getAttribute('aria-expanded')).toBe('true');
@@ -106,7 +113,7 @@ describe('ProjectPreviewPage', () => {
     await waitFor(() => expect(document.querySelector('iframe')?.title).toBe('preview/second.html'));
 
     // 点击第一页：主区域显示该页面的 PRD 信息，URL 的 page 跟着更新。
-    fireEvent.click(screen.getByRole('button', { name: /第一页/ }));
+    fireEvent.click(within(pagesGroup).getByRole('button', { name: /第一页/ }));
     expect(screen.getByRole('heading', { name: '第一页' })).toBeTruthy();
     expect(screen.getByText('背景内容')).toBeTruthy();
     expect(screen.getByText('提交申请')).toBeTruthy();
@@ -122,7 +129,7 @@ describe('ProjectPreviewPage', () => {
     fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, data: { type: 'oneprd:rects', rects } }));
     fireEvent.click(await screen.findByRole('button', { name: /^(规则|Rule) 1$/ }));
     expect(screen.getByText('提交申请').closest('li')?.getAttribute('aria-current')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: /第二页/ }));
+    fireEvent.click(within(pagesGroup).getByRole('button', { name: /第二页/ }));
     await waitFor(() => expect(document.querySelector('iframe')?.title).toBe('preview/second.html'));
     expect(document.querySelectorAll('iframe')).toHaveLength(1);
     expect(screen.queryByText('提交申请')).toBeNull();
@@ -143,9 +150,62 @@ describe('ProjectPreviewPage', () => {
   });
 });
 
+it('项目文档分组提供项目级 PRD 文档，点击显示背景、目标与需求规则', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('/oneprd/pages')) return Response.json(payload);
+    if (url.includes('oneprd-documents.json')) return new Response('', { status: 404 });
+    return new Response('<html></html>');
+  }));
+  render(<ProjectPreviewPage />);
+  const docsGroup = await screen.findByTestId('pv-group-docs');
+  expect(within(docsGroup).queryByText('暂无文档')).toBeNull();
+  fireEvent.click(within(docsGroup).getByRole('button', { name: '项目 PRD 文档' }));
+  expect(await screen.findByRole('heading', { name: '项目 PRD 文档' })).toBeTruthy();
+  expect(screen.getByText('背景内容')).toBeTruthy();
+  expect(screen.getByText('目标内容')).toBeTruthy();
+  expect(screen.getByText('提交申请')).toBeTruthy();
+  expect(document.title).toBe('项目 PRD 文档');
+});
+
 it('预览可以打开自动保存的项目文档', async () => {
   render(<ProjectPreviewPage />);
   fireEvent.click(await screen.findByRole('button', { name: '未命名文档' }));
   expect(screen.getByText('草稿正文')).toBeTruthy();
   expect(window.location.search).toContain('document=a');
+});
+
+
+it('lists .sketch.json sketches in the page tree and renders their preview', async () => {
+  const sketchText = JSON.stringify({
+    version: 1,
+    items: [{ kind: 'pen', points: [{ x: 10, y: 10 }, { x: 60, y: 50 }], color: '#1c1b1a', size: 2 }],
+  });
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (String(url).includes('/oneprd/pages')) {
+      return Response.json({
+        ...payload,
+        pages: [
+          ...payload.pages,
+          { path: 'sketches/flow.sketch.json', title: '流程图', kind: 'sketch', prd: null, sketchText },
+        ],
+      });
+    }
+    if (String(url).includes('oneprd-documents.json')) return Response.json([]);
+    return new Response('<html></html>');
+  }));
+  render(<ProjectPreviewPage />);
+  const pagesGroup = await screen.findByTestId('pv-group-pages');
+  const boardsGroup = screen.getByTestId('pv-group-boards');
+  expect(pagesGroup.textContent).toContain('页面');
+  expect(boardsGroup.textContent).toContain('白板');
+  const sketch = await screen.findByRole('button', { name: /流程图/ });
+  expect(sketch.closest('[data-testid="pv-group-boards"]')).toBeTruthy();
+  expect(sketch.querySelector('.pv-icon--board')).toBeTruthy();
+  expect(sketch.getAttribute('data-tooltip')).toBe('sketches/flow.sketch.json');
+  expect(sketch.textContent).toBe('流程图');
+  expect(within(pagesGroup).getByRole('button', { name: /第一页/ })).toBeTruthy();
+  fireEvent.click(sketch);
+  expect(await screen.findByTestId('sketch-preview-svg')).toBeTruthy();
+  expect(document.querySelectorAll('iframe')).toHaveLength(0);
+  expect(new URLSearchParams(window.location.search).get('page')).toBe('sketches/flow.sketch.json');
 });

@@ -14,9 +14,19 @@ export interface PageFile {
   mtime?: number;
 }
 
+export type PageFolderScope = 'page' | 'board' | 'other';
+
 export interface PageFolder {
   id: string;
   name: string;
+  /** Parent folder id for nested folders; absent/null means a root folder. */
+  parentId?: string | null;
+  /** 页面 / 白板 / 其他 分类；旧数据没有该字段时按页面处理。 */
+  scope?: PageFolderScope;
+}
+
+export function pageFolderScope(folder: PageFolder): PageFolderScope {
+  return folder.scope === 'board' || folder.scope === 'other' ? folder.scope : 'page';
 }
 
 export interface PageMeta {
@@ -61,9 +71,13 @@ export const emptyPageMeta = (): PageMeta => ({ order: [], folders: [], folderOf
 
 const isHtmlPath = (path: string): boolean => /\.html?$/iu.test(path);
 
+export function projectFileLabel(name: string): string {
+  return name.replace(/\.(?:html?|sketch\.json)$/iu, '') || name;
+}
+
 const pageTitle = (path: string): string => {
   const name = path.split('/').pop() || path;
-  return name.replace(/\.html?$/iu, '') || name;
+  return projectFileLabel(name);
 };
 
 export function htmlPageDocs(files: PageFile[]): PageDoc[] {
@@ -92,14 +106,15 @@ export function groupPages(pages: PageDoc[], meta: PageMeta, query: string): Pag
   const needle = query.trim().toLowerCase();
   const match = (page: PageDoc) => !needle || page.title.toLowerCase().includes(needle);
   const loose: PageDoc[] = [];
-  const buckets = new Map<string, PageDoc[]>(meta.folders.map((folder) => [folder.id, []]));
+  const pageFolders = meta.folders.filter((folder) => pageFolderScope(folder) === 'page');
+  const buckets = new Map<string, PageDoc[]>(pageFolders.map((folder) => [folder.id, []]));
   for (const page of sortPages(pages, meta)) {
     if (!match(page)) continue;
     const bucket = buckets.get(meta.folderOf[page.path] ?? '');
     (bucket ?? loose).push(page);
   }
   const groups: PageGroup[] = [{ folder: null, pages: loose }];
-  for (const folder of meta.folders) groups.push({ folder, pages: buckets.get(folder.id) ?? [] });
+  for (const folder of pageFolders) groups.push({ folder, pages: buckets.get(folder.id) ?? [] });
   return needle ? groups.filter((group) => group.pages.length > 0) : groups;
 }
 
@@ -134,11 +149,58 @@ export function assignFolder(meta: PageMeta, pageId: string, folderId: string | 
   return { ...meta, folderOf };
 }
 
-export function addFolder(meta: PageMeta, name: string, id: string): PageMeta {
+export function addFolder(
+  meta: PageMeta,
+  name: string,
+  id: string,
+  options: { parentId?: string | null; scope?: PageFolderScope } = {},
+): PageMeta {
   const trimmed = name.trim();
   if (!trimmed || !id) return meta;
-  if (meta.folders.some((folder) => folder.name === trimmed)) return meta;
-  return { ...meta, folders: [...meta.folders, { id, name: trimmed }] };
+  const parentId = options.parentId ?? null;
+  const scope = options.scope ?? 'page';
+  if (meta.folders.some((folder) =>
+    folder.name === trimmed
+    && (folder.parentId ?? null) === parentId
+    && pageFolderScope(folder) === scope)) return meta;
+  return {
+    ...meta,
+    folders: [
+      ...meta.folders,
+      {
+        id,
+        name: trimmed,
+        ...(parentId ? { parentId } : {}),
+        ...(scope === 'page' ? {} : { scope }),
+      },
+    ],
+  };
+}
+
+/** Move a folder under another folder (same scope), rejecting self/cycle drops. */
+export function moveFolder(meta: PageMeta, folderId: string, parentId: string | null): PageMeta {
+  const folder = meta.folders.find((item) => item.id === folderId);
+  if (!folder) return meta;
+  if (parentId === folderId) return meta;
+  const scope = pageFolderScope(folder);
+  if (parentId) {
+    const parent = meta.folders.find((item) => item.id === parentId);
+    if (!parent || pageFolderScope(parent) !== scope) return meta;
+    let cursor: string | null | undefined = parentId;
+    const byId = new Map(meta.folders.map((item) => [item.id, item]));
+    while (cursor) {
+      if (cursor === folderId) return meta;
+      cursor = byId.get(cursor)?.parentId ?? null;
+    }
+  } else if (!folder.parentId) {
+    return meta;
+  }
+  return {
+    ...meta,
+    folders: meta.folders.map((item) =>
+      item.id === folderId ? { ...item, parentId: parentId ?? null } : item,
+    ),
+  };
 }
 
 export function parsePageMeta(raw: string | null): PageMeta {
@@ -155,8 +217,15 @@ export function parsePageMeta(raw: string | null): PageMeta {
   if (Array.isArray(record.folders)) {
     for (const entry of record.folders) {
       if (!entry || typeof entry !== 'object') continue;
-      const { id, name } = entry as Record<string, unknown>;
-      if (typeof id === 'string' && id && typeof name === 'string') folders.push({ id, name });
+      const { id, name, parentId, scope } = entry as Record<string, unknown>;
+      if (typeof id === 'string' && id && typeof name === 'string') {
+        folders.push({
+          id,
+          name,
+          ...(typeof parentId === 'string' && parentId ? { parentId } : {}),
+          ...(scope === 'page' || scope === 'board' || scope === 'other' ? { scope } : {}),
+        });
+      }
     }
   }
   const known = new Set(folders.map((folder) => folder.id));

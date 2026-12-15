@@ -1008,6 +1008,8 @@ export const pl: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Wszystkie projekty',
+  'entry.importProject': 'Importuj projekt',
+  'entry.importProjectHint': 'Wybierz główny folder projektu (dla Vue z plikiem package.json). Zmiany są zapisywane w oryginalnym folderze.',
   'entry.railGroupWorkspace': 'Obszar roboczy',
   'entry.railGroupCreate': 'Tworzenie',
   'entry.navAllProjects': 'Projekty zespołowe',

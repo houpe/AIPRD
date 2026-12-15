@@ -1522,7 +1522,8 @@
   background: var(--bg-muted);
   border-color: transparent;
 }
-.app .ws-tabs-shell .ws-tabs-actions .chrome-action.chrome-action-secondary.chrome-action-icon {
+.app .ws-tabs-shell .ws-tabs-actions .chrome-action.chrome-action-secondary.chrome-action-icon,
+.app.workspace-file-tools .ws-tabs-actions .chrome-action.chrome-action-secondary.chrome-action-icon {
   width: 28px;
   min-width: 28px;
   height: 28px;

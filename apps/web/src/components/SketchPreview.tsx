@@ -57,14 +57,18 @@ export function SketchPreview({
   file,
   className,
   workspaceContext,
+  sketchText,
 }: {
   projectId: string;
   file: Pick<ProjectFile, 'kind' | 'name' | 'mtime'>;
   className?: string;
   workspaceContext?: WorkspaceCollabContext | null;
+  /** Preloaded .sketch.json text (e.g. from the preview API) bypasses fetching. */
+  sketchText?: string;
 }) {
+  const providedText = typeof sketchText === 'string';
   const workspaceIdentity = workspaceIdentityCacheKey(workspaceContext);
-  const cacheKey = isRenderableSketchJson(file)
+  const cacheKey = !providedText && isRenderableSketchJson(file)
     ? sketchPreviewCacheKey(projectId, file.name, file.mtime, workspaceIdentity)
     : null;
   const [preview, setPreview] = useState<SketchPreviewState | null>(() => (
@@ -74,6 +78,15 @@ export function SketchPreview({
   useEffect(() => {
     let cancelled = false;
     if (!isRenderableSketchJson(file)) return;
+    if (typeof sketchText === 'string') {
+      setPreview(null);
+      void buildSketchPreviewState(sketchText).then((nextPreview) => {
+        if (!cancelled) setPreview(nextPreview);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     const nextCacheKey = sketchPreviewCacheKey(
       projectId,
       file.name,
@@ -99,7 +112,7 @@ export function SketchPreview({
     return () => {
       cancelled = true;
     };
-  }, [file.kind, file.name, file.mtime, projectId, workspaceContext, workspaceIdentity]);
+  }, [file.kind, file.name, file.mtime, projectId, workspaceContext, workspaceIdentity, sketchText]);
 
   const geometry = useMemo(() => {
     const resolvedItems = preview?.items ?? [];

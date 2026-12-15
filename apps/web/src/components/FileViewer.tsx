@@ -5,7 +5,7 @@ import { indexCommentTargets } from '../comments/target-index';
 import { useShareSourceGuard } from './share/useShareSourceGuard';
 import { useExperienceError } from '../observability/use-experience-error';
 import { daemonErrorCodeProp, failureDetailProps } from '../analytics/failure-detail';
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CSSProperties, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CSSProperties, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { ArtifactExportFormat } from '../runtime/chat/artifact-export';
 import { boundedPublishProgress, ShareTab, type SharePublishFailureKey } from './share/ShareTab';
 import type { ObservedPublicShareLink, ObservedShareUpdateRequest } from './share/observed-public-share-link';
@@ -33,6 +33,7 @@ import {
 } from '@open-design/host';
 import { CenteredLoader } from './Loading';
 import { APP_CHROME_FILE_ACTIONS_ID, APP_CHROME_FILE_ACTIONS_SELECTOR } from './AppChromeHeader';
+import { FileToolsDock } from './workspaceTabsDock';
 import {
   commentSendCompleted,
   commentSendSucceeded,
@@ -2152,11 +2153,12 @@ export function LiveArtifactViewer({
   const zoomMenuRef = useRef<HTMLDivElement | null>(null);
   const [inTabPresent, setInTabPresent] = useState(false);
   const presentWrapRef = useRef<HTMLDivElement | null>(null);
+  const fileTools = useContext(FileToolsDock);
   const [chromeActionsHost, setChromeActionsHost] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (typeof document === 'undefined') return;
     setChromeActionsHost(resolveChromeActionsHost());
-  }, []);
+  }, [fileTools]);
   useEffect(() => {
     if (!presentMenuOpen) return;
     const onPointer = (e: MouseEvent) => {
@@ -10042,13 +10044,14 @@ function HtmlViewer({
     canPublishPublic, onShareLoginReturnChange]);
   // portal 出去的那一份要单独算「点在里面」,否则外点关闭会把它自己关掉
   const anchoredMenuRef = useRef<HTMLDivElement | null>(null);
+  const fileTools = useContext(FileToolsDock);
   const [chromeActionsHost, setChromeActionsHost] = useState<HTMLElement | null>(
     () => (typeof document === 'undefined' ? null : resolveChromeActionsHost()),
   );
   useLayoutEffect(() => {
     if (!workspaceActive || typeof document === 'undefined') return;
     setChromeActionsHost(resolveChromeActionsHost());
-  }, [workspaceActive]);
+  }, [fileTools, workspaceActive]);
 
   useEffect(() => {
     if (workspaceActive) return;
@@ -16867,6 +16870,7 @@ function HtmlViewer({
         ? t('useEverywhere.copyFailed')
         : t('fileViewer.copyShareLink');
   const shareMenuLabel = t('fileViewer.shareLabel');
+  const shareHint = viewerOnly ? viewerOnlyDisabledTitle : !rawCanShare || streaming ? shareUnavailableHint : undefined;
   const deployMenuLabel = t('fileViewer.deployModalTitle') || 'Deploy';
   const isSocialShareDeployModal = deployModalIntent === 'social-share';
   const deployModalKicker = isSocialShareDeployModal
@@ -17446,7 +17450,9 @@ function HtmlViewer({
               <div className="oneprd-actions oneprd-actions--toolbar" data-testid="oneprd-actions">
                 <div className="oneprd-action-host" ref={setPickHost} />
                 <button
-                  className="oneprd-button oneprd-edit"
+                  className="oneprd-button oneprd-edit od-tooltip"
+                  data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : locale.startsWith('zh') ? '选中元素，直接修改文字和样式' : 'Select an element to edit its text and style'}
+                  data-tooltip-placement="bottom"
                   type="button"
                   data-testid="manual-edit-mode-toggle"
                   disabled={viewerOnly || (!manualEditMode && !manualEditEntryAllowed)}
@@ -17458,7 +17464,9 @@ function HtmlViewer({
                   <RemixIcon name="edit-line" size={14} /><span>{manualLabel}</span>
                 </button>
                 {onElementEdit && (
-                  <button type="button" className="oneprd-button oneprd-edit" title={aiLabel}
+                  <button type="button" className="oneprd-button oneprd-edit od-tooltip" title={aiLabel}
+                    data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : locale.startsWith('zh') ? '选中元素，把修改要求发给 AI' : 'Select an element and send your changes to AI'}
+                    data-tooltip-placement="bottom"
                     aria-label={aiLabel} aria-pressed={editingAi} disabled={viewerOnly} onClick={() => activateOneprdTool('ai')}>
                     <Sparkles size={14} aria-hidden /><span>{aiLabel}</span>
                   </button>
@@ -17873,12 +17881,14 @@ function HtmlViewer({
                   <button
                     type="button"
                     className={
-                      `chrome-action chrome-action-secondary chrome-action-icon chrome-action-unified ${shareEntryStyles.toolbarSecondary}` +
+                      `chrome-action chrome-action-secondary chrome-action-icon chrome-action-unified od-tooltip ${shareEntryStyles.toolbarSecondary}` +
                       (exportReadyNudge ? ' export-ready-nudge' : '')
                     }
                     aria-haspopup="menu"
                     aria-expanded={deployMenuOpen && unifiedActionTab === 'export'}
                     aria-label={t('fileViewer.unifiedExportTab')}
+                    data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.unifiedExportTab')}
+                    data-tooltip-placement="bottom"
                     disabled={viewerOnly}
                     title={viewerOnly ? viewerOnlyDisabledTitle : undefined}
                     onClick={openDownloadMenu}
@@ -17888,13 +17898,15 @@ function HtmlViewer({
                 ) : null}
                   <button
                     type="button"
-                    className={`chrome-action chrome-action-secondary chrome-action-icon chrome-action-unified ${shareEntryStyles.toolbar}`}
+                    className={`chrome-action chrome-action-secondary chrome-action-icon chrome-action-unified od-tooltip ${shareEntryStyles.toolbar}`}
                     aria-haspopup="menu"
                     aria-expanded={deployMenuOpen && unifiedActionTab === 'share'}
                     data-artifact-anchor={toolbarMenuAnchorId}
                     aria-label={shareMenuLabel}
+                    data-tooltip={shareHint ?? shareMenuLabel}
+                    data-tooltip-placement="bottom"
                     disabled={viewerOnly || !rawCanShare}
-                    title={viewerOnly ? viewerOnlyDisabledTitle : !rawCanShare || streaming ? shareUnavailableHint : undefined}
+                    title={shareHint}
                     onClick={openShareMenu}
                   >
                     {/* Owner C0: share the artifact card's forward-arrow glyph. */}

@@ -422,6 +422,26 @@ describe('WorkspaceTabsBar navigation semantics', () => {
     ).toEqual(['entry-rail-collapse', 'entry-nav-search']);
   });
 
+  it.each(['web', 'desktop'])('switches both themes beside Home in the %s project header', (client) => {
+    const dock = document.createElement('div');
+    const onThemeChange = vi.fn();
+    const props = { route: projectRoute, projects: [project], projectNavRef: client === 'desktop' ? vi.fn() : undefined, onThemeChange };
+    setWorkspaceTabsDock(dock);
+    try {
+      const { rerender } = render(<WorkspaceTabsBar {...props} theme="light" />);
+      const toggle = screen.getByRole('button', { name: 'entry.accountToggleTheme' });
+      expect(screen.getByTestId('workspace-home-chrome').nextElementSibling).toBe(toggle);
+      expect(toggle).toHaveAttribute('data-tooltip', 'entry.accountToggleTheme');
+      fireEvent.click(toggle);
+      expect(onThemeChange).toHaveBeenLastCalledWith('dark');
+      rerender(<WorkspaceTabsBar {...props} theme="dark" />);
+      fireEvent.click(toggle);
+      expect(onThemeChange).toHaveBeenLastCalledWith('light');
+    } finally {
+      setWorkspaceTabsDock(null);
+    }
+  });
+
   it('shows no rail toggle in the docked (project) chrome — there is no entry rail to switch', async () => {
     const dock = document.createElement('div');
     document.body.appendChild(dock);

@@ -150,9 +150,27 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
       if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
       if (!await authorizeNavigation(req, res, projectId)) return;
       const files = await listFiles(ctx.projectsRoot, projectId, { metadata: project.metadata });
-      const htmlFiles = files.filter((file) => /\.html?$/i.test(String(file.path ?? file.name)));
-      const pages = await Promise.all(htmlFiles.map(async (file) => {
+      const previewFiles = files.filter((file) => {
         const pagePath = String(file.path ?? file.name);
+        return /\.html?$/i.test(pagePath) || /\.sketch\.json$/i.test(pagePath);
+      });
+      const pages = await Promise.all(previewFiles.map(async (file) => {
+        const pagePath = String(file.path ?? file.name);
+        if (/\.sketch\.json$/i.test(pagePath)) {
+          const fallbackTitle = pagePath.split('/').pop()?.replace(/\.sketch\.json$/i, '') || pagePath;
+          try {
+            const detail = await readProjectFile(ctx.projectsRoot, projectId, pagePath, project.metadata);
+            return {
+              path: pagePath,
+              title: fallbackTitle,
+              kind: 'sketch' as const,
+              prd: null,
+              sketchText: detail.buffer.toString('utf8'),
+            };
+          } catch {
+            return { path: pagePath, title: fallbackTitle, kind: 'sketch' as const, prd: null, sketchText: '' };
+          }
+        }
         const fallbackTitle = pagePath.split('/').pop()?.replace(/\.html?$/i, '') || pagePath;
         try {
           const versions = await listProjectFileVersions(ctx.projectsRoot, projectId, pagePath, project.metadata);
@@ -170,11 +188,12 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
           return {
             path: pagePath,
             title: prd?.title?.trim() || fallbackTitle,
+            kind: 'html' as const,
             version: detail.version.version,
             prd,
           };
         } catch {
-          return { path: pagePath, title: fallbackTitle, prd: null };
+          return { path: pagePath, title: fallbackTitle, kind: 'html' as const, prd: null };
         }
       }));
       pages.sort((a, b) => a.path.localeCompare(b.path));

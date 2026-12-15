@@ -1019,6 +1019,8 @@ export const fa: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'همه پروژه‌ها',
+  'entry.importProject': 'وارد کردن پروژه',
+  'entry.importProjectHint': 'پوشهٔ اصلی پروژه را انتخاب کنید (برای Vue پوشهٔ حاوی package.json). تغییرات در پوشهٔ اصلی ذخیره می‌شوند.',
   'entry.railGroupWorkspace': 'فضای کاری',
   'entry.railGroupCreate': 'ساختن',
   'entry.navAllProjects': 'پروژه‌های تیم',

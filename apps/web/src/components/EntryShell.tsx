@@ -203,6 +203,8 @@ import { IntegrationsView, type IntegrationTab } from './IntegrationsView';
 import { InlineModelSwitcher } from './InlineModelSwitcher';
 import { type EntrySettingsSection } from './EntrySettingsMenu';
 import { NewProjectModal } from './NewProjectModal';
+import { Toast } from './Toast';
+import { useOpenFolderImport } from './useOpenFolderImport';
 import { ExtensionsMarketplace } from './PluginsView';
 import type { CreateInput, CreateTab, ImportClaudeDesignOutcome } from './NewProjectPanel';
 import type { PluginLoopSubmit } from './PluginLoopHome';
@@ -1322,6 +1324,7 @@ export function EntryShell({
     }
   }, [workspaceLoading, isWorkspaceOnlyView, hasWorkspaceContext]);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const folderImport = useOpenFolderImport({ onImportFolder, onImportFolderResponse });
   // Home has NO low-balance surface, and since T66 (product 2026-09-07) neither
   // does anywhere else: a positive balance produces nothing at all and the run
   // just starts. Home reached that end state first — ruling 2026-09-06 (T53),
@@ -2181,6 +2184,8 @@ export function EntryShell({
         <EntryNavRail
           view={view}
           onViewChange={changeView}
+          onImportProject={folderImport.available ? folderImport.openFolder : undefined}
+          importPending={folderImport.importing || workspaceLoading || workspaceContextState.identityChangePending}
           onNewProject={() => {
             trackHomeNavClick(analytics.track, {
               page_name: 'home',
@@ -2558,6 +2563,14 @@ export function EntryShell({
           </div>
         </main>
       </div>
+      {folderImport.error ? (
+        <Toast
+          message={folderImport.error.message}
+          details={folderImport.error.details ?? null}
+          ttlMs={6000}
+          onDismiss={folderImport.clearError}
+        />
+      ) : null}
       <NewProjectModal
         open={newProjectOpen}
         initialTab={newProjectInitialTab}

@@ -6,16 +6,26 @@ import { projectRawUrl, writeProjectTextFile } from '../providers/registry';
 import { renderMarkdown } from '../runtime/markdown';
 import { oneprdEditorText } from './editor-i18n';
 import { PrototypePane, type Target } from './PrototypePane';
+import { ProjectFileTree, type ProjectTreeFile } from './ProjectFileTree';
+import { PreviewDocsGroup } from './PreviewDocsGroup';
+import { Icon } from '../components/Icon';
+import {
+  emptyPageMeta,
+  pageStorageKey,
+  readPageMeta,
+  type PageMeta,
+} from './page-library';
 import type { ProjectPrd } from '@open-design/contracts/studio';
 
 export const bookFile = 'oneprd-documents.json';
 export type Article = { id: string; title: string; body: string };
 type Page = { path: string; title: string; prd?: ProjectPrd | null };
 
-export function DocumentBook({ projectId, pages, viewerOnly, children, revision }: {
+export function DocumentBook({ projectId, pages, treeFiles, viewerOnly, children, revision }: {
   revision: number;
   projectId: string;
   pages: Page[];
+  treeFiles?: ProjectTreeFile[];
   viewerOnly?: boolean;
   children: (path: string, locate: (target: Target) => void) => ReactNode;
 }) {
@@ -41,6 +51,7 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision 
   const [width, setWidth] = useState(50);
   const [nav, setNav] = useState(true);
   const [page, setPage] = useState('');
+  const [pageMeta, setPageMeta] = useState<PageMeta>(() => emptyPageMeta());
   const reader = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const url = projectRawUrl(projectId, bookFile, workspaceContext);
@@ -49,6 +60,17 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision 
     href: '#oneprd/' + encodeURIComponent(entry.path) + '/' + encodeURIComponent(rule.id),
     path: entry.path, anchor: rule.anchor, label: (entry.prd?.title || entry.title) + ' · ' + (rule.title || '#' + rule.number),
   })) ?? []);
+
+  useEffect(() => {
+    if (!projectId) return undefined;
+    setPageMeta(readPageMeta(projectId));
+    const key = pageStorageKey(projectId);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === key || event.key === null) setPageMeta(readPageMeta(projectId));
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [projectId]);
 
   useEffect(() => {
     if (draft) return;
@@ -120,25 +142,49 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision 
     field.focus();
   };
   const directory = zh ? '文档目录' : 'Documents';
-  const overview = zh ? '项目总览' : 'Overview';
+  const resolvedTreeFiles: ProjectTreeFile[] = treeFiles ?? pages
+    .filter((entry) => entry.prd)
+    .map((entry) => ({
+      path: entry.path,
+      title: entry.prd?.title || entry.title,
+      kind: 'page' as const,
+    }));
+
+  const docs = [
+    ...(pages.some(item => item.prd) ? [{
+      id: 'prd:project',
+      title: zh ? '项目 PRD 文档' : 'Project PRD document',
+      active: !selected && !page,
+      onSelect: () => void choose(''),
+    }] : []),
+    ...(articles ?? []).map((item, index, list) => ({
+      id: item.id,
+      title: item.title,
+      active: item.id === selected,
+      onSelect: () => void choose(item.id),
+      actions: !viewerOnly && list.length > 1 && <>
+        <button type="button" disabled={!!draft || busy || !index} aria-label={(zh ? '上移 ' : 'Move up ') + item.title} onClick={() => move(index, -1)}>↑</button>
+        <button type="button" disabled={!!draft || busy || index === list.length - 1} aria-label={(zh ? '下移 ' : 'Move down ') + item.title} onClick={() => move(index, 1)}>↓</button>
+      </>,
+    })),
+  ];
   return <div className="oneprd-book">
     {nav && <nav aria-label={directory}>
-      <button type="button" aria-current={!page && !selected} onClick={() => choose('')}>{overview}</button>
-      <details open><summary>{zh ? '项目文档' : 'Project documents'}</summary>
-        {articles?.map((item, index) => <div key={item.id}>
-          <button type="button" title={item.title} aria-current={item.id === selected} onClick={() => choose(item.id)}>{item.title}</button>
-          {!viewerOnly && articles.length > 1 && <>
-            <button type="button" disabled={!!draft || busy || !index} aria-label={(zh ? '上移 ' : 'Move up ') + item.title} onClick={() => move(index, -1)}>↑</button>
-            <button type="button" disabled={!!draft || busy || index === articles.length - 1} aria-label={(zh ? '下移 ' : 'Move down ') + item.title} onClick={() => move(index, 1)}>↓</button>
-          </>}
-        </div>)}
-        {!viewerOnly && <button type="button" className="oneprd-link" disabled={!articles || busy || !!draft}
-          onClick={() => setDraft({ id: crypto.randomUUID(), title: '', body: '' })}>{zh ? '＋ 新建文档' : '+ New document'}</button>}
-      </details>
-      <details open><summary>{zh ? '页面需求' : 'Page requirements'}</summary>
-        {pages.map(entry => entry.prd && <button type="button" key={entry.path} title={entry.path} aria-current={page === entry.path}
-          onClick={() => choose('', entry.path)}>{entry.prd.title || entry.title}</button>)}
-      </details>
+      <ProjectFileTree
+        embedded
+        leading={<>
+          <PreviewDocsGroup docs={docs} label={zh ? '项目文档' : 'Project documents'} emptyLabel={zh ? '暂无文档' : 'No documents'}>
+            {!viewerOnly && <button type="button" className="pv-nav-item" disabled={!articles || busy || !!draft}
+              onClick={() => setDraft({ id: crypto.randomUUID(), title: '', body: '' })}>
+              <Icon name="plus" size={16} /><span className="pv-nav-item__name">{zh ? '新建文档' : 'New document'}</span>
+            </button>}
+          </PreviewDocsGroup>
+        </>}
+        files={resolvedTreeFiles}
+        meta={pageMeta}
+        selectedPath={page || null}
+        onSelectFile={(file) => void choose('', file.path)}
+      />
     </nav>}
     {target && <div className="oneprd-split" style={{ flexBasis: width + '%' }}>
       <PrototypePane projectId={projectId} key={target.path} target={target} onClose={() => { setTarget(undefined); setNav(true); }} />

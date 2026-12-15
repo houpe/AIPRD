@@ -182,7 +182,9 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
     if (!selected) guide.remove();
   }
 
-  function pickTarget(node) {
+  function pickTarget(event) {
+    if (typeof window.__odEditTarget === 'function') return window.__odEditTarget(event);
+    var node = event.target;
     if (!node || !node.closest || node === document.body || node === document.documentElement) return null;
     return node.closest('${MANUAL_EDIT_DISCOVERY_SELECTOR}, input, select, textarea, video, canvas') || node;
   }
@@ -190,7 +192,7 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
   document.addEventListener('mouseover', function (event) {
     if (!picking) return;
     clearHover();
-    var node = pickTarget(event.target);
+    var node = pickTarget(event);
     if (node) node.setAttribute('data-oneprd-hover', '');
     drawGuide();
   }, true);
@@ -201,7 +203,7 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
 
   document.addEventListener('click', function (event) {
     if (!picking) return;
-    var target = pickTarget(event.target);
+    var target = pickTarget(event);
     event.preventDefault();
     event.stopPropagation();
     if (!target) return;

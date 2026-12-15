@@ -1008,6 +1008,8 @@ export const uk: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Усі проєкти',
+  'entry.importProject': 'Імпорт проєкту',
+  'entry.importProjectHint': 'Виберіть кореневу папку проєкту (для Vue з package.json). Зміни зберігаються у вихідній папці.',
   'entry.railGroupWorkspace': 'Робочий простір',
   'entry.railGroupCreate': 'Створення',
   'entry.navAllProjects': 'Командні проєкти',

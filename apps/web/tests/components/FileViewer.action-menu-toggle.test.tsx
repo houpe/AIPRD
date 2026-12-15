@@ -99,6 +99,16 @@ async function waitForToolbar(): Promise<void> {
 }
 
 describe('OPEND-2552 · 右上角 Share / Export 是可反复开关的入口', () => {
+  it('shows toolbar hints for both icon-only actions', async () => {
+    stubFetch();
+    renderViewer();
+    await waitForToolbar();
+    for (const label of ['Share', 'Export'] as const) {
+      expect(toolbarAction(label)).toHaveClass('od-tooltip');
+      expect(toolbarAction(label)).toHaveAttribute('data-tooltip', label);
+    }
+  });
+
   it('Share:点开 → 再点收起 → 三点再开', async () => {
     stubFetch();
     renderViewer();

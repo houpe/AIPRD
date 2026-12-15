@@ -557,6 +557,24 @@ describe('EntryShell project reopen request priority', () => {
 });
 
 describe('EntryShell new project rail', () => {
+  it('imports an existing project from the rail and ignores picker cancellation', async () => {
+    const pick = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce('/workspace/vue-shop');
+    globalThis.fetch = vi.fn(async (input) => {
+      if (input === '/api/dialog/open-folder') return jsonResponse({ path: await pick() });
+      return jsonResponse({});
+    });
+    const onImportFolder = vi.fn();
+    renderHome({ onImportFolder });
+    const button = await screen.findByRole('button', { name: 'Import project' });
+    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
+    expect(onImportFolder).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(onImportFolder).toHaveBeenCalledWith('/workspace/vue-shop'));
+    expect(onImportFolder).toHaveBeenCalledTimes(1);
+  });
+
   // The rail's "+ New project" button (`entry-nav-new-project`) is gone in
   // #5517's rail: `EntryShell` still passes `onNewProject` — with its
   // `new_project_plus` ui_click — to `EntryNavRail`, but the rail never renders

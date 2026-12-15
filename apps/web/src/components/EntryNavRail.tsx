@@ -254,6 +254,8 @@ interface Props {
   view: EntryView;
   onViewChange: (view: EntryView) => void;
   onNewProject: () => void;
+  onImportProject?: () => void;
+  importPending?: boolean;
   /** Opens the project search palette (blurred modal over all projects). */
   onOpenSearch?: () => void;
   newProjectDisabled?: boolean;
@@ -331,6 +333,7 @@ interface Props {
 
 interface NavButtonProps {
   active?: boolean;
+  title?: string;
   ariaLabel: string;
   label: string;
   onClick: () => void;
@@ -350,6 +353,7 @@ interface NavButtonProps {
 // avatar, icon-only sign-out).
 function NavButton({
   active,
+  title,
   ariaLabel,
   label,
   onClick,
@@ -367,6 +371,7 @@ function NavButton({
       className={`entry-nav-rail__btn${active ? ' is-active' : ''}`}
       onClick={onClick}
       disabled={disabled}
+      title={title}
       aria-label={ariaLabel}
       aria-current={active ? 'page' : undefined}
       aria-haspopup={ariaHasPopup}
@@ -1978,6 +1983,8 @@ export function EntryNavRail({
   view,
   onViewChange,
   onNewProject,
+  onImportProject,
+  importPending,
   onOpenSearch,
   newProjectDisabled,
   open,
@@ -2466,6 +2473,18 @@ export function EntryNavRail({
           >
             <Icon name="home" size={16} />
           </NavButton>
+          {onImportProject ? (
+            <NavButton
+              ariaLabel={t('entry.importProject')}
+              label={t('entry.importProject')}
+              title={t('entry.importProjectHint')}
+              onClick={onImportProject}
+              disabled={importPending}
+              testId="entry-import-project"
+            >
+              <Icon name="folder" size={16} />
+            </NavButton>
+          ) : null}
           <NavButton
             active={view === 'community'}
             ariaLabel={communityLabel}

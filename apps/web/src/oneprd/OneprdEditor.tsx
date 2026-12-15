@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, LoaderCircle, MessageSquarePlus, MousePointer2, MousePointerBan, Undo2, X } from 'lucide-react';
 import type { ProjectFileVersion, WorkspaceCollabContext } from '@open-design/contracts';
-import { prdMarkdown, type PrdBase, type ProjectPrd, type StudioRule } from '@open-design/contracts/studio';
+import { PRD_CHAPTERS, PRD_EXTRAS, prdMarkdown, type PrdBase, type PrdChapter, type ProjectPrd, type StudioRule } from '@open-design/contracts/studio';
 import { prdWordFilename, prdWordHtml } from './prd-export';
 import { workspaceProjectHeaders, workspaceResourceUrl } from '../collab/workspace-identity';
 import { useAutosave } from './useAutosave';
@@ -37,7 +37,6 @@ import {
 } from './editor-model';
 import { oneprdEditorText } from './editor-i18n';
 import { buildSyncPrompt, changedRuleIds, ruleLinks } from './flow-model';
-import { PRD_CHAPTERS, PRD_EXTRAS, type PrdChapter } from '@open-design/contracts/studio';
 import { workflowText } from './locale';
 import { FlowEditor } from './FlowEditor';
 import { AnnotationOverlay, RuleDock } from './AnnotationOverlay';
@@ -75,7 +74,7 @@ export interface OneprdEditorProps {
 }
 
 type Tab = OneprdTab;
-type DraftMessage = { tone: 'info' | 'error'; text: string };
+type DraftMessage = { tone: 'info' | 'error'; text: string; retryDelay?: number };
 
 function versionsUrl(projectId: string, filePath: string): string {
   const safe = filePath.split('/').map(encodeURIComponent).join('/');
@@ -173,6 +172,13 @@ export function OneprdEditor({
 
   const dirty = prdDirty(draft, saved);
   const { flush, saving } = useAutosave(path, draft, dirty, save);
+  const retries = useRef(0);
+  useEffect(() => { retries.current = 0; }, [draft, path]);
+  useEffect(() => {
+    if (!dirty || saving || conflict || !message?.retryDelay) return;
+    const timer = window.setTimeout(flush, message.retryDelay);
+    return () => window.clearTimeout(timer);
+  }, [dirty, saving, conflict, message, flush]);
   const busy = saving || restoring;
   // 上抛未保存状态：宿主据此在关标签/离开项目/刷新时拦截。回调走 ref 保持稳定，
   // 避免父层每次重渲染都触发清理、误发 false。
@@ -457,12 +463,15 @@ export function OneprdEditor({
     const baseline = baseRef.current;
     if (!value || !baseline) return false;
     setConflict(false);
+    setMessage(null);
+    let status = 0;
     try {
       const response = await send(versionsUrl(projectId, path), {
         method: 'POST',
         body: JSON.stringify({ oneprd: value, prdBase: baseline, source: 'manual' }),
       });
-      if (response.status === 409) {
+      status = response.status;
+      if (status === 409) {
         setConflict(true);
         return false;
       }
@@ -481,7 +490,10 @@ export function OneprdEditor({
       dispatchOneprd('context', { projectId, path, base: nextBase, oneprd: created.oneprd ?? value });
       return true;
     } catch {
-      setMessage({ tone: 'error', text: path + ' · ' + text.saveFailed });
+      const transient = !status || status === 408 || status >= 500;
+      const retryDelay = transient ? [1000, 3000, 6000][retries.current++] ?? 0 : 0;
+      const reason = status ? 'HTTP ' + status : text.disconnected;
+      setMessage({ tone: 'error', text: text.saveFailed + ' (' + reason + ')', retryDelay });
       return false;
     }
   }
@@ -1156,7 +1168,8 @@ export function OneprdEditor({
     );
 
   if (onElementEdit) {
-    const hint = <button type="button" className="oneprd-button oneprd-button--pick" onClick={onClose}>
+    const hint = <button type="button" className="oneprd-button oneprd-button--pick od-tooltip" onClick={onClose}
+      data-tooltip={zh ? '退出 AI 编辑' : 'Exit AI edit'} data-tooltip-placement="bottom">
       <X size={14} />{element ? (zh ? '退出 AI 编辑' : 'Exit AI edit') : (zh ? '点击要修改的元素' : 'Pick an element')}
     </button>;
     return <>
@@ -1167,6 +1180,12 @@ export function OneprdEditor({
   }
   if (!active) return null;
 
+  const notice = message && <>
+    {message.text}
+    {dirty && message.retryDelay !== undefined && (message.retryDelay > 0
+      ? ' · ' + text.retrying
+      : <button type="button" className="oneprd-link" onClick={() => void flush()}>{text.retrySave}</button>)}
+  </>;
   const messages = (
     <>
       {conflict ? (
@@ -1177,9 +1196,9 @@ export function OneprdEditor({
           </button>
         </p>
       ) : null}
-      {message && !(dirty && message.text.startsWith(text.saved)) ? (
+      {message && !(quick && host && tab === 'rules' && message.tone === 'error') && !(dirty && message.text.startsWith(text.saved)) ? (
         <p className={`oneprd-message oneprd-message--${message.tone}`} role={message.tone === 'error' ? 'alert' : 'status'}>
-          {message.text}
+          {notice}
         </p>
       ) : null}
     </>
@@ -1188,7 +1207,10 @@ export function OneprdEditor({
   const pickButton = pickTarget !== null ? (
     <button
       type="button"
-      className="oneprd-button oneprd-button--pick"
+      className="oneprd-button oneprd-button--pick od-tooltip"
+      aria-pressed={true}
+      data-tooltip={text.cancelPick}
+      data-tooltip-placement="bottom"
       onClick={() => setPickTarget(null)}
     >
       <MousePointerBan size={14} aria-hidden="true" />
@@ -1197,7 +1219,10 @@ export function OneprdEditor({
   ) : (
     <button
       type="button"
-      className="oneprd-button oneprd-button--pick"
+      className="oneprd-button oneprd-button--pick od-tooltip"
+      aria-pressed={false}
+      data-tooltip={zh ? '选中页面元素，添加需求标注' : 'Select an element to add a requirement'}
+      data-tooltip-placement="bottom"
       disabled={!!quick || busy || (!draft && !base)}
       onClick={() => {
         if (tab !== 'rules') setTab('rules');
@@ -1211,7 +1236,8 @@ export function OneprdEditor({
   const actionBar = (
     <>
       {pickHost ? createPortal(pickButton, pickHost) : pickButton}
-      {tab === 'rules' && !!draft?.rules.length && <select className="oneprd-button" aria-label={zh ? '筛选标注' : 'Filter notes'} value={filter ?? ''}
+      {tab === 'rules' && !!draft?.rules.length && <select className="oneprd-button od-tooltip" aria-label={zh ? '筛选标注' : 'Filter notes'} value={filter ?? ''}
+          data-tooltip={zh ? '按分类筛选标注' : 'Filter notes by category'} data-tooltip-placement="bottom"
           onChange={(event) => { setFilter((event.target.value || undefined) as StudioRule['category']); setOverlaySelected(null); }}>
           <option value="">{zh ? '全部分类' : 'All categories'}</option>
           {categories.map((category, index) => <option key={category} value={category}>{categoryNames(zh)[index]}</option>)}
@@ -1291,7 +1317,7 @@ export function OneprdEditor({
           {inlineBar}
           {quick && host && createPortal(<QuickNote rule={quick} rect={rects?.find(item => item.anchor === quick.anchor)}
             stage={stage} busy={busy} onClose={() => void applyNote()} onChange={updateNote}
-            onSync={() => applyNote(true)} error={conflict ? text.conflict : message?.tone === 'error' ? message.text : undefined} />, host)}
+            onSync={() => applyNote(true)} error={conflict ? text.conflict : message?.tone === 'error' ? notice : undefined} />, host)}
           {overlaySelected !== null && !quick ? (
             <RuleDock
               rules={visibleRules}

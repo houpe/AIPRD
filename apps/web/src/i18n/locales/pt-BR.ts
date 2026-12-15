@@ -1008,6 +1008,8 @@ export const ptBR: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Todos os projetos',
+  'entry.importProject': 'Importar projeto',
+  'entry.importProjectHint': 'Selecione a pasta raiz do projeto (com package.json para Vue). As alterações são salvas na pasta original.',
   'entry.railGroupWorkspace': 'Espaço de trabalho',
   'entry.railGroupCreate': 'Criar',
   'entry.navAllProjects': 'Projetos da equipe',

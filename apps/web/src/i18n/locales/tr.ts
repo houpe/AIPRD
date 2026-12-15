@@ -1008,6 +1008,8 @@ export const tr: Dict = {
   'entry.navMembers': 'Members',
   'entry.navWorkspaceSettings': 'Workspace settings',
   'entry.navDrafts': 'Tüm projeler',
+  'entry.importProject': 'Projeyi içe aktar',
+  'entry.importProjectHint': 'Proje kök klasörünü seçin (Vue için package.json içeren klasör). Değişiklikler özgün klasöre kaydedilir.',
   'entry.railGroupWorkspace': 'Çalışma alanı',
   'entry.railGroupCreate': 'Oluştur',
   'entry.navAllProjects': 'Takım projeleri',
