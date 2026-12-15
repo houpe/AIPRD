@@ -1,6 +1,8 @@
 import type { Dict } from '../types';
 
 export const hu: Dict = {
+  "chat.oneprdReady": "PRD elkészült",
+  "chat.oneprdRuleCount": "{count} szabály",
   "referral.notice.label": "Visszaállítási kártya értesítés",
   "referral.notice.registered": "Szerezz egy visszaállítási kártyát az első előfizetéseddel 48 órán belül",
   "referral.notice.pending": "Az első előfizetés elkészült. A kártya kiadásra vár.",

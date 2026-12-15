@@ -164,6 +164,21 @@ describe('流程图布局', () => {
     expect(Number(root.dataset.scale)).toBe(1);
   });
 
+  it('首屏装不下时自动适应，整条流程可见且不用手点「适应」', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    try {
+      const { view } = mount();
+      const root = view.container.querySelector('[data-scale]') as HTMLElement;
+      expect(root.dataset.fit).toBe('true');
+      expect(Number(root.dataset.scale)).toBeLessThan(1);
+      expect(Number(root.dataset.scale)).toBeGreaterThan(0);
+    } finally {
+      width.mockRestore();
+      height.mockRestore();
+    }
+  });
+
   it('双击节点就地改名，回车提交', () => {
     const onRenameNode = vi.fn();
     mount({ onRenameNode });

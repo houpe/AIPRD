@@ -175,7 +175,7 @@
    instead of the card silently swapping content underneath the finger. */
 .cell.picked {
   background: var(--brand, #87ea5c);
-  color: var(--brand-text, #0d5400);
+  color: var(--brand-on);
   font-weight: 600;
   box-shadow: none;
 }
@@ -237,7 +237,7 @@
 
 .option.picked {
   background: var(--brand, #87ea5c);
-  color: var(--brand-text, #0d5400);
+  color: var(--brand-on);
   font-weight: 600;
 }
 
@@ -336,7 +336,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--brand, #87ea5c);
-  color: var(--brand-text, #0d5400);
+  color: var(--brand-on);
   font-size: 13px;
   font-weight: 700;
 }

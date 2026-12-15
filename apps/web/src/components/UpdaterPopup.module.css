@@ -16,8 +16,8 @@
   border: none;
   border-radius: var(--radius-pill, 999px);
   background: var(--brand);
-  /* Fixed dark in both themes: the icon sits on brand green either way. */
-  color: #202020;
+  /* Fixed light ink in both themes: the icon sits on the deep brand teal. */
+  color: #ffffff;
   cursor: pointer;
   transition: background-color var(--duration-ultra-fast, 50ms) var(--curve-easy-ease, ease);
 }

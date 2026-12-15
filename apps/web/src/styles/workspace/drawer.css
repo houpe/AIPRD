@@ -1758,7 +1758,10 @@
   text-overflow: ellipsis;
   max-width: 168px;
   line-height: 1;
+  /* 页签是导航不是标题:降一档,让下面内容区的文字先被读到(600 是全局默认,见 base.css)。 */
+  font-weight: 500;
 }
+.ws-tab.active .ws-tab-label { font-weight: 600; }
 .ws-tab.has-meta {
   max-width: 320px;
 }

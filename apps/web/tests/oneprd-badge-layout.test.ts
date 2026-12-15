@@ -42,10 +42,15 @@ describe('ruleVisibility', () => {
     expect(ruleVisibility(rule({ id: 'r2', number: 2, anchor: 'a2' }), rects)).toBe('hidden');
   });
 
-  it('唯一可见算正常；没报到的普通锚点缺失、@ 锚点留待手绑', () => {
+  it('唯一可见算正常；别处还没渲染的锚点、@ 锚点留待手绑', () => {
     expect(ruleVisibility(rule({ id: 'r1', number: 1, anchor: 'a1' }), [rect({ anchor: 'a1' })])).toBe('ok');
-    expect(ruleVisibility(rule({ id: 'r2', number: 2, anchor: 'a2' }), [])).toBe('missing');
+    expect(ruleVisibility(rule({ id: 'r2', number: 2, anchor: 'a2' }), [])).toBe('deferred');
     expect(ruleVisibility(rule({ id: 'r3', number: 3, anchor: '@#main' }), [])).toBe('manual');
+  });
+
+  it('count 为 0 且源码里还留着锚点算未渲染，不算缺失', () => {
+    const rects = [rect({ anchor: 'a3', count: 0, visible: false, deferred: true })];
+    expect(ruleVisibility(rule({ id: 'r3', number: 3, anchor: 'a3' }), rects)).toBe('deferred');
   });
 });
 

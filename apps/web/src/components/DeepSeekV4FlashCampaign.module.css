@@ -443,6 +443,7 @@
   width: 100%;
   height: 100%;
   background: var(--brand);
+  color: var(--brand-on);
 }
 
 .modelCopy {
@@ -486,7 +487,7 @@
 .countdownLabel {
   padding: 3px 7px;
   border-radius: var(--radius-pill);
-  color: var(--brand-text);
+  color: var(--brand-on);
   background: var(--brand);
   font-size: 10px;
   font-weight: 700;

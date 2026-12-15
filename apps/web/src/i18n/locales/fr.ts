@@ -1,6 +1,8 @@
 import type { Dict } from '../types';
 
 export const fr: Dict = {
+  "chat.oneprdReady": "PRD généré",
+  "chat.oneprdRuleCount": "{count} règles",
   "referral.notice.label": "Notification de carte de réinitialisation",
   "referral.notice.registered": "Recevez une carte de réinitialisation avec votre premier abonnement sous 48 heures",
   "referral.notice.pending": "Votre premier abonnement est terminé. La carte est en attente de remise.",

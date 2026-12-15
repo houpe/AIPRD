@@ -103,7 +103,7 @@ describe('product UI font-weight normalization', () => {
   const files = styleRoots.flatMap(cssFiles);
   const isPending = (file: string) => pendingNormalization.has(relative(repoRoot, file));
 
-  it('defaults unspecified text and buttons to the 600 step', () => {
+  it('defaults unspecified text and buttons to the 500 step', () => {
     const baseCss = withoutFontFaces(
       readFileSync(new URL('../../src/styles/base.css', import.meta.url), 'utf8'),
     );
@@ -117,9 +117,9 @@ describe('product UI font-weight normalization', () => {
       ),
     );
 
-    expect(baseCss).toMatch(/(?:^|\})\s*body\s*\{[^}]*font-weight:\s*600;/);
-    expect(primitivesCss).toMatch(/(?:^|\})\s*button\s*\{[^}]*font-weight:\s*600;/);
-    expect(buttonModuleCss).toMatch(/\.button\s*\{[^}]*font-weight:\s*600;/);
+    expect(baseCss).toMatch(/(?:^|\})\s*body\s*\{[^}]*font-weight:\s*500;/);
+    expect(primitivesCss).toMatch(/(?:^|\})\s*button\s*\{[^}]*font-weight:\s*500;/);
+    expect(buttonModuleCss).toMatch(/\.button\s*\{[^}]*font-weight:\s*500;/);
   });
 
   it('carries no scoped stand-in for the app-wide default', () => {

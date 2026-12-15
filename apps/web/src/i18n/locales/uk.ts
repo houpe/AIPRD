@@ -1,6 +1,8 @@
 import type { Dict } from '../types';
 
 export const uk: Dict = {
+  "chat.oneprdReady": "PRD створено",
+  "chat.oneprdRuleCount": "{count} правил",
   "referral.notice.label": "Сповіщення про картку скидання",
   "referral.notice.registered": "Отримайте картку скидання з першою підпискою протягом 48 годин",
   "referral.notice.pending": "Першу підписку оформлено. Картка очікує на видачу.",

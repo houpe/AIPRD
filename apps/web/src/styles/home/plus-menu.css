@@ -530,8 +530,8 @@
   display: inline-flex;
   /* Match the selected-state green to the "原型" template chip
      (deep brand green #2f781d on the #f9fff4 tint). */
-  --green: #2f781d;
-  --green-bg: #f9fff4;
+  --green: #044A63;
+  --green-bg: #E8F1F6;
 }
 .composer-mode__trigger {
   box-sizing: border-box;

@@ -2255,7 +2255,7 @@ body:has(.manual-edit-workspace) .chat-composer-fixed-layer {
   padding: 0;
   gap: 0;
   border: 0;
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--send-ink);
   color: var(--send-ground);
   box-shadow: none;

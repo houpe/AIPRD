@@ -32,6 +32,26 @@
   flex: 0 0 auto;
 }
 
+.oneprd-panel--canvas .oneprd-button--icon {
+  width: 28px;
+  padding: 0;
+}
+
+.oneprd-panel--canvas .oneprd-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.oneprd-spin {
+  animation: oneprd-spin 0.8s linear infinite;
+}
+
+@keyframes oneprd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .oneprd-panel--canvas .oneprd-message {
   margin: 0;
   padding: 3px 9px;
@@ -714,6 +734,9 @@
   gap: 2px;
   flex: 0 1 auto;
   min-width: 0;
+  padding: 3px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-strong) 5%, transparent);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -727,25 +750,30 @@
   align-items: center;
   gap: 4px;
   flex: 0 0 auto;
-  padding: 4px 8px;
+  height: 30px;
+  padding: 0 10px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   background: transparent;
   color: var(--text-muted);
   font: inherit;
   font-size: 12px;
+  /* 六个入口同一排,全用全局默认的 600 会和下面内容抢注意力;只有当前页签留 600。 */
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
 
-.oneprd-tabbar__tab:hover:not(:disabled) {
+.oneprd-tabbar__tab:hover:not(:disabled):not(.is-active) {
   color: var(--text-strong);
-  background: var(--bg-subtle, transparent);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
 }
 
 .oneprd-tabbar__tab.is-active {
-  color: var(--accent);
-  background: var(--accent-tint, transparent);
+  color: var(--text-strong);
+  background: var(--bg);
+  font-weight: 600;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 12%, transparent), 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
 }
 
 .oneprd-tabbar__tab:disabled {
@@ -1118,8 +1146,8 @@
 }
 
 .oneprd-flow__stage {
-  height: clamp(360px, 58vh, 620px);
-  min-height: 360px;
+  height: clamp(380px, calc(100vh - 250px), 720px);
+  min-height: 380px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--bg-panel);
@@ -1175,4 +1203,10 @@
   border: 1px dashed var(--border-strong);
   border-radius: 8px;
   font-size: 12px;
+}
+
+.oneprd-flow > .oneprd-link:hover {
+  border-color: var(--accent);
+  background: var(--bg-subtle, var(--bg));
+  color: var(--text-strong);
 }

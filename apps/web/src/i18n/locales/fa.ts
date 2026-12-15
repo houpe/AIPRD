@@ -1,6 +1,8 @@
 import type { Dict } from '../types';
 
 export const fa: Dict = {
+  "chat.oneprdReady": "PRD ایجاد شد",
+  "chat.oneprdRuleCount": "{count} قاعده",
   "referral.notice.label": "اعلان کارت بازنشانی",
   "referral.notice.registered": "با اولین اشتراک خود در ۴۸ ساعت، یک کارت بازنشانی دریافت کنید",
   "referral.notice.pending": "اولین اشتراک شما تکمیل شد و کارت در انتظار صدور است.",

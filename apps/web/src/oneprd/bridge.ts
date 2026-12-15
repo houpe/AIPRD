@@ -69,7 +69,15 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
     return full.length > ANCHOR_MAX ? '' : full;
   }
 
-  function rectOf(anchor, list) {
+  // 弹窗/条件分支里的元素初始不在 DOM；源码里还能找到锚点就说明只是当前视图没渲染。
+  function hasAnchorInSource(anchor, source) {
+    if (anchor.charAt(0) === '@' || !source) return false;
+    return source.indexOf('data-aiprd="' + anchor + '"') >= 0 ||
+      source.indexOf("data-aiprd='" + anchor + "'") >= 0 ||
+      source.indexOf('data-aiprd=\\"' + anchor + '\\"') >= 0;
+  }
+
+  function rectOf(anchor, list, source) {
     var node = list[0];
     var box = node ? node.getBoundingClientRect() : null;
     var visible = false;
@@ -92,6 +100,7 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
       height: box ? box.height : 0,
       count: list.length,
       visible: visible,
+      deferred: list.length === 0 && hasAnchorInSource(anchor, source),
     };
   }
 
@@ -99,10 +108,11 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
   // 重载那一瞬间父侧 probe 可能还没到，原型里写死的锚点也要能立刻出框。
   function report() {
     var seen = Object.create(null), rects = [];
+    var source = document.documentElement ? document.documentElement.innerHTML : '';
     function push(anchor, list) {
       if (!anchor || seen[anchor]) return;
       seen[anchor] = true;
-      rects.push(rectOf(anchor, list));
+      rects.push(rectOf(anchor, list, source));
     }
     anchors.forEach(function (anchor) { push(anchor, matches(anchor)); });
     var marked = document.querySelectorAll('[data-aiprd]');
@@ -222,6 +232,8 @@ export type OneprdRect = {
   /** 同一锚点命中的元素数：>1 说明有歧义，不能拿来当角标。 */
   count: number;
   visible: boolean;
+  /** 当前 DOM 没命中，但源码里仍存在该锚点（通常在未打开的弹窗/弹层里）。 */
+  deferred?: boolean;
 };
 
 export type OneprdBridgeMessage =
@@ -248,6 +260,7 @@ function toRect(raw: unknown): OneprdRect | null {
     height: row.height as number,
     count: typeof row.count === 'number' ? row.count : 1,
     visible: row.visible !== false,
+    ...(row.deferred === true ? { deferred: true } : {}),
   };
 }
 

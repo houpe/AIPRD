@@ -1,6 +1,8 @@
 import type { Dict } from '../types';
 
 export const id: Dict = {
+  "chat.oneprdReady": "PRD dibuat",
+  "chat.oneprdRuleCount": "{count} aturan",
   "referral.notice.label": "Pemberitahuan kartu reset",
   "referral.notice.registered": "Dapatkan kartu reset dengan langganan pertama dalam 48 jam",
   "referral.notice.pending": "Langganan pertama selesai. Kartu sedang menunggu penerbitan.",

@@ -5908,4 +5908,6 @@ export interface Dict {
   'homeInvite.invite': string;
   'homeInvite.dismiss': string;
   'homeInvite.sent': string;
+  'chat.oneprdReady': string;
+  'chat.oneprdRuleCount': string;
 }

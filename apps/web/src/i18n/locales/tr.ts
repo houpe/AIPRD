@@ -1,6 +1,8 @@
 import type { Dict } from '../types';
 
 export const tr: Dict = {
+  "chat.oneprdReady": "PRD oluşturuldu",
+  "chat.oneprdRuleCount": "{count} kural",
   "referral.notice.label": "Sıfırlama kartı bildirimi",
   "referral.notice.registered": "48 saat içinde ilk aboneliğinizle bir sıfırlama kartı kazanın",
   "referral.notice.pending": "İlk aboneliğiniz tamamlandı. Kartın verilmesi bekleniyor.",

@@ -1746,3 +1746,26 @@
   min-width: 0;
   flex: 1;
 }
+
+/* oneprd-json is a machine snapshot; chat shows this summary card instead of raw JSON. */
+.md-oneprd-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin: 6px 0;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.md-oneprd-card__title {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.md-oneprd-card__meta {
+  color: var(--text-muted);
+  font-size: 12px;
+}

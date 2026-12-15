@@ -1,6 +1,8 @@
 import type { Dict } from '../types';
 
 export const esES: Dict = {
+  "chat.oneprdReady": "PRD generado",
+  "chat.oneprdRuleCount": "{count} reglas",
   "referral.notice.label": "Aviso de tarjeta de reinicio",
   "referral.notice.registered": "Recibe una tarjeta de reinicio con tu primera suscripción en 48 horas",
   "referral.notice.pending": "Tu primera suscripción se completó. La tarjeta está pendiente de entrega.",

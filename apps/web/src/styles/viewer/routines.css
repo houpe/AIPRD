@@ -950,8 +950,8 @@
   /* Match the preview toolbar centre, including its 1px pane border. */
   align-items: center;
   gap: 8px;
-  height: 48px;
-  min-height: 48px;
+  height: 44px;
+  min-height: 44px;
   flex: 0 0 auto;
   min-width: 0;
 }
@@ -984,7 +984,7 @@
   margin-top: 0;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   /* Transparent at rest; the hover seat below is the only fill. */
   background: transparent;
   box-shadow: none;
@@ -1032,7 +1032,7 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 36px;
+  height: 32px;
   padding: 0 10px 0 12px;
   border: 0;
   border-radius: 12px;
@@ -1058,7 +1058,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 14px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--text-strong);
 }
 .workspace-tabs-dropdown__trigger > svg:last-child {
@@ -1673,6 +1675,12 @@
 .app .chat-header,
 .chat-skin .chat-header {
   padding: 0 12px 0 14px;
+}
+/* 文件页签行和 onePRD 工具条读成一块 chrome:两行同底色、中间不画线,
+   分区的那条 outline 留给下面 .viewer-toolbar。 */
+.app .ws-tabs-shell {
+  border-bottom: 0;
+  background: transparent;
 }
 .app .chat-header-tabs,
 .chat-skin .chat-header-tabs {
@@ -2776,7 +2784,7 @@
   height: 32px;
   min-height: 32px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--composer-send-bg);
   color: var(--composer-send-fg);
   box-shadow: none;

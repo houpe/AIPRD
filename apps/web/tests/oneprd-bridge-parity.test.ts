@@ -148,6 +148,24 @@ describe('iframe 内桥行为', () => {
     expect(rects.rects.map((r) => r.anchor)).toContain('hero');
   });
 
+  it('未渲染但在源码或模板里的锚点标记 deferred，@ 选择器不标记', () => {
+    const { win, posted } = boot(
+      '<!doctype html><html><head></head><body>' +
+        '<div id="card" data-aiprd="hero">hero</div>' +
+        '<template><div data-aiprd="refundDialog">refund</div></template>' +
+        '<p id="loose">loose</p>' +
+        '</body></html>',
+    );
+    send(win, { type: 'oneprd:probe', anchors: ['hero', 'refundDialog', '@#loose'] });
+    const rects = (posted.find((m) => m.type === 'oneprd:rects') as {
+      rects: Array<{ anchor: string; count: number; deferred?: boolean }>;
+    }).rects;
+    const byAnchor = new Map(rects.map((r) => [r.anchor, r]));
+    expect(byAnchor.get('hero')?.deferred).toBeFalsy();
+    expect(byAnchor.get('refundDialog')).toMatchObject({ count: 0, deferred: true });
+    expect(byAnchor.get('@#loose')?.deferred).toBeFalsy();
+  });
+
   it('focus 滚动到锚点', () => {
     const { win, doc } = boot();
     let scrolled = false;

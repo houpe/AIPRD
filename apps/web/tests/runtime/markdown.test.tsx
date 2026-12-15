@@ -347,4 +347,25 @@ describe('renderMarkdown', () => {
     expect(out).toContain('<code class="md-inline-code">c</code>');
     expect(out).toContain('<img');
   });
+
+  it('renders oneprd-json as a summary card instead of raw JSON', () => {
+    const body = JSON.stringify({
+      pages: [
+        { path: 'a.html', rules: [{ id: 'r1' }, { id: 'r2' }] },
+        { path: 'b.html', rules: [{ id: 'r3' }] },
+      ],
+    });
+    const out = html('```oneprd-json\n' + body + '\n```');
+    expect(out).toContain('class="md-oneprd-card"');
+    expect(out).not.toContain('md-code-block');
+    expect(out).not.toContain('&quot;pages&quot;');
+    expect(out).toContain('3');
+  });
+
+  it('tolerates a truncated oneprd-json stream', () => {
+    const out = html('```oneprd-json\n{"pages":[{"path":"a.html"');
+    expect(out).toContain('class="md-oneprd-card"');
+    expect(out).not.toContain('md-oneprd-card__meta');
+    expect(out).not.toContain('&quot;pages&quot;');
+  });
 });

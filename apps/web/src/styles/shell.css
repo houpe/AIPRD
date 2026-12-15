@@ -173,7 +173,7 @@ html.od-radial-open .workspace-shell {
 .workspace-radial-sector-path:hover,
 .workspace-radial-sector-path.is-hover {
   /* Whisper brand tint — same as the composer picker's hovered wedge. */
-  fill: #f9fff4;
+  fill: var(--brand-surface);
 }
 /* Template icons ride each wedge's mid-radius/mid-angle as HTML spans (the Icon
    component renders a Remix font glyph, which SVG <text> can't host). Inert, so
@@ -191,7 +191,7 @@ html.od-radial-open .workspace-shell {
 }
 .workspace-radial-icon-btn.is-hover {
   /* Deep brand green — mirrors the composer picker's hovered icon. */
-  color: #2f781d;
+  color: var(--brand);
 }
 /* The "+" re-appears over the fan's anchor rotated 45° (reads as ×);
    clicking it closes the menu. */
@@ -215,7 +215,7 @@ html.od-radial-open .workspace-shell {
 .workspace-radial-close:hover:not(:disabled) {
   background: transparent;
   border-color: transparent;
-  color: #2f781d;
+  color: var(--brand);
   box-shadow: none;
 }
 /* Keep the centering transform under the global button:active translateY —
@@ -2439,7 +2439,8 @@ a.avatar-item:visited {
   width: 8px;
   min-width: 8px;
   height: 100%;
-  border-right: 1px solid var(--border);
+  /* 聊天列和预览区之间的结构边界,用 outline 档(--border 1.38:1 看不见)。 */
+  border-right: 1px solid var(--outline);
   background: var(--bg-panel);
 }
 /* Full-screen preview: the chat column (the comment panel's usual dock) is
@@ -2556,6 +2557,11 @@ a.avatar-item:visited {
 }
 .split > .workspace {
   grid-column: 3;
+}
+/* 聊天列和预览区之间的结构边界:预览面板左边一条 outline。
+   原来这里只有 1.03:1 的底色差 (#fff vs #fcfaf9) + 8% 黑 1px 阴影,实测看不见。 */
+.split:has(.split-chat-slot:not(.split-chat-slot-hidden)) > .workspace {
+  border-left: 1px solid var(--outline);
 }
 .split-resize-handle::before {
   content: "";

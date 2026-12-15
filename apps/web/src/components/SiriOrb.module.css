@@ -28,13 +28,13 @@
      dropped — it bridges 24% lightness to 87% and without it `contrast()`
      bites a hard-edged chunk out of the sphere. Recolouring goes through
      `--c1` (and `--c2` if the bloom needs to follow). */
-  --c1: #00ff08;
-  --c2: #00ffae;
+  --c1: #0E9DC2;
+  --c2: #5FD6EE;
   --c3: #202020;
-  --c4: oklch(48% 0.13 152);
-  --c5: #eaffeb;
+  --c4: oklch(48% 0.10 220);
+  --c5: #e6f7fb;
   --bg: #202020;
-  --fill: oklch(48% 0.12 158);
+  --fill: oklch(48% 0.10 220);
 
   --sat: 1.12;
   --duration: 20s;

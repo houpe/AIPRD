@@ -57,7 +57,7 @@
   --beam-duration: 8s;
   /* The light's two colours (per product): green core grading out
      through cyan. */
-  --beam-color: #00ff08;
+  --beam-color: #044A63;
   --beam-color-2: #00fbff;
 
   border-radius: var(--beam-radius);

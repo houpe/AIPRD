@@ -32,6 +32,9 @@
   --border-strong: #bdbdbd;
   --border-selected: #a3a3a3;
   --border-soft: #ededed;
+  /* Material 3 的 outline 角色:分区之间的结构边界用它,组件描边继续用 --border。
+     --border-soft 在白底上只有 1.13:1、--border 1.38:1,分区线等于没画。 */
+  --outline: #8f8f8f;
 
   --text: #494949;
   --text-strong: #202020;
@@ -45,10 +48,11 @@
   --accent-soft: #ededed;
   --accent-tint: #f7f7f7;
   --accent-hover: #202020;
-  --brand: #87ea5c;
-  --brand-weak: #d0ffb5;
-  --brand-soft: #ebffde;
-  --brand-text: #0d5400;
+  --brand: #044A63;
+  --brand-weak: #B7D6E3;
+  --brand-soft: #E8F1F6;
+  --brand-text: #044A63;
+  --brand-on: #ffffff;
   /* Selected-assist pair: deep brand ink on a whisper brand surface (the Home
      composer's selected template pill / chip, the radial picker's hovered
      wedge). Was hardcoded #2f781d / #f9fff4 at every call site, which meant the
@@ -62,20 +66,20 @@
      ~2.0:1 on its ground, under WCAG AA for the 13px/600 labels that wear it;
      this one clears AA comfortably (the surface has since gone one step
      lighter again, #EAFFEB → #F2FFF2, which only widens that margin). */
-  --brand-ink: #007106;
-  --brand-surface: #F2FFF2;
+  --brand-ink: #044A63;
+  --brand-surface: #E8F1F6;
   /* Composer send button: saturated green glyph on a near-black disc (the
      supplied mark, 发送按钮.svg). Theme-independent — the pair is the mark
      itself. */
-  --send-ground: #00ff08;
-  --send-ink: #202020;
+  --send-ground: #ffffff;
+  --send-ink: #044A63;
   /* Free-plan upgrade pill (entry top-right cluster): the same saturated green
      as a GROUND, with near-black ink on it (per product #00FF08 / #121212).
      Its own pair rather than borrowing --send-*: that one is the send mark's
      glyph-on-disc and inverts the roles, and the inks differ. Theme-
      independent — the pair carries its own contrast either way. */
-  --upgrade-ground: #00ff08;
-  --upgrade-ink: #121212;
+  --upgrade-ground: #044A63;
+  --upgrade-ink: #ffffff;
 
   /* Composer send button: saturated green glyph on a near-black disc (the
      supplied mark, 发送按钮.svg / Group 2147224569.svg). Theme-independent —
@@ -89,8 +93,8 @@
      继承色),所以这一对必须留在这里 —— 它不是首页遗留,是发送键的字面配色。
      四处引用都跨 `.app` / `.chat-skin` / `.chat-composer-fixed-layer` 三个不
      同的根,没有共同祖先能挂,所以留在 `:root` 而不是收进面板作用域。 */
-  --send-ground: #00ff08;
-  --send-ink: #202020;
+  --send-ground: #ffffff;
+  --send-ink: #044A63;
 
   /* Semantic accent tints used by tool / status pills. */
   --green: #00AA54;
@@ -239,6 +243,7 @@
   --border-strong: #848484;
   --border-selected: #a3a3a3;
   --border-soft: #494949;
+  --outline: #848484;
 
   --text: #ededed;
   --text-strong: #fafafa;
@@ -252,12 +257,17 @@
   --accent-soft: #494949;
   --accent-tint: #353535;
   --accent-hover: #fafafa;
-  --brand: #87ea5c;
-  --brand-weak: #2f781d;
-  --brand-soft: #164111;
-  --brand-text: #adf788;
-  --brand-ink: #adf788;
-  --brand-surface: #164111;
+  --brand: #7CC8E0;
+  --brand-weak: #1E5A74;
+  --brand-soft: #0E3241;
+  --brand-text: #A6DAEC;
+  --brand-on: #04222D;
+  --brand-ink: #A6DAEC;
+  --brand-surface: #0E3241;
+  --send-ink: #7CC8E0;
+  --send-ground: #04222D;
+  --upgrade-ground: #7CC8E0;
+  --upgrade-ink: #04222D;
 
   --green: #3BBF7D;
   --green-bg: #164111;
@@ -315,12 +325,17 @@
     --accent-soft: #494949;
     --accent-tint: #353535;
     --accent-hover: #fafafa;
-    --brand: #87ea5c;
-    --brand-weak: #2f781d;
-    --brand-soft: #164111;
-    --brand-text: #adf788;
-    --brand-ink: #adf788;
-    --brand-surface: #164111;
+    --brand: #7CC8E0;
+    --brand-weak: #1E5A74;
+    --brand-soft: #0E3241;
+    --brand-text: #A6DAEC;
+    --brand-on: #04222D;
+    --brand-ink: #A6DAEC;
+    --brand-surface: #0E3241;
+    --send-ink: #7CC8E0;
+    --send-ground: #04222D;
+    --upgrade-ground: #7CC8E0;
+    --upgrade-ink: #04222D;
 
     --green: #3BBF7D;
     --green-bg: #164111;

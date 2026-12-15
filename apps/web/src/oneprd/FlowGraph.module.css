@@ -22,8 +22,9 @@
 .hint {
   min-width: 0;
   overflow: hidden;
-  color: var(--text-faint);
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.35;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -44,12 +45,14 @@
 }
 
 .zoomButton {
-  min-width: 26px;
-  padding: 2px 8px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px 9px;
   border: none;
   background: none;
   color: var(--text-muted);
   font: inherit;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -62,6 +65,11 @@
   color: var(--text-strong);
 }
 
+.zoomButton[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--text-strong);
+}
+
 .zoomButton:disabled {
   opacity: 0.45;
   cursor: default;
@@ -70,10 +78,10 @@
 .zoomValue {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 4px 9px;
   border-left: 1px solid var(--border);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 

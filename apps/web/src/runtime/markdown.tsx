@@ -297,6 +297,7 @@ function renderBlock(block: Block, key: number, options?: RenderMarkdownOptions)
     );
   }
   if (block.kind === 'code') {
+    if (block.lang === 'oneprd-json') return <OneprdCard key={key} body={block.body} />;
     return (
       <MarkdownCodeBlock
         key={key}
@@ -416,6 +417,35 @@ function codeCommentLocation(comment: CodeCommentDirective): string {
 // Long blocks past this many lines start collapsed, matching Lobe's
 // "fold tall code" affordance so a single dump can't swallow the viewport.
 const CODE_COLLAPSE_LINE_THRESHOLD = 16;
+
+// oneprd-json 是机器用的需求快照，聊天里只露一张摘要卡；解析失败（含流式半截）就只给标题。
+function readOneprdRules(body: string): number | null {
+  try {
+    const parsed = JSON.parse(body) as { pages?: unknown };
+    if (!Array.isArray(parsed.pages)) return null;
+    let count = 0;
+    for (const page of parsed.pages) {
+      const rules = (page as { rules?: unknown } | null)?.rules;
+      if (Array.isArray(rules)) count += rules.length;
+    }
+    return count;
+  } catch {
+    return null;
+  }
+}
+
+function OneprdCard({ body }: { body: string }) {
+  const t = useT();
+  const rules = readOneprdRules(body);
+  return (
+    <div className="md-oneprd-card">
+      <span className="md-oneprd-card__title">{t('chat.oneprdReady')}</span>
+      {rules !== null && rules > 0 ? (
+        <span className="md-oneprd-card__meta">{t('chat.oneprdRuleCount').replace('{count}', String(rules))}</span>
+      ) : null}
+    </div>
+  );
+}
 
 function MarkdownCodeBlock({
   body,

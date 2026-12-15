@@ -1,6 +1,8 @@
 import type { Dict } from '../types';
 
 export const ko: Dict = {
+  "chat.oneprdReady": "PRD 생성됨",
+  "chat.oneprdRuleCount": "규칙 {count}개",
   "referral.notice.label": "리셋 카드 초대 알림",
   "referral.notice.registered": "48시간 이내에 처음 구독하면 리셋 카드 1장을 받을 수 있습니다",
   "referral.notice.pending": "첫 구독이 완료되었습니다. 카드 지급을 기다리고 있습니다.",

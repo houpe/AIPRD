@@ -1,6 +1,8 @@
 import type { Dict } from "../types";
 
 export const zhTW: Dict = {
+  "chat.oneprdReady": "已生成 PRD",
+  "chat.oneprdRuleCount": "{count} 條規則",
   "referral.notice.label": "重設卡邀請提示",
   "referral.notice.registered": "48 小時內首次訂閱，即可獲得一張重設卡",
   "referral.notice.pending": "首次訂閱已完成，重設卡等待發放。",

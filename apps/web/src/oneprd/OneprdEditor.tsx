@@ -5,6 +5,7 @@
 // 发 context/sync，只收 proposal/refresh。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Check, LoaderCircle, MessageSquarePlus, MousePointer2, MousePointerBan, Undo2, X } from 'lucide-react';
 import type { ProjectFileVersion, WorkspaceCollabContext } from '@open-design/contracts';
 import type { PrdBase, ProjectPrd, StudioRule } from '@open-design/contracts/studio';
 import { workspaceProjectHeaders } from '../collab/workspace-identity';
@@ -122,6 +123,7 @@ export function OneprdEditor({
   const [activeNode, setActiveNode] = useState<string | null>(null);
   const [overlaySelected, setOverlaySelected] = useState<string | null>(null);
   const [stage, setStage] = useState<{ width: number; height: number } | null>(null);
+  const flowAutoSelectedRef = useRef(false);
   // 上一次保存前的版本（含 null）：保存后「本次已存变化」靠它比出来。
   const [previousSaved, setPreviousSaved] = useState<{ value: ProjectPrd | null } | null>(null);
   const setTab = (next: Tab) => {
@@ -131,6 +133,16 @@ export function OneprdEditor({
   useEffect(() => {
     if (view) setTabState(view);
   }, [view]);
+  // 进入流程图时默认选中第一个节点，右侧节点卡直接可编辑，不用先猜要点哪里。
+  useEffect(() => {
+    if (tab !== 'flow') {
+      flowAutoSelectedRef.current = false;
+      return;
+    }
+    if (flowAutoSelectedRef.current || !draft?.nodes.length) return;
+    flowAutoSelectedRef.current = true;
+    setActiveNode((current) => current ?? draft.nodes[0]?.id ?? null);
+  }, [tab, draft?.nodes]);
   // 角标数按「有锚点的规则」算，文档规则没有角标；草稿一改就跟着变。
   const markCount = draft ? draft.rules.filter((rule) => rule.anchor !== '').length : 0;
   useEffect(() => {
@@ -656,12 +668,16 @@ export function OneprdEditor({
         const visibility = ruleVisibility(rule, rects);
         return visibility === 'missing' || visibility === 'duplicate' || visibility === 'manual';
       });
+  const deferred = rects === null
+    ? []
+    : (draft?.rules ?? []).filter((rule) => ruleVisibility(rule, rects) === 'deferred');
 
   const visibilityText = (rule: StudioRule): string => {
     const visibility = ruleVisibility(rule, rects);
     if (visibility === 'hidden') return text.hidden;
     if (visibility === 'duplicate') return text.duplicate;
     if (visibility === 'missing') return text.missing;
+    if (visibility === 'deferred') return text.deferred;
     if (visibility === 'manual') return text.manual;
     if (visibility === 'document') return text.document;
     return '';
@@ -1134,43 +1150,73 @@ export function OneprdEditor({
     <div className="oneprd-panel oneprd-panel--canvas" data-testid="oneprd-panel">
       <button
         type="button"
-        className="oneprd-button"
+        className="oneprd-button oneprd-button--icon od-tooltip"
+        aria-label={text.pick}
+        data-tooltip={text.pick}
+        data-tooltip-placement="bottom"
         disabled={(!draft && !base) || pickTarget !== null}
         onClick={() => setPickTarget('')}
       >
-        {text.pick}
+        <MousePointer2 size={14} aria-hidden="true" />
       </button>
       {pickTarget !== null ? (
-        <button type="button" className="oneprd-button" onClick={() => setPickTarget(null)}>
-          {text.cancelPick}
+        <button
+          type="button"
+          className="oneprd-button oneprd-button--icon od-tooltip"
+          aria-label={text.cancelPick}
+          data-tooltip={text.cancelPick}
+          data-tooltip-placement="bottom"
+          onClick={() => setPickTarget(null)}
+        >
+          <MousePointerBan size={14} aria-hidden="true" />
         </button>
       ) : null}
       {dirty ? <span className="oneprd-chip oneprd-chip--dirty">{text.dirty}</span> : null}
       {dirty ? (
-        <button type="button" className="oneprd-button" onClick={discardDraft}>
-          {text.discard}
+        <button
+          type="button"
+          className="oneprd-button oneprd-button--icon od-tooltip"
+          aria-label={text.discard}
+          data-tooltip={text.discard}
+          data-tooltip-placement="bottom"
+          onClick={discardDraft}
+        >
+          <Undo2 size={14} aria-hidden="true" />
         </button>
       ) : null}
       {messages}
       <span className="oneprd-panel__spacer" />
-      <button type="button" className="oneprd-button" disabled={!canSync} onClick={syncToChat}>
-        {text.sync}
+      <button
+        type="button"
+        className="oneprd-button oneprd-button--icon od-tooltip"
+        aria-label={text.sync}
+        data-tooltip={text.sync}
+        data-tooltip-placement="bottom"
+        disabled={!canSync}
+        onClick={syncToChat}
+      >
+        <MessageSquarePlus size={14} aria-hidden="true" />
       </button>
       <button
         type="button"
-        className="oneprd-button oneprd-button--primary"
+        className="oneprd-button oneprd-button--icon oneprd-button--primary od-tooltip"
+        aria-label={busy ? text.saving : text.save}
+        data-tooltip={busy ? text.saving : text.save}
+        data-tooltip-placement="bottom"
         disabled={!dirty || busy}
         onClick={() => void save()}
       >
-        {busy ? text.saving : text.save}
+        {busy ? <LoaderCircle className="oneprd-spin" size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
       </button>
       <button
         type="button"
-        className="oneprd-icon"
+        className="oneprd-icon od-tooltip"
         aria-label={confirmClose ? text.confirmDiscard : text.close}
+        data-tooltip={confirmClose ? text.confirmDiscard : text.close}
+        data-tooltip-placement="bottom"
         onClick={handleClose}
       >
-        ×
+        <X size={14} aria-hidden="true" />
       </button>
     </div>
   );
@@ -1182,6 +1228,7 @@ export function OneprdEditor({
             <AnnotationOverlay
               badges={badges}
               missing={missing}
+              deferred={deferred}
               selected={overlaySelected}
               onSelect={setOverlaySelected}
               onRebind={(rule) => {

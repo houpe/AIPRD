@@ -1,6 +1,8 @@
 import type { Dict } from '../types';
 
 export const de: Dict = {
+  "chat.oneprdReady": "PRD erstellt",
+  "chat.oneprdRuleCount": "{count} Regeln",
   "referral.notice.label": "Reset-Karten-Hinweis",
   "referral.notice.registered": "Erhalte eine Reset-Karte mit deinem ersten Abo innerhalb von 48 Stunden",
   "referral.notice.pending": "Dein erstes Abo ist abgeschlossen. Die Reset-Karte wird ausgestellt.",

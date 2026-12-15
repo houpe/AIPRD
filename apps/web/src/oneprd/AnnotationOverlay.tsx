@@ -1,5 +1,5 @@
 // 标注层：角标与未命中重绑提示叠在原型上；需求清单是停靠侧栏，和原型并排而不是盖住它。
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, Info, X } from 'lucide-react';
 import { useEffect, useRef, type ReactElement } from 'react';
 import type { StudioRule } from '@open-design/contracts/studio';
 
@@ -11,6 +11,7 @@ import styles from './AnnotationOverlay.module.css';
 export interface AnnotationOverlayProps {
   badges: RuleBadge[];
   missing: StudioRule[];
+  deferred?: StudioRule[];
   selected: string | null;
   onSelect: (id: string | null) => void;
   onRebind: (rule: StudioRule) => void;
@@ -36,6 +37,7 @@ interface OverlayText {
   rebind: string;
   unbound: string;
   missingHint: string;
+  deferredHint: string;
   ruleBadge: string;
   ruleShort: string;
   unnamed: string;
@@ -57,6 +59,7 @@ const ZH_CN: OverlayText = {
   rebind: '重绑',
   unbound: '待关联',
   missingHint: '{count} 条规则未在原型中找到锚点',
+  deferredHint: '{count} 条规则在当前视图未显示，打开对应弹窗后可定位',
   ruleBadge: '规则 {number}',
   ruleShort: '规则{number}',
   unnamed: '未命名规则',
@@ -78,6 +81,7 @@ const ZH_TW: OverlayText = {
   rebind: '重綁',
   unbound: '待關聯',
   missingHint: '{count} 條規則未在原型中找到錨點',
+  deferredHint: '{count} 條規則在目前檢視未顯示，開啟對應彈窗後可定位',
   ruleBadge: '規則 {number}',
   ruleShort: '規則{number}',
   unnamed: '未命名規則',
@@ -99,6 +103,7 @@ const EN: OverlayText = {
   rebind: 'Rebind',
   unbound: 'Unlinked',
   missingHint: '{count} rules have no anchor in the prototype',
+  deferredHint: '{count} rules are not in this view — open the matching dialog to locate',
   ruleBadge: 'Rule {number}',
   ruleShort: 'Rule {number}',
   unnamed: 'Untitled rule',
@@ -127,6 +132,7 @@ function focusBadge(ruleId: string) {
 export function AnnotationOverlay({
   badges,
   missing,
+  deferred = [],
   selected,
   onSelect,
   onRebind,
@@ -147,19 +153,28 @@ export function AnnotationOverlay({
           {badge.number}
         </button>
       ))}
-      {missing.length > 0 ? (
-        <div className={styles.missing}>
-          <AlertTriangle size={12} /> {fill(text.missingHint, missing.length)}
-          {missing.slice(0, 3).map((rule) => (
-            <button
-              key={rule.id}
-              type="button"
-              className={styles.chipLink}
-              onClick={() => onRebind(rule)}
-            >
-              {fill(text.ruleShort, rule.number)}
-            </button>
-          ))}
+      {missing.length > 0 || deferred.length > 0 ? (
+        <div className={styles.notices}>
+          {missing.length > 0 ? (
+            <div className={styles.missing}>
+              <AlertTriangle size={12} /> {fill(text.missingHint, missing.length)}
+              {missing.slice(0, 3).map((rule) => (
+                <button
+                  key={rule.id}
+                  type="button"
+                  className={styles.chipLink}
+                  onClick={() => onRebind(rule)}
+                >
+                  {fill(text.ruleShort, rule.number)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {deferred.length > 0 ? (
+            <div className={styles.deferred}>
+              <Info size={12} /> {fill(text.deferredHint, deferred.length)}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

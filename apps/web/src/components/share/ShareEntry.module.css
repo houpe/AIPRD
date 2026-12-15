@@ -9,7 +9,7 @@
   padding: 0 12px;
   gap: 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--toolbar-action-background);
   color: var(--toolbar-action-color);
   font-size: 12px;
@@ -18,8 +18,8 @@
 }
 
 .toolbar {
-  --toolbar-action-background: #242424;
-  --toolbar-action-color: #fff;
+  --toolbar-action-background: var(--brand);
+  --toolbar-action-color: var(--brand-on);
 }
 
 .toolbarSecondary {

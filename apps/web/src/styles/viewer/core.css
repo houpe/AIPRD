@@ -20,12 +20,11 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 8px 14px;
-  border-bottom: 0;
-  /* Solid white bar, no hairline: nothing scrolls under this bar (the body
-     scrolls inside itself), so a glass film served no function. Dark theme
-     swaps to the panel surface below. */
-  background: #ffffff;
+  /* 和文件页签行同底色(透明,露出 --veil-canvas),两行读成一块 chrome;
+     chrome 与画布之间只留这一条 outline。 */
+  padding: 3px 14px;
+  border-bottom: 1px solid var(--outline);
+  background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   font-size: 13px;
@@ -337,7 +336,7 @@
   padding: 0 8px;
   gap: 5px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: #F3F3F4;
   color: #333333;
   font-size: 12px;

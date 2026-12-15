@@ -174,11 +174,10 @@ const TRAIL = 24;
 const TRAIL_LIFE = 1.1;
 const TRAIL_MIN_PX = 3;
 
-// Brand greens: #87EA5C leads the wave, #D0FFB5 is the shimmer partner, and
-// the deep #2F781D tints the rising edge of each block.
-const ACCENT: [number, number, number] = [0.529, 0.918, 0.361]; // #87EA5C
-const ACCENT2: [number, number, number] = [0.816, 1.0, 0.71]; // #D0FFB5
-const BASE: [number, number, number] = [0.184, 0.471, 0.114]; // #2F781D
+// Brand teal leads the wave, pale cyan shimmers, and deep teal tints each edge.
+const ACCENT: [number, number, number] = [0.016, 0.29, 0.388]; // #044A63
+const ACCENT2: [number, number, number] = [0.486, 0.784, 0.878]; // #7CC8E0
+const BASE: [number, number, number] = [0.008, 0.169, 0.227]; // #022B3A
 // The resting artwork: the real logo SVG (paths filled #202020, matching the
 // app's near-black text tone); its alpha channel is the glyph mask the shader
 // samples. Same 1705:291 aspect as the host box.

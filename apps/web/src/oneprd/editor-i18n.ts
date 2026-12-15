@@ -48,6 +48,7 @@ export interface OneprdEditorText {
   remove: string;
   anchor: string;
   hidden: string;
+  deferred: string;
   duplicate: string;
   missing: string;
   document: string;
@@ -133,6 +134,7 @@ const ZH_CN: OneprdEditorText = {
   remove: '删除',
   anchor: '锚点',
   hidden: '当前不可见',
+  deferred: '当前视图未显示，打开对应弹窗后可定位',
   duplicate: '多个元素匹配，需要重绑',
   missing: '未找到元素，需要重绑',
   document: '文档规则，无角标',
@@ -215,6 +217,7 @@ const ZH_TW: OneprdEditorText = {
   remove: '刪除',
   anchor: '錨點',
   hidden: '目前不可見',
+  deferred: '目前檢視未顯示，開啟對應彈窗後可定位',
   duplicate: '多個元素符合，需要重綁',
   missing: '找不到元素，需要重綁',
   document: '文件規則，無角標',
@@ -300,6 +303,7 @@ const EN: OneprdEditorText = {
   remove: 'Delete',
   anchor: 'Anchor',
   hidden: 'Currently not visible',
+  deferred: 'Not in this view — open its dialog to locate',
   duplicate: 'Several elements match, rebind needed',
   missing: 'Element not found, rebind needed',
   document: 'Document rule, no badge',

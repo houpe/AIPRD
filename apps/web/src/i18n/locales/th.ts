@@ -1,6 +1,8 @@
 import type { Dict } from '../types';
 
 export const th: Dict = {
+  "chat.oneprdReady": "สร้าง PRD แล้ว",
+  "chat.oneprdRuleCount": "{count} กฎ",
   "referral.notice.label": "การแจ้งเตือนการ์ดรีเซ็ต",
   "referral.notice.registered": "รับการ์ดรีเซ็ตเมื่อสมัครสมาชิกครั้งแรกภายใน 48 ชั่วโมง",
   "referral.notice.pending": "การสมัครครั้งแรกเสร็จสมบูรณ์ กำลังรอรับการ์ด",

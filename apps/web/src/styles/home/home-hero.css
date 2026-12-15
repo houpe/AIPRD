@@ -4425,3 +4425,75 @@
 .home-hero--dock .home-hero__lexical .composer-input-editor {
   max-height: calc(var(--home-hero-line) * 4.5);
 }
+
+/* ---------------------------------------------------------------------------
+   Visual polish (2026-12-15): quieter typography, a layered composer tray and
+   pills that read as pressable controls rather than outlines. Scope stays on
+   the full hero — the docked composer keeps its own compact metrics.
+   --------------------------------------------------------------------------- */
+.home-hero:not(.home-hero--dock) .home-hero__title {
+  font-size: clamp(30px, 2.4vw, 35px);
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.home-hero:not(.home-hero--dock) .home-hero__subtitle {
+  margin-bottom: var(--spacing-20);
+  color: color-mix(in srgb, var(--text-muted) 88%, var(--text-soft));
+  letter-spacing: 0.01em;
+}
+.home-hero:not(.home-hero--dock) .home-hero__composer-card {
+  padding: 5px 5px var(--spacing-8);
+  border-radius: 22px;
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--bg-subtle) 70%, var(--bg-app)) 0%,
+      var(--bg-subtle) 100%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #ffffff 78%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent),
+    0 20px 44px -28px color-mix(in srgb, var(--text-strong) 38%, transparent);
+}
+.home-hero:not(.home-hero--dock) .home-hero__input-card {
+  --composer-card-radius: 17px;
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--text-strong) 6%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--text) 4%, transparent);
+}
+.home-hero:not(.home-hero--dock) .home-hero__input-card:focus-within {
+  border-color: color-mix(in srgb, var(--text) 12%, transparent);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--text-strong) 6%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--brand) 15%, transparent);
+}
+.home-hero:not(.home-hero--dock) .home-hero__type-pills-wrap {
+  margin-top: 14px;
+  gap: 8px;
+}
+.home-hero:not(.home-hero--dock) .home-hero__type-pill {
+  min-height: 34px;
+  padding: 6px 14px;
+  border-color: color-mix(in srgb, var(--text) 14%, transparent);
+  background: color-mix(in srgb, var(--bg-app) 72%, var(--bg-subtle));
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text-strong) 5%, transparent);
+  letter-spacing: 0.01em;
+  transition:
+    color 140ms var(--ease-out),
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+.home-hero:not(.home-hero--dock) .home-hero__type-pill:hover:not(:disabled):not(.is-active) {
+  border-color: color-mix(in srgb, var(--text) 26%, transparent);
+  background: var(--bg-app);
+  box-shadow: 0 4px 10px -6px color-mix(in srgb, var(--text-strong) 30%, transparent);
+  transform: translateY(-1px);
+}
+.home-hero:not(.home-hero--dock) .home-hero__type-pill.is-active {
+  background: var(--brand-surface);
+  color: var(--brand-ink);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--brand-ink) 20%, transparent),
+    0 1px 2px color-mix(in srgb, var(--brand-ink) 12%, transparent);
+}

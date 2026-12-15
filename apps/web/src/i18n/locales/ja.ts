@@ -1,6 +1,8 @@
 import type { Dict } from '../types';
 
 export const ja: Dict = {
+  "chat.oneprdReady": "PRD を生成しました",
+  "chat.oneprdRuleCount": "{count} 件のルール",
   "referral.notice.label": "利用枠リセット特典のご案内",
   "referral.notice.registered": "48 時間以内に初回プランを契約すると、利用枠リセット特典を 1 回分獲得できます",
   "referral.notice.pending": "初回プランの契約が完了しました。特典の付与までしばらくお待ちください。",

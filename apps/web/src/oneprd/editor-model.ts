@@ -3,7 +3,7 @@ import type { ProjectPrd, StudioRule } from '@open-design/contracts/studio';
 import { anchorFits, createRule } from './flow-model';
 import type { OneprdRect } from './bridge';
 
-export type RuleVisibility = 'ok' | 'hidden' | 'duplicate' | 'missing' | 'document' | 'manual';
+export type RuleVisibility = 'ok' | 'hidden' | 'duplicate' | 'missing' | 'deferred' | 'document' | 'manual';
 
 export type RuleBadge = { ruleId: string; number: number; x: number; y: number };
 
@@ -32,9 +32,10 @@ export function ruleVisibility(rule: StudioRule, rects: OneprdRect[] | null): Ru
   if (!anchor) return 'document';
   if (rects === null) return 'ok';
   const hit = rects.find((rect) => rect.anchor === anchor);
-  if (!hit) return anchor.startsWith('@') ? 'manual' : 'missing';
-  // count 0 是选择器没命中，@ 锚点也一样，不能当隐藏。
-  if (hit.count === 0) return 'missing';
+  // 本帧没回报不等于丢失（可能还在等下一帧 probe）。
+  if (!hit) return anchor.startsWith('@') ? 'manual' : 'deferred';
+  // count 0：源码里还留着锚点时它只是未渲染（弹窗/条件分支），否则才是真缺失。
+  if (hit.count === 0) return hit.deferred ? 'deferred' : 'missing';
   if (hit.count > 1) return 'duplicate';
   if (!hit.visible) return 'hidden';
   return 'ok';

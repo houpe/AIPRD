@@ -30,6 +30,7 @@ function mount(over: Partial<ComponentProps<typeof AnnotationOverlay>> = {}) {
     rules,
     badges,
     missing: [],
+    deferred: [],
     selected: null,
     onSelect: vi.fn(),
     onLocate: vi.fn(),
@@ -44,6 +45,7 @@ function mount(over: Partial<ComponentProps<typeof AnnotationOverlay>> = {}) {
       <AnnotationOverlay
         badges={props.badges}
         missing={props.missing}
+        deferred={props.deferred}
         selected={props.selected}
         onSelect={props.onSelect}
         onRebind={props.onRebind}
@@ -101,6 +103,12 @@ describe('标注层', () => {
     mount({ selected: 'r2' });
     expect(scroll).toHaveBeenCalled();
     scroll.mockRestore();
+  });
+
+  it('当前视图未显示的规则单独提示，不混进未命中警告', () => {
+    mount({ deferred: rules.slice(0, 2) });
+    expect(screen.getByText('2 条规则在当前视图未显示，打开对应弹窗后可定位')).toBeTruthy();
+    expect(screen.queryByText(/未在原型中找到锚点/)).toBeNull();
   });
 
   it('未命中的规则只列前三条，点一条交给重绑', () => {

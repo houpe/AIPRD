@@ -482,7 +482,7 @@
   box-sizing: border-box;
   border-radius: var(--radius-pill, 999px);
   background: var(--accent);
-  color: #00ff08;
+  color: #fff;
   font-size: 12px;
   font-weight: 700;
   line-height: 1.4;
@@ -6415,7 +6415,7 @@ body[data-web-modal-scroll-lock] .entry-main--scroll {
   /* Rounded square (8px), replacing the squircle clip-path — a clip-path
      would also swallow the unread dot that overflows the top-right corner. */
   border-radius: 8px;
-  background: linear-gradient(135deg, #87ea5c, #0d5400);
+  background: linear-gradient(135deg, #044A63, #022B3A);
   color: #fff;
   display: grid;
   place-items: center;
@@ -7063,7 +7063,7 @@ body[data-web-modal-scroll-lock] .entry-main--scroll {
   width: 34px;
   height: 34px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #87ea5c, #0d5400);
+  background: linear-gradient(135deg, #044A63, #022B3A);
   color: #fff;
   display: grid;
   place-items: center;
@@ -9330,4 +9330,74 @@ a[data-testid="entry-top-right-github"],
 button[data-testid="referral-entry"],
 .entry-nav-rail__account-dock .entry-nav-rail__menu-social {
   display: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Visual polish (2026-12-15): calmer rail rhythm — 10px row radius, a soft
+   ink fill for the selected destination and a quiet brand tick so the active
+   row reads without turning into a solid chip.
+   --------------------------------------------------------------------------- */
+.entry-nav-rail__panel { padding-top: 6px; }
+.entry-nav-rail__group { gap: 2px; }
+.entry-nav-rail__btn {
+  position: relative;
+  padding: 9px 10px 9px 14px;
+  border-radius: 10px;
+  gap: 10px;
+  font-weight: 500;
+  transition:
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+.entry-nav-rail__btn:hover:not(:disabled):not(.is-active) {
+  background: color-mix(in srgb, var(--text-strong) 6%, transparent);
+  color: var(--text-strong);
+}
+.entry-nav-rail__btn.is-active {
+  background: color-mix(in srgb, var(--text-strong) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 5%, transparent);
+}
+.entry-nav-rail__btn.is-active::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 3px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--brand);
+  transform: translateY(-50%);
+}
+.entry-nav-rail__btn.is-active .entry-nav-rail__btn-label { font-weight: 600; }
+.entry-nav-rail__recent { margin-top: 14px; }
+.entry-nav-rail__recent-head {
+  min-height: 34px;
+  padding: 7px 10px 7px 14px;
+  border-radius: 10px;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--text-soft);
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+.entry-nav-rail__recent-head:hover {
+  background: color-mix(in srgb, var(--text-strong) 6%, transparent);
+  color: var(--text-strong);
+}
+.entry-nav-rail__recent-list { gap: 1px; }
+.entry-nav-rail__recent-item {
+  padding: 9px 10px 9px 14px;
+  border-radius: 10px;
+  gap: 10px;
+  transition:
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+.entry-nav-rail__recent-item:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-strong) 7%, transparent);
+  color: var(--text-strong);
+}
+.entry-nav-rail__recent-more { border-radius: 8px; }
+.entry-nav-rail__footer {
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
 }

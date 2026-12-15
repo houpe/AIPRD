@@ -1,6 +1,8 @@
 import type { Dict } from '../types';
 
 export const ar: Dict = {
+  "chat.oneprdReady": "تم إنشاء PRD",
+  "chat.oneprdRuleCount": "{count} قاعدة",
   "referral.notice.label": "إشعار بطاقة إعادة الضبط",
   "referral.notice.registered": "احصل على بطاقة إعادة ضبط عند اشتراكك الأول خلال 48 ساعة",
   "referral.notice.pending": "اكتمل اشتراكك الأول والبطاقة بانتظار الإصدار.",

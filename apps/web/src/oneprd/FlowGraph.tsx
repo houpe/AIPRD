@@ -243,6 +243,7 @@ export function FlowGraph({
   const [manualScale, setManualScale] = useState(1);
   const [fitted, setFitted] = useState(false);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const autoFitRef = useRef(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [linkingFrom, setLinkingFrom] = useState<string | null>(null);
   const [linkPoint, setLinkPoint] = useState<Point | null>(null);
@@ -265,7 +266,7 @@ export function FlowGraph({
     return () => observer.disconnect();
   }, []);
 
-  // 默认 1:1 不缩字；「适应」才按容器放宽。
+  // 默认 1:1；容器装不下时首屏自动适应，保证整条流程可见，用户仍可手动缩放。
   const fitScale =
     viewport.width > 0
       ? clamp(
@@ -274,6 +275,11 @@ export function FlowGraph({
           1,
         )
       : 1;
+  useEffect(() => {
+    if (autoFitRef.current || viewport.width === 0) return;
+    autoFitRef.current = true;
+    if (geometry.width > viewport.width || geometry.height > viewport.height) setFitted(true);
+  }, [geometry, viewport]);
   const scale = fitted ? fitScale : manualScale;
   const zoom = (next: number) => {
     setFitted(false);
@@ -463,7 +469,7 @@ export function FlowGraph({
             <button type="button" className={styles.zoomButton} aria-label={text.zoomIn} onClick={() => zoom(scale * 1.2)}>
               +
             </button>
-            <button type="button" className={styles.zoomButton} aria-label={text.fitView} onClick={() => setFitted(true)}>
+            <button type="button" className={styles.zoomButton} aria-label={text.fitView} aria-pressed={fitted} onClick={() => setFitted(true)}>
               {text.fitView}
             </button>
             <span className={styles.zoomValue}>{Math.round(scale * 100)}%</span>

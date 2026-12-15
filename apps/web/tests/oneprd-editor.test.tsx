@@ -242,11 +242,26 @@ describe('oneprd editor', () => {
       rect('a1'),
       rect('a2', { visible: false }),
       rect('a3', { count: 2 }),
+      rect('a9', { count: 0, visible: false }),
     ]);
     expect(screen.getByText('当前不可见')).toBeTruthy();
     expect(screen.getByText('多个元素匹配，需要重绑')).toBeTruthy();
     expect(screen.getByText('未找到元素，需要重绑')).toBeTruthy();
     expect(screen.getByText('文档规则，无角标')).toBeTruthy();
+  });
+
+  it('未在当前视图渲染的锚点只提示打开对应弹窗，不要求重绑', async () => {
+    mount();
+    openDoc();
+    await screen.findByDisplayValue('加一');
+    sendRects([
+      rect('a1'),
+      rect('a2', { visible: false }),
+      rect('a3', { count: 2 }),
+    ]);
+    expect(screen.getByText('当前视图未显示，打开对应弹窗后可定位')).toBeTruthy();
+    expect(screen.getByText('1 条规则在当前视图未显示，打开对应弹窗后可定位')).toBeTruthy();
+    expect(screen.queryByText('未找到元素，需要重绑')).toBeNull();
   });
 
   it('重绑把点选到的锚点写回草稿，不派发保存', async () => {

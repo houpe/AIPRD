@@ -2781,9 +2781,9 @@ button.agent-group-rescan-btn:hover:not(:disabled) {
   text-transform: none;
 }
 .agent-model-source-badge.live {
-  border-color: var(--green-border);
-  background: var(--green-bg);
-  color: var(--green);
+  border-color: var(--brand-weak);
+  background: var(--brand-soft);
+  color: var(--brand-text);
 }
 .agent-model-source-badge.fallback {
   min-height: auto;
