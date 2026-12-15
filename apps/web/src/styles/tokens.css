@@ -361,3 +361,23 @@
     --code-body-bg: #18181b;
   }
 }
+
+/* Readability floor (2026-12-15): the neutral quiet inks were below WCAG AA
+   on their own grounds in both themes (light soft #848484 ≈ 3.6:1, faint
+   #bdbdbd ≈ 1.8:1; dark soft #848484 ≈ 3.3:1, faint #5c5c5c ≈ 1.8:1). Lift
+   them app-wide while keeping the muted → soft → faint hierarchy. */
+html[data-theme='light'],
+html:not([data-theme]) {
+  --text-soft: #666666;
+  --text-faint: #6f6f6f;
+}
+html[data-theme='dark'] {
+  --text-soft: #b8b8b8;
+  --text-faint: #a6a6a6;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) {
+    --text-soft: #b8b8b8;
+    --text-faint: #a6a6a6;
+  }
+}

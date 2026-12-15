@@ -25,7 +25,7 @@ import {
 import {
   isTrustedConnectorCallbackOrigin,
   sortConnectorsForSearch,
-} from './EntryView';
+} from './connector-search';
 import {
   CONNECTOR_CALLBACK_MESSAGE_TYPE,
   notifyConnectorsChanged,

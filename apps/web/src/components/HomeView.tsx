@@ -8,6 +8,8 @@
 // textarea can live centered in the hero.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { HOME_COMPOSER_PROMPT_KEY, HOME_COMPOSER_SEED_EVENT, writeHomeComposerDraft } from './home-composer-seed';
+
 import { Dialog, DialogFooter, DialogTitle } from '@open-design/components';
 import type { StudioPresetId } from '@open-design/contracts/studio';
 import type {
@@ -358,7 +360,6 @@ const EMPTY_PROMPT_TEMPLATES: PromptTemplateSummary[] = [];
 // intentionally NOT persisted here — they reference live catalogue records /
 // File handles / a desktop auth token that cannot round-trip through JSON
 // safely.
-const HOME_COMPOSER_PROMPT_KEY = 'open-design:home-composer:prompt';
 const HOME_COMPOSER_DESIGN_SYSTEM_KEY = 'open-design:home-composer:design-system';
 const HOME_COMPOSER_DESIGN_SYSTEM_SCOPE_KEY = 'open-design:home-composer:design-system-scope';
 // The active type-chip + bound plugin (the "创作类型" + "示例提示词" pick) is a
@@ -386,34 +387,12 @@ interface HomeComposerChipDraft {
   explicitPick?: boolean;
   examplePick?: boolean;
 }
-// `EntryShell` keeps `HomeView` permanently mounted and toggles it with CSS
-// visibility instead of unmounting it on every Home/Community/... view
-// switch (unlike the EntryView<->ProjectView swap described above, which
-// still does a real unmount). The localStorage draft above is therefore
-// read only once, on the very first mount, and a later `seedHomeComposerPrompt`
-// call (from e.g. Community's "使用提示词"/Prompt button) has nothing left to
-// remount into — it writes the draft key but nobody re-reads it. Dispatch a
-// live event too so an already-mounted HomeView can pick up the seed
-// directly; the draft key stays as the true-cold-mount fallback.
-const HOME_COMPOSER_SEED_EVENT = 'open-design:home-composer:seed';
-
 function readHomeComposerDraft(key: string): string | null {
   if (typeof window === 'undefined') return null;
   try {
     return window.localStorage.getItem(key);
   } catch {
     return null;
-  }
-}
-
-function writeHomeComposerDraft(key: string, value: string | null): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (value) window.localStorage.setItem(key, value);
-    else window.localStorage.removeItem(key);
-  } catch {
-    // Storage unavailable (private mode / quota exceeded) — degrade silently to
-    // in-memory-only state; the composer still works for this session.
   }
 }
 
@@ -486,24 +465,8 @@ function clearHomeComposerDraft(): void {
   writeHomeComposerChipDraft(null);
 }
 
-/**
- * Seed the Home composer's prompt — used when another surface hands the user
- * into Home with a starting prompt (e.g. Community's "使用提示词"/Prompt
- * button). Writes the draft key (covers a true cold mount) AND dispatches a
- * live event (covers the common case where `HomeView` is already mounted and
- * just gets toggled visible — see the `HOME_COMPOSER_SEED_EVENT` note above).
- */
-export function seedHomeComposerPrompt(
-  prompt: string,
-  target: 'page' | 'dock' = 'page',
-): void {
-  if (target === 'page') writeHomeComposerDraft(HOME_COMPOSER_PROMPT_KEY, prompt);
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent(HOME_COMPOSER_SEED_EVENT, { detail: { prompt, target } }),
-    );
-  }
-}
+
+export { seedHomeComposerPrompt } from './home-composer-seed';
 
 export function HomeView({
   isActive = true,

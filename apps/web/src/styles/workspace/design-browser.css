@@ -28,6 +28,29 @@
   color: var(--text);
   overflow: hidden;
 }
+/* Dark theme: the global muted/faint tokens sit too close to the panel gray
+   on this chrome, washing out the icon buttons and labels. Lift them locally. */
+html[data-theme='dark'] .design-browser {
+  --text-muted: #d6d6d6;
+  --text-soft: #b8b8b8;
+  --text-faint: #a6a6a6;
+}
+
+/* Light theme: the global soft (#848484) and faint (#bdbdbd) tokens sit under
+   AA on the light chrome (#fafafa) — the address title, placeholders and menu
+   hints wash out. Darken them locally while keeping the muted → soft → faint
+   hierarchy. */
+html[data-theme='light'] .design-browser,
+html:not([data-theme]) .design-browser {
+  --text-soft: #676767;
+  --text-faint: #737373;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .design-browser {
+    --text-soft: #b8b8b8;
+    --text-faint: #a6a6a6;
+  }
+}
 
 /* ---- Chrome bar ---------------------------------------------------------- */
 .db-chrome {
@@ -1237,4 +1260,41 @@
   .db-reference-board {
     padding: 18px 20px 32px;
   }
+}
+
+/* ---- Browser zoom control ------------------------------------------------ */
+.db-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 2px;
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--bg-subtle) 55%, transparent);
+}
+.db-zoom .db-icon-btn {
+  width: 24px;
+  height: 24px;
+}
+.db-zoom-value {
+  all: unset;
+  min-width: 40px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: var(--radius-pill, 999px);
+  transition: color 120ms cubic-bezier(0.23, 1, 0.32, 1), background 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.db-zoom-value:hover {
+  color: var(--text);
+  background: var(--bg-fill-tertiary);
+}
+.db-zoom-value:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }

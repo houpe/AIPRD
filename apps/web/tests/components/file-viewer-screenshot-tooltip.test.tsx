@@ -23,6 +23,14 @@ vi.mock('../../src/runtime/exports', async () => {
 import { FileViewer } from '../../src/components/FileViewer';
 import { TooltipLayer } from '../../src/components/TooltipLayer';
 
+function toolMenuItem(testId: string): HTMLElement {
+  const existing = screen.queryByTestId(testId);
+  if (existing) return existing;
+  fireEvent.click(screen.getByTestId('viewer-toolbar-more-trigger'));
+  return screen.getByTestId(testId);
+}
+
+
 function htmlFile(): ProjectFile {
   return {
     name: 'workspace.html',
@@ -101,7 +109,7 @@ describe('FileViewer screenshot tooltip guard', () => {
       return node;
     };
 
-    const button = screen.getByTestId('edit-screenshot-to-chat-button');
+    const button = toolMenuItem('edit-screenshot-to-chat-button');
     fireEvent.pointerOver(button);
     // Probe that the guard can see something: the bubble is genuinely painted
     // while hovered, so the assertion after the capture is not vacuous.

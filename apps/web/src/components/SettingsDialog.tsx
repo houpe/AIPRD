@@ -212,6 +212,7 @@ import {
 import {
   applyAppearanceToDocument,
   resolveAccentColor,
+  resolveAppTheme,
 } from '../state/appearance';
 import { isAutosaveDraftOnlyChange } from '../App';
 import {
@@ -1555,6 +1556,7 @@ export function SettingsDialog({
   // Accent only — the theme is a constant now that the app ships light-only.
   const lastSavedAppearanceRef = useRef({
     accentColor: resolveAccentColor(initial.accentColor),
+    theme: resolveAppTheme(initial.theme),
   });
 
   useEffect(() => {
@@ -1570,8 +1572,9 @@ export function SettingsDialog({
   useEffect(() => {
     lastSavedAppearanceRef.current = {
       accentColor: resolveAccentColor(initial.accentColor),
+      theme: resolveAppTheme(initial.theme),
     };
-  }, [initial.accentColor]);
+  }, [initial.accentColor, initial.theme]);
 
   useEffect(() => {
     const previousInitial = previousInitialRef.current;
@@ -3376,6 +3379,7 @@ export function SettingsDialog({
           }
           lastSavedAppearanceRef.current = {
             accentColor: resolveAccentColor(persistedSnapshot.accentColor),
+            theme: resolveAppTheme(persistedSnapshot.theme),
           };
           // If a newer edit landed while the request was in flight,
           // leave the status as 'pending' so the next debounce tick
@@ -6017,6 +6021,30 @@ export function SettingsDialog({
                           {LOCALE_LABEL[code]} · {code}
                         </option>
                       ))}
+                    </select>
+                    <Icon name="chevron-down" size={14} />
+                  </label>
+                </div>
+              </div>
+
+              <div className="settings-general-block">
+                <div className="settings-general-field">
+                  <span className="settings-general-label">{t('entry.accountToggleTheme')}</span>
+                  <label className="settings-general-select">
+                    <select
+                      value={resolveAppTheme(cfg.theme)}
+                      aria-label={t('entry.accountToggleTheme')}
+                      onChange={(event) => {
+                        const next = resolveAppTheme(event.target.value as 'light' | 'dark');
+                        setCfg((current) => ({ ...current, theme: next }));
+                        applyAppearanceToDocument({
+                          accentColor: resolveAccentColor(cfg.accentColor),
+                          theme: next,
+                        });
+                      }}
+                    >
+                      <option value="light">{t('brandDetail.themeLight')}</option>
+                      <option value="dark">{t('brandDetail.themeDark')}</option>
                     </select>
                     <Icon name="chevron-down" size={14} />
                   </label>

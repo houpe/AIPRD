@@ -38,6 +38,9 @@ import { zhCN } from '../../src/i18n/locales/zh-CN';
 import { zhTW } from '../../src/i18n/locales/zh-TW';
 import { writeHomeGuideStage } from '../../src/components/home-hero/firstRunGuide';
 import { setHomeHeroPrompt } from '../helpers/home-hero-lexical';
+import { preloadTestLocales } from '../helpers/preload-locales';
+
+preloadTestLocales();
 
 const analyticsMocks = vi.hoisted(() => ({ track: vi.fn() }));
 

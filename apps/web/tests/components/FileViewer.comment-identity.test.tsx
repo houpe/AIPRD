@@ -6,6 +6,14 @@ import { AMR_LOGIN_STATUS_EVENT } from '../../src/components/amrLoginPolling';
 import { advanceWorkspaceAccountGeneration, resetWorkspaceAccountGeneration } from '../../src/collab/workspace-identity';
 import type { PreviewComment, ProjectFile } from '../../src/types';
 
+function toolMenuItem(testId: string): HTMLElement {
+  const existing = screen.queryByTestId(testId);
+  if (existing) return existing;
+  fireEvent.click(screen.getByTestId('viewer-toolbar-more-trigger'));
+  return screen.getByTestId(testId);
+}
+
+
 const file: ProjectFile = { name: 'index.html', path: 'index.html', type: 'file', size: 100, mtime: 1, kind: 'html', mime: 'text/html' };
 const comment: PreviewComment = {
   id: 'public', projectId: 'p', conversationId: 'c', filePath: file.name,
@@ -46,7 +54,7 @@ it.each([
   'matches saved and active pins to the sidebar avatar grapheme for $authorKind $name', async ({ name, initial, authorKind }) => {
   stubAccount(async () => account('other'));
   render(tree([{ ...comment, authorKind, authorMemberId: 'member-author', authorDisplayName: name }]));
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   const row = await screen.findByTestId('comment-side-item');
   expect(row.querySelector('.comment-side-avatar')).toHaveTextContent(initial);
   const swatch = commentAuthorAvatarColor(comment.authorKey!);
@@ -65,7 +73,7 @@ for (const authorKind of ['user', 'member'] as const) {
   it(`keeps ${authorKind} pins and avatars on the shared fallback when authorKey is missing`, async () => {
     stubAccount(async () => account('other'));
     render(tree([{ ...comment, authorKind, authorKey: undefined, authorMemberId: 'not-a-color-key' }]));
-    fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+    fireEvent.click(toolMenuItem('comment-panel-toggle'));
     const row = await screen.findByTestId('comment-side-item');
     const swatch = commentAuthorAvatarColor('');
     expect(row.querySelector('.comment-side-avatar')).toHaveStyle({ background: swatch.bg, color: swatch.fg });
@@ -79,8 +87,8 @@ it('3650: keeps self public feedback visible but excludes it from external unrea
   render(tree([comment]));
   await act(async () => { await Promise.resolve(); });
   expect(screen.queryByTestId('comment-unread-dot')).toBeNull();
-  expect(screen.getByTestId('comment-panel-toggle')).toHaveAttribute('aria-label', 'Comments (1)');
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  expect(toolMenuItem('comment-panel-toggle')).toHaveAttribute('aria-label', 'Comments (1)');
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   expect(await screen.findByTestId('comment-side-item')).toHaveTextContent(comment.note);
 });
 
@@ -88,7 +96,7 @@ it('3650: another author stays unread alongside a visible self comment', async (
   stubAccount(async () => account('self'));
   render(tree([comment, { ...comment, id: 'other', elementId: 'other', authorAppUserId: 'other' }]));
   expect(await screen.findByTestId('comment-unread-dot')).toBeVisible();
-  expect(screen.getByTestId('comment-panel-toggle')).toHaveAttribute('aria-label', 'Comments (2)');
+  expect(toolMenuItem('comment-panel-toggle')).toHaveAttribute('aria-label', 'Comments (2)');
 });
 
 it.each(['other', '', undefined])('3650: same name/color and unknown author id (%s) do not establish self identity', async id => {

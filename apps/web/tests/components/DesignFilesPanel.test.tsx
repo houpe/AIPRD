@@ -583,7 +583,7 @@ describe("DesignFilesPanel page thumbnails", () => {
   });
   afterEach(() => cleanup());
 
-  it("does not fetch or iframe large HTML files for the Design Files thumbnail", () => {
+  it("loads large HTML thumbnails from the project URL without inlining srcdoc", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const { container } = renderPanel([
@@ -596,10 +596,11 @@ describe("DesignFilesPanel page thumbnails", () => {
     ]);
 
     expect(fetchMock).not.toHaveBeenCalled();
-    // Over the inline cap the card thumb never URL-loads the iframe; it falls
-    // back to the glyph placeholder.
-    expect(container.querySelector(".df-card-thumb iframe")).toBeNull();
-    expect(container.querySelector(".df-preview-placeholder")?.textContent).toContain("⟨⟩");
+    const frame = container.querySelector<HTMLIFrameElement>(".df-card-thumb iframe");
+    expect(frame).not.toBeNull();
+    expect(frame?.getAttribute("src")).toContain("large.html");
+    expect(frame?.getAttribute("srcdoc")).toBeNull();
+    expect(container.querySelector(".df-preview-placeholder")).toBeNull();
   });
 
   it("builds small HTML thumbnails asynchronously without URL-loading the iframe first", async () => {

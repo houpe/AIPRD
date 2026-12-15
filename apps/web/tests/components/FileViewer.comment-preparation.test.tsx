@@ -5,6 +5,14 @@ import { buildWorkspacePermissions, buildWorkspaceSeatSummary, type WorkspaceCol
 import { FileViewer } from '../../src/components/FileViewer';
 import { invalidateHtmlSourceSnapshotProject } from '../../src/components/html-source-snapshot-cache';
 import { CollabProvider, type CollabContextValue } from '../../src/collab/collab-context';
+
+function toolMenuItem(testId: string): HTMLElement {
+  const existing = screen.queryByTestId(testId);
+  if (existing) return existing;
+  fireEvent.click(screen.getByTestId('viewer-toolbar-more-trigger'));
+  return screen.getByTestId(testId);
+}
+
 const source = '<html><body><h2>Authored target</h2></body></html>';
 const context: WorkspaceCollabContext = {
   workspaceId: 'ws', workspaceType: 'team', workspaceMemberId: 'owner', role: 'owner',
@@ -53,11 +61,12 @@ it.each([false, true])('viewing and enabling comments has no preparation dialog,
   expect(screen.queryByTestId('comment-identity-preparation')).toBeNull();
   expect(screen.queryByTestId('comment-identity-revalidate')).toBeNull();
   expect(screen.queryByRole('button', { name: /Prepare static comments/ })).toBeNull();
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
-  expect(screen.getByTestId('comment-panel-toggle')).toHaveAttribute('aria-pressed', 'true');
+  const versionReadsBefore = fetcher.mock.calls.filter(([url]) => String(url).includes('/versions')).length;
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
+  expect(toolMenuItem('comment-panel-toggle')).toHaveAttribute('aria-pressed', 'true');
   expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(writes).not.toHaveBeenCalled();
-  expect(fetcher.mock.calls.some(([url]) => String(url).includes('/versions'))).toBe(false);
+  expect(fetcher.mock.calls.filter(([url]) => String(url).includes('/versions')).length).toBe(versionReadsBefore);
 });
 
 it('one share click publishes without preparation even when the obsolete preparation/version endpoints would fail', async () => {

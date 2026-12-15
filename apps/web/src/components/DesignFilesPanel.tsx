@@ -2081,8 +2081,9 @@ const PAGE_THUMB_LAYOUT_HEIGHT = Math.round(PAGE_THUMB_LAYOUT_WIDTH * (9 / 16));
 
 // The HTML page thumbnail: fetch + buildSrcdoc (guarded by the inline size
 // cap), rendered through the #5517 reference's fixed-layout iframe scaled to
-// the card width. While no srcdoc is available (too large, still fetching, or
-// fetch failed) the glyph placeholder shows instead of URL-loading the iframe.
+// the card width. Files over the inline cap load straight from their project
+// URL instead of inlining multi-MB srcdoc; the glyph placeholder only shows
+// while a small file is still fetching or its fetch failed.
 function HtmlCardThumbnail({
   projectId,
   file,
@@ -2240,9 +2241,27 @@ function HtmlCardThumbnail({
     return () => observer.disconnect();
   }, []);
 
+  const frameStyle = {
+    width: PAGE_THUMB_LAYOUT_WIDTH,
+    height: PAGE_THUMB_LAYOUT_HEIGHT,
+    ...(scale
+      ? {
+          transform: `scale(${scale})`,
+          transformOrigin: '0 0',
+        }
+      : {}),
+  };
   return (
     <div ref={hostRef} className="df-thumb-scale-host">
-      {tooLargeForThumbnail || srcDoc === null ? (
+      {tooLargeForThumbnail ? (
+        <iframe
+          title={file.name}
+          src={appendResourceQuery(url, `v=${Math.round(file.mtime)}`)}
+          sandbox="allow-scripts allow-downloads"
+          loading="lazy"
+          style={frameStyle}
+        />
+      ) : srcDoc === null ? (
         <FilePreviewPlaceholder file={file} />
       ) : (
         <iframe
@@ -2250,16 +2269,7 @@ function HtmlCardThumbnail({
           srcDoc={srcDoc}
           sandbox="allow-scripts allow-downloads"
           loading="lazy"
-          style={{
-            width: PAGE_THUMB_LAYOUT_WIDTH,
-            height: PAGE_THUMB_LAYOUT_HEIGHT,
-            ...(scale
-              ? {
-                  transform: `scale(${scale})`,
-                  transformOrigin: '0 0',
-                }
-              : {}),
-          }}
+          style={frameStyle}
         />
       )}
     </div>

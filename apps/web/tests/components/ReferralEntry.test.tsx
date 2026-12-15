@@ -4,6 +4,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { getReferralEntryCopy } from '../../src/components/referral-entry-copy';
 import { I18nProvider, LOCALES } from '../../src/i18n';
 import { ReferralEntry, ReferralEntryProvider } from '../../src/components/ReferralEntry';
+import { preloadTestLocales } from '../helpers/preload-locales';
+
+preloadTestLocales();
 
 const track = vi.hoisted(() => vi.fn());
 vi.mock('../../src/analytics/provider', () => ({ useAnalytics: () => ({ track }) }));

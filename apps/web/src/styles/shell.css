@@ -2563,6 +2563,14 @@ a.avatar-item:visited {
 .split:has(.split-chat-slot:not(.split-chat-slot-hidden)) > .workspace {
   border-left: 1px solid var(--outline);
 }
+html[data-theme='dark'] .split:has(.split-chat-slot:not(.split-chat-slot-hidden)) > .workspace {
+  border-left-color: var(--border-soft);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .split:has(.split-chat-slot:not(.split-chat-slot-hidden)) > .workspace {
+    border-left-color: var(--border-soft);
+  }
+}
 .split-resize-handle::before {
   content: "";
   position: absolute;

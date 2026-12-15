@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   CUSTOM_MODEL_SENTINEL,
+  formatAgentModelLabel,
   isCustomModel,
   modelVersionLabel,
   orderModelOptionsByAvailability,
@@ -21,6 +22,20 @@ function renderOptions(models: AgentModelOption[]): string {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+describe('formatAgentModelLabel', () => {
+  it('hides the magpie /auto/ routing segment from displayed labels', () => {
+    expect(
+      formatAgentModelLabel(
+        { id: 'magpie/auto/deepseek-v4.1-flash-1017', label: 'magpie/auto/deepseek-v4.1-flash-1017' },
+        false,
+      ),
+    ).toBe('magpie/deepseek-v4.1-flash-1017');
+    expect(modelVersionLabel('magpie/auto/glm-5.4', 'magpie/auto/glm-5.4')).toBe(
+      'magpie/glm-5.4',
+    );
+  });
 });
 
 describe('modelVersionLabel', () => {

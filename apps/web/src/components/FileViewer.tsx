@@ -17427,15 +17427,6 @@ function HtmlViewer({
             }}
             onView={activateOneprdTool}
           />
-          {showPreviewToolbarControls ? (
-            <span className="viewer-preview-toolbar-inline">
-              <PreviewViewportControls
-                viewport={previewViewport}
-                onViewport={setPreviewViewport}
-                t={t}
-              />
-            </span>
-          ) : null}
           {showPreviewToolbarControls && showDeckNavigation && !showDeckFloatingNav ? (
             <span
               className="deck-nav viewer-deck-nav-inline"
@@ -17480,36 +17471,6 @@ function HtmlViewer({
         <div className="viewer-toolbar-actions">
           {showPreviewToolbarControls ? (
             <div className="viewer-toolbar-inline-actions">
-              {mode === 'preview' ? (
-                <button
-                  type="button"
-                  className="viewer-action viewer-action-icon od-tooltip"
-                  data-testid="edit-screenshot-to-chat-button"
-                  data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.editScreenshotToChat')}
-                  data-tooltip-placement="bottom"
-                  title={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.editScreenshotToChat')}
-                  aria-label={t('fileViewer.editScreenshotToChat')}
-                  disabled={viewerOnly}
-                  onClick={() => void handleScreenshotToChat()}
-                >
-                  <RemixIcon name="camera-line" size={15} />
-                </button>
-              ) : null}
-              <div className="artifact-tool-menu-anchor">
-                <button
-                  type="button"
-                  className={`viewer-action viewer-action-icon viewer-comment-toggle od-tooltip${boardMode && !commentCreateMode && boardTool === 'inspect' ? ' active' : ''}`}
-                  data-testid="board-mode-toggle"
-                  data-tooltip={t('fileViewer.comment')}
-                  data-tooltip-placement="bottom"
-                  title={t('fileViewer.comment')}
-                  aria-label={t('fileViewer.comment')}
-                  aria-pressed={boardMode && !commentCreateMode && boardTool === 'inspect'}
-                  onClick={activateCommentTool}
-                >
-                  <RemixIcon name="chat-new-line" size={15} />
-                </button>
-              </div>
               <button
                 className={`viewer-action viewer-action-icon od-tooltip${drawOverlayOpen ? ' active' : ''}`}
                 type="button"
@@ -17539,72 +17500,66 @@ function HtmlViewer({
               >
                 <RemixIcon name="edit-line" size={15} />
               </button>
-              <span className="viewer-toolbar-tool-divider" aria-hidden />
+            </div>
+          ) : null}
+          {showPreviewToolbarControls && source !== null && mode === 'preview' ? (
+            <div className="zoom-menu viewer-toolbar-zoom" ref={zoomMenuRef}>
               <button
-                ref={commentPanelToggleRef}
                 type="button"
-                className={`viewer-action viewer-comment-count-trigger viewer-comment-toggle od-tooltip${boardMode && commentCreateMode ? ' active' : ''}`}
-                data-testid="comment-panel-toggle"
-                data-tooltip={t('chat.tabComments')}
+                className="viewer-action zoom-trigger od-tooltip"
+                aria-haspopup="menu"
+                aria-expanded={zoomMenuOpen}
+                title={t('fileViewer.resetZoom')}
+                data-tooltip={t('fileViewer.resetZoom')}
                 data-tooltip-placement="bottom"
-                title={t('chat.tabComments')}
-                aria-label={`${t('chat.tabComments')} (${visibleSideComments.length})`}
-                aria-pressed={boardMode && commentCreateMode}
-                onClick={(event) => activateCommentCreateTool(event.currentTarget)}
+                onClick={() => {
+                  fireArtifactToolbarClick('zoom_level_dropdown');
+                  setZoomMenuOpen((v) => !v);
+                }}
               >
-                <RemixIcon name="message-3-line" size={15} />
-                <span className="viewer-comment-count" aria-hidden>{visibleSideComments.length}</span>
-                {!commentPanelOpen && hasUnreadSideComments ? <span data-testid="comment-unread-dot" aria-hidden style={{ background: 'var(--red)', borderRadius: '50%', height: 7, width: 7, position: 'absolute', right: 2, top: 2 }} /> : null}
+                <span style={{ fontVariantNumeric: 'tabular-nums' }}>{previewZoomText}</span>
               </button>
-              {source !== null && mode === 'preview' ? (
-                <div className="zoom-menu viewer-toolbar-zoom" ref={zoomMenuRef}>
-                  <button
-                    type="button"
-                    className="viewer-action zoom-trigger od-tooltip"
-                    aria-haspopup="menu"
-                    aria-expanded={zoomMenuOpen}
-                    title={t('fileViewer.resetZoom')}
-                    data-tooltip={t('fileViewer.resetZoom')}
-                    data-tooltip-placement="bottom"
-                    onClick={() => {
-                      fireArtifactToolbarClick('zoom_level_dropdown');
-                      setZoomMenuOpen((v) => !v);
-                    }}
-                  >
-                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>{previewZoomText}</span>
-                  </button>
-                  {zoomMenuOpen ? (
-                    <div className="zoom-menu-popover" role="menu">
-                      {[50, 75, 100, 125, 150, 200].map((level) => (
-                        <button
-                          key={level}
-                          type="button"
-                          className={`zoom-menu-item${zoomLevelActive(level) ? ' active' : ''}`}
-                          role="menuitem"
-                          onClick={() => {
-                            setPreviewZoomCached(fileViewportKey, level, 'manual');
-                            setZoomMode('manual');
-                            setZoom(level);
-                            setZoomMenuOpen(false);
-                          }}
-                        >
-                          <span style={{ fontVariantNumeric: 'tabular-nums' }}>{level}%</span>
-                          {zoomLevelActive(level) ? (
-                            <Icon name="check" size={13} />
-                          ) : null}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
+              {zoomMenuOpen ? (
+                <div className="zoom-menu-popover" role="menu">
+                  {[50, 75, 100, 125, 150, 200].map((level) => (
+                    <button
+                      key={level}
+                      type="button"
+                      className={`zoom-menu-item${zoomLevelActive(level) ? ' active' : ''}`}
+                      role="menuitem"
+                      onClick={() => {
+                        setPreviewZoomCached(fileViewportKey, level, 'manual');
+                        setZoomMode('manual');
+                        setZoom(level);
+                        setZoomMenuOpen(false);
+                      }}
+                    >
+                      <span style={{ fontVariantNumeric: 'tabular-nums' }}>{level}%</span>
+                      {zoomLevelActive(level) ? (
+                        <Icon name="check" size={13} />
+                      ) : null}
+                    </button>
+                  ))}
                 </div>
               ) : null}
             </div>
           ) : null}
+          {showPreviewToolbarControls ? (
+            <span className="viewer-preview-toolbar-inline">
+              <PreviewViewportControls
+                viewport={previewViewport}
+                onViewport={setPreviewViewport}
+                t={t}
+              />
+            </span>
+          ) : null}
+
           <div className="viewer-toolbar-more" ref={toolbarMoreRef}>
             <button
               ref={toolbarMoreTriggerRef}
               type="button"
               className="viewer-action viewer-action-icon od-tooltip"
+              data-testid="viewer-toolbar-more-trigger"
               aria-label={t('nextStep.more')}
               aria-haspopup="menu"
               aria-expanded={toolbarMoreOpen}
@@ -17614,6 +17569,7 @@ function HtmlViewer({
               onClick={() => setToolbarMoreOpen((value) => !value)}
             >
               <RemixIcon name="more-2-line" size={16} />
+              {!commentPanelOpen && hasUnreadSideComments ? <span data-testid="comment-unread-dot" aria-hidden style={{ background: 'var(--red)', borderRadius: '50%', height: 7, width: 7, position: 'absolute', right: 2, top: 2 }} /> : null}
             </button>
             {toolbarMoreOpen ? (
               <div className="viewer-toolbar-more-menu" role="menu">
@@ -17688,10 +17644,34 @@ function HtmlViewer({
                         </button>
                       </>
                     ) : null}
+                    {mode === 'preview' ? (
+                      <button
+                        type="button"
+                        className="viewer-toolbar-more-item od-tooltip"
+                        role="menuitem"
+                        data-testid="edit-screenshot-to-chat-button"
+                        disabled={viewerOnly}
+                        data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.editScreenshotToChat')}
+                        data-tooltip-placement="bottom"
+                        title={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.editScreenshotToChat')}
+                        aria-label={t('fileViewer.editScreenshotToChat')}
+                        onClick={() => {
+                          if (viewerOnly) return;
+                          void handleScreenshotToChat();
+                          setToolbarMoreOpen(false);
+                        }}
+                      >
+                        <RemixIcon name="camera-line" size={15} />
+                        <span>{t('fileViewer.editScreenshotToChat')}</span>
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className={`viewer-toolbar-more-item${boardMode && !commentCreateMode && boardTool === 'inspect' ? ' active' : ''}`}
                       role="menuitem"
+                      data-testid="board-mode-toggle"
+                      aria-label={t('fileViewer.comment')}
+                      aria-pressed={boardMode && !commentCreateMode && boardTool === 'inspect'}
                       onClick={() => {
                         activateCommentTool();
                         setToolbarMoreOpen(false);
@@ -17738,9 +17718,13 @@ function HtmlViewer({
                       <span>{oneprdText.panelTitle}</span>
                     </button>
                     <button
+                      ref={commentPanelToggleRef}
                       type="button"
                       className={`viewer-toolbar-more-item${boardMode && commentCreateMode ? ' active' : ''}`}
                       role="menuitem"
+                      data-testid="comment-panel-toggle"
+                      aria-label={`${t('chat.tabComments')} (${visibleSideComments.length})`}
+                      aria-pressed={boardMode && commentCreateMode}
                       onClick={() => {
                         activateCommentCreateTool(toolbarMoreTriggerRef.current);
                         setToolbarMoreOpen(false);

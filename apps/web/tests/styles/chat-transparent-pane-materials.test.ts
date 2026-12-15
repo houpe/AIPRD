@@ -119,7 +119,7 @@ describe('composer shell is one opaque floating card (styles/viewer/routines.css
   it('reads the floating-card ground and soft edge at the xl radius, with no shadow', () => {
     expectFloatingCard(shell);
     expect(value(shell, 'border-color')).toBe('var(--chat-border-soft)');
-    expect(value(shell, 'border-radius')).toBe('var(--chat-radius-xl)');
+    expect(value(shell, 'border-radius')).toBe('calc(var(--radius-xl) + var(--radius-large))');
     expect(value(shell, 'box-shadow')).toBe('none');
   });
 

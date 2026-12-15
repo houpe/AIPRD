@@ -9427,3 +9427,10 @@ html:not([data-theme]) .entry-nav-rail__panel {
     0 1px 1px rgb(0 0 0 / 8%),
     inset 0 0 0 1px color-mix(in srgb, var(--border) 42%, transparent);
 }
+html[data-theme='dark'] .entry-nav-rail__panel {
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bg-app) 92%, #8a7a5c);
+  box-shadow:
+    0 1px 1px rgb(0 0 0 / 30%),
+    inset 0 0 0 1px color-mix(in srgb, var(--border) 38%, transparent);
+}

@@ -5,6 +5,14 @@ import { CollabProvider, type CollabContextValue } from '../../src/collab/collab
 import { FileViewer } from '../../src/components/FileViewer';
 import type { PreviewComment, ProjectFile } from '../../src/types';
 
+function toolMenuItem(testId: string): HTMLElement {
+  const existing = screen.queryByTestId(testId);
+  if (existing) return existing;
+  fireEvent.click(screen.getByTestId('viewer-toolbar-more-trigger'));
+  return screen.getByTestId(testId);
+}
+
+
 const personal: CollabContextValue = {
   workspaceContext: null, workspaceContextLoading: false, enabled: false,
   member: null, present: [], publishedVersion: null, syncState: 'synced', viewerOnly: false,
@@ -39,7 +47,7 @@ async function setup(transport: 'url' | 'srcdoc' = 'url', enabled = false, comme
   // Model bridge readiness only from the currently committed URL document.
   expect(frame).toHaveAttribute('data-od-render-mode', transport === 'url' ? 'url-load' : 'srcdoc');
   if (transport === 'url') await dispatch({ type: 'od:url-selection-bridge-ready', href: frame.src });
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   expect(screen.getByTestId('artifact-preview-frame')).toBe(frame);
   const target = { ...comment, position: { x: 57, y: 1801, width: 193, height: 29 } };
   return { view, frame, post, dispatch, target };
@@ -131,7 +139,7 @@ it('Personal: preserves legacy row selection without adding a live-locate reques
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
   const legacy = { ...comment, elementId: 'legacy', selector: 'p' };
   render(tree(file, html, [legacy]));
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   const frame = screen.getByTestId('artifact-preview-frame') as HTMLIFrameElement;
   const post = vi.spyOn(frame.contentWindow!, 'postMessage');
   fireEvent.click(screen.getByTestId('comment-side-item'));
@@ -263,7 +271,7 @@ it('Personal: file/project changes clear loss and reject the old request while t
   await dispatch({ type: 'od:comment-location-missing', requestId: old.requestId });
   expect(screen.queryByTestId('comment-location-unavailable')).toBeNull();
   view.rerender(tree());
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   fireEvent.click(screen.getByTestId('comment-side-item'));
   expect(screen.queryByTestId('comment-location-unavailable')).toBeNull();
   view.rerender(<CollabProvider value={personal}>

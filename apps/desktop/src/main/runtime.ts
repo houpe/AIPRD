@@ -3033,7 +3033,13 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions): Prom
         pendingUrl = null;
         const nextPetUrl = desktopPetUrl(url);
         if (!petWindow.isDestroyed() && nextPetUrl !== currentPetUrl) {
-          await petWindow.loadURL(nextPetUrl);
+          // The pet window is optional; a bad pet URL must never block revealing
+          // the main window (ERR_TOO_MANY_REDIRECTS left users on the splash).
+          try {
+            await petWindow.loadURL(nextPetUrl);
+          } catch (error) {
+            console.warn("[open-design desktop] pet window failed to load", error);
+          }
           currentPetUrl = nextPetUrl;
         }
         if (!revealed) {

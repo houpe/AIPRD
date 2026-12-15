@@ -128,6 +128,18 @@ test('opencode args pass model-supported variants without changing the default a
   assert.equal(withModel.includes('--model'), false);
 });
 
+test('opencode keeps live model ids that carry bracketed context suffixes', () => {
+  const parsed = parseOpenCodeModels([
+    'magpie/zhipu/glm-5.3-flash',
+    'magpie/zhipu/glm-5.3[1M]',
+  ].join('\n'));
+  assert.deepEqual(parsed?.map((model) => model.id), [
+    'default',
+    'magpie/zhipu/glm-5.3-flash',
+    'magpie/zhipu/glm-5.3[1M]',
+  ]);
+});
+
 test('opencode parses live verbose variant metadata and only forwards variants advertised for that model', () => {
   const previous = getRememberedLiveModels('opencode');
   const parsed = parseOpenCodeModels([

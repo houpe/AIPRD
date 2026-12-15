@@ -52,6 +52,8 @@ export interface LauncherContext {
   createSketch?: () => void;
   /** Create a new Markdown document in the current Design Files directory. */
   createDocument?: () => void;
+  /** Open the "copy page" dialog (capture an existing site as an editable HTML page). */
+  copyPage?: () => void;
   /** Open the Design Files upload picker. */
   uploadDesignFiles?: () => void;
 }
@@ -146,6 +148,18 @@ export function buildLauncherActions(ctx: LauncherContext): LauncherAction[] {
       descriptionKey: 'designFiles.newDocumentTitle',
       run: (runCtx) => {
         runCtx.createDocument?.();
+      },
+    });
+  }
+  if (ctx.copyPage) {
+    actions.push({
+      id: 'copy-page',
+      iconName: 'copy',
+      labelKey: 'workspace.copyPage',
+      descriptionKey: 'workspace.copyPageDescription',
+      // Opens the URL dialog; the browser tab + capture are wired by FileWorkspace.
+      run: (runCtx) => {
+        runCtx.copyPage?.();
       },
     });
   }

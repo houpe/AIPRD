@@ -19,6 +19,14 @@ import { TEAM_PROJECTS_CHANGED_EVENT } from '../../src/collab/useWorkspaceContex
 import { PROJECT_SHARE_HISTORY_CHANGED_EVENT } from '../../src/components/share/share-publication-events';
 import type { ProjectFile } from '../../src/types';
 
+function toolMenuItem(testId: string): HTMLElement {
+  const existing = screen.queryByTestId(testId);
+  if (existing) return existing;
+  fireEvent.click(screen.getByTestId('viewer-toolbar-more-trigger'));
+  return screen.getByTestId(testId);
+}
+
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -473,7 +481,7 @@ it('K3 re-reads remote stop/resume on the still-mounted Owner comment rail, but 
   });
   vi.stubGlobal('fetch', fetchMock);
   renderViewer(teamContext());
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   expect(await screen.findByTestId('comment-side-panel')).toBeTruthy();
   await waitFor(() => expect(syncReads).toEqual([false]));
   fireEvent.click(toolbarAction('Share'));

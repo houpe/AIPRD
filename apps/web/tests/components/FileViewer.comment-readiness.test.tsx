@@ -5,6 +5,14 @@ import { CollabProvider, type CollabContextValue } from '../../src/collab/collab
 import { FileViewer } from '../../src/components/FileViewer';
 import type { PreviewComment, ProjectFile } from '../../src/types';
 
+function toolMenuItem(testId: string): HTMLElement {
+  const existing = screen.queryByTestId(testId);
+  if (existing) return existing;
+  fireEvent.click(screen.getByTestId('viewer-toolbar-more-trigger'));
+  return screen.getByTestId(testId);
+}
+
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it('does not persist lost anchors before this preview reports its targets (OPEND-3516)', async () => {
@@ -29,7 +37,7 @@ it('does not persist lost anchors before this preview reports its targets (OPEND
     <FileViewer projectId="p" projectKind="prototype" file={file} liveHtml={html} previewComments={[comment]} />
   </CollabProvider>;
   const view = render(tree('<html><body><h2 data-od-id="hero">Hero</h2></body></html>'));
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   expect(onLostAnchors).not.toHaveBeenCalled();
   const frame = screen.getByTestId('artifact-preview-frame') as HTMLIFrameElement;
   await act(async () => { window.dispatchEvent(new MessageEvent('message', {
@@ -61,7 +69,7 @@ it('OPEND-3604 only acknowledges displayed rows after a successful load, includi
   const other = {...a,id:'other',filePath:'b.html',createdAt:50};
   const tree = (state:'loading'|'error'|'success', comments:PreviewComment[]) => <FileViewer projectId="p" projectKind="prototype" file={file} liveHtml="<h2>Fixture</h2>" previewComments={comments} previewCommentsState={state}/>;
   const view=render(tree('loading',[a,other]));
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,35));});expect(writes).toEqual([]);
   view.rerender(tree('error',[a,other]));
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,35));});expect(writes).toEqual([]);

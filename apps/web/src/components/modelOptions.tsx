@@ -12,6 +12,12 @@ import {
   MODEL_CAPABILITY_TAG_LABEL_KEYS,
 } from './modelCapabilityTags';
 
+/** Hide magpie's `/auto/` routing segment (e.g. `magpie/auto/x` → `magpie/x`)
+ *  in display text only; the selected model id keeps the full route. */
+function stripAutoRoute(text: string): string {
+  return text.replace('/auto/', '/');
+}
+
 export function formatAgentModelLabel(
   option: { id: string; label?: string | null },
   isJa: boolean,
@@ -20,7 +26,7 @@ export function formatAgentModelLabel(
   if (isJa && option.id === 'default' && (!option.label || option.label === 'Default (CLI config)')) {
     return 'デフォルト（CLI 設定）';
   }
-  return raw;
+  return stripAutoRoute(raw);
 }
 
 export function renderModelOptions(models: AgentModelOption[]) {
@@ -129,7 +135,7 @@ export function modelVersionLabel(
   id: string,
   label?: string | null,
 ): string {
-  const text = label ?? id;
+  const text = stripAutoRoute(label ?? id);
   const { key } = modelCompany(id);
   if (!Object.prototype.hasOwnProperty.call(MODEL_COMPANY_NAMES, key)) return text;
   const prefix = `${key}-`;

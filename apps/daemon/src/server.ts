@@ -3305,6 +3305,10 @@ export async function startServer({
   // exactly the incidents it was built for, and silently: the uploader reports
   // `res.ok` and the export continues without the evidence.
   app.use(CHAT_SCROLL_FORENSICS_PATH, chatScrollForensicsBodyParser);
+  // 拷贝页面 (copied-pages) writes a cloned DOM with computed styles inlined;
+  // a dense SPA page (jt.ztocc.com) runs 6-7mb, past the global 4mb ceiling
+  // and into a silent 413. Give this one write route a dedicated limit.
+  app.post('/api/projects/:id/files', express.json({ limit: '32mb' }));
   app.use(express.json({ limit: '4mb', verify: captureJsonBodySize }));
   const projectPreviewScopes = createProjectPreviewScopeRegistry();
 

@@ -37,6 +37,14 @@ vi.mock('../../src/collab/useWorkspaceContext', async (importOriginal) => {
 
 import { FileViewer } from '../../src/components/FileViewer';
 
+function toolMenuItem(testId: string): HTMLElement {
+  const existing = screen.queryByTestId(testId);
+  if (existing) return existing;
+  fireEvent.click(screen.getByTestId('viewer-toolbar-more-trigger'));
+  return screen.getByTestId(testId);
+}
+
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -93,6 +101,7 @@ function fetchServing(bytes: { current: string }) {
 }
 
 async function enterCommentMode(): Promise<void> {
+  if (!screen.queryByTestId('board-mode-toggle')) fireEvent.click(screen.getByTestId('viewer-toolbar-more-trigger'));
   const toggle = await screen.findByTestId('board-mode-toggle');
   await act(async () => {
     fireEvent.click(toggle);

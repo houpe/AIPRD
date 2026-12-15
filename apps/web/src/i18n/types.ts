@@ -276,6 +276,10 @@ export interface Dict {
   'designBrowser.openExternal': string;
   'designBrowser.downloadPage': string;
   'designBrowser.downloadPageBusy': string;
+  'designBrowser.zoomLabel': string;
+  'designBrowser.zoomIn': string;
+  'designBrowser.zoomOut': string;
+  'designBrowser.zoomReset': string;
   'designBrowser.clearHistory': string;
   'designBrowser.clearCookies': string;
   'designBrowser.clearAllData': string;
@@ -3897,6 +3901,12 @@ export interface Dict {
   'workspace.newBrowser': string;
   'workspace.newBrowserDescription': string;
   'workspace.newSketchDescription': string;
+  'workspace.copyPage': string;
+  'workspace.copyPageDescription': string;
+  'workspace.copyPageFailed': string;
+  'workspace.copyPageSaved': string;
+  'workspace.copyPageStarting': string;
+  'workspace.copyPageDesktopOnly': string;
   'workspace.terminalStarting': string;
   'workspace.terminalStartingDescription': string;
   'workspace.terminalSessionEnded': string;

@@ -2489,7 +2489,9 @@
      Dark and reduced transparency follow the tokens; nothing here overrides
      them per appearance. */
   border-color: var(--chat-border-soft);
-  border-radius: var(--chat-radius-xl);
+  /* 24px (16 + 8 on the shared scale): rounder than the 16px card step so the
+     floating composer reads as a soft capsule rather than a boxy card. */
+  border-radius: calc(var(--radius-xl) + var(--radius-large));
   background: var(--chat-floating-card-bg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -2788,6 +2790,32 @@
   background: var(--composer-send-bg);
   color: var(--composer-send-fg);
   box-shadow: none;
+}
+/* Running / preparing: the composer's brand-blue send disc turns into a dark
+   ground so the green matrix loader actually reads as "working" instead of
+   green-on-light-blue. Flat dark in both themes; a soft green ring marks the
+   active run without changing the button's 32px box. */
+.app .composer-send.stop,
+.chat-skin .composer-send.stop,
+.chat-composer-fixed-layer .composer-send.stop {
+  --composer-send-bg: #202020;
+  --composer-send-fg: #ffffff;
+  background: #202020;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #00ff08 30%, transparent);
+}
+.app .composer-send.stop:hover,
+.app .composer-send.stop:active,
+.chat-skin .composer-send.stop:hover,
+.chat-skin .composer-send.stop:active,
+.chat-composer-fixed-layer .composer-send.stop:hover,
+.chat-composer-fixed-layer .composer-send.stop:active,
+.composer-send.stop.admission-pending:disabled {
+  background: #202020;
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #00ff08 30%, transparent);
+  opacity: 1;
 }
 /* Hover stays `:not(.stop)`: only the SEND disc lifts toward its glyph colour.
    The executing button keeps its ground flat on hover — Group 2147224570.svg
@@ -4474,6 +4502,22 @@ body.od-quick-switcher-open .chat-composer-fixed-layer .composer-send:disabled {
   --ws-font-sm: 12px;
   --ws-font-md: 13px;
   --ws-font-lg: 14px;
+}
+/* Dark theme: the warm light mixes above lift --ws-muted into a mid gray that
+   washes out muted tab labels; keep the ladder on dark tokens instead. */
+html[data-theme='dark'] .workspace-shell:has(.split) {
+  --ws-canvas: var(--bg-app);
+  --ws-surface: var(--bg-panel);
+  --ws-muted: var(--bg-subtle);
+  --ws-line: var(--border);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .workspace-shell:has(.split) {
+    --ws-canvas: var(--bg-app);
+    --ws-surface: var(--bg-panel);
+    --ws-muted: var(--bg-subtle);
+    --ws-line: var(--border);
+  }
 }
 .workspace-shell:has(.split) > .workspace-tabs-chrome.app-chrome-header {
   background: var(--ws-canvas);

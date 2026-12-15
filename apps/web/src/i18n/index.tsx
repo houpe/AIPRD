@@ -6,57 +6,20 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { de } from './locales/de';
 import { en } from './locales/en';
-import { id } from './locales/id';
-import { esES } from './locales/es-ES';
-import { fa } from './locales/fa';
-import { ar } from './locales/ar';
-import { ja } from './locales/ja';
-import { ko } from './locales/ko';
-import { ptBR } from './locales/pt-BR';
-import { ru } from './locales/ru';
-import { zhCN } from './locales/zh-CN';
-import { zhTW } from './locales/zh-TW';
-import { pl } from './locales/pl';
-import { hu } from './locales/hu';
-import { fr } from './locales/fr';
-import { uk } from './locales/uk';
-import { tr } from './locales/tr';
-import { th } from './locales/th';
-import { it } from './locales/it';
 import { getOpenDesignHost } from '@open-design/host';
 import { LOCALES, type Dict, type Locale } from './types';
+import { getLoadedDict, hasLoadedDict, loadLocaleDict } from './locale-dicts';
+import { isLocalizedContentLoaded, loadLocalizedContent } from './content';
 
 export { LOCALES, LOCALE_LABEL } from './types';
 export type { Locale } from './types';
 
 type DictKey = keyof Dict;
-
-const DICTS: Record<Locale, Dict> = {
-  'en': en,
-  'id': id,
-  'de': de,
-  'zh-CN': zhCN,
-  'zh-TW': zhTW,
-  'pt-BR': ptBR,
-  'es-ES': esES,
-  'ru': ru,
-  'fa': fa,
-  'ar': ar,
-  'ja': ja,
-  'ko': ko,
-  'pl': pl,
-  'hu': hu,
-  'fr': fr,
-  'uk': uk,
-  'tr': tr,
-  'th': th,
-  'it': it,
-};
 
 const LS_KEY = 'open-design:locale';
 // Marker that says "the value in LS_KEY came from a deliberate user
@@ -104,9 +67,9 @@ export function tForLanguageTag(
   if (!tag || !tag.trim()) return null;
   const locale = resolveSystemLocale([tag]);
   if (!locale) return null;
-  const dict = DICTS[locale] ?? en;
+  if (!hasLoadedDict(locale)) void loadLocaleDict(locale);
   return (key, vars) => {
-    const raw = dict[key] ?? en[key] ?? key;
+    const raw = getLoadedDict(locale)[key] ?? en[key] ?? key;
     if (!vars) return raw;
     return raw.replace(/\{(\w+)\}/g, (_, name: string) => {
       const v = vars[name];
@@ -211,6 +174,23 @@ export function isRtlLocale(locale: Locale): boolean {
 
 export function I18nProvider({ initial, children }: ProviderProps) {
   const [locale, setLocaleState] = useState<Locale>(() => initial ?? detectInitialLocale());
+  const [dictVersion, setDictVersion] = useState(0);
+  const localeRequestRef = useRef(0);
+
+  // Non-default dictionaries and built-in copy are split into async chunks;
+  // rerender once the active locale arrives so consumers stop seeing the
+  // English fallback.
+  useEffect(() => {
+    if (hasLoadedDict(locale) && isLocalizedContentLoaded(locale)) return;
+    let cancelled = false;
+    Promise.all([
+      hasLoadedDict(locale) ? Promise.resolve() : loadLocaleDict(locale),
+      isLocalizedContentLoaded(locale) ? Promise.resolve() : loadLocalizedContent(locale),
+    ]).then(() => {
+      if (!cancelled) setDictVersion((version) => version + 1);
+    }).catch(() => {/* keep fallback */});
+    return () => { cancelled = true; };
+  }, [locale]);
 
   // Keep <html lang="…" dir="…"> in sync so screen readers and CSS hooks
   // pick the right language token and direction without each component
@@ -243,20 +223,32 @@ export function I18nProvider({ initial, children }: ProviderProps) {
   }, [locale]);
 
   const setLocale = useCallback((next: Locale) => {
-    setLocaleState(next);
-    try {
-      window.localStorage.setItem(LS_KEY, next);
-      // Marker so detectInitialLocale knows this came from a deliberate
-      // user action and should beat the desktop host's OS locale.
-      window.localStorage.setItem(LS_SOURCE_KEY, MANUAL_LOCALE_SOURCE);
-    } catch {
-      /* ignore */
+    const request = ++localeRequestRef.current;
+    const apply = () => {
+      if (request !== localeRequestRef.current) return;
+      setLocaleState(next);
+      try {
+        window.localStorage.setItem(LS_KEY, next);
+        // Marker so detectInitialLocale knows this came from a deliberate
+        // user action and should beat the desktop host's OS locale.
+        window.localStorage.setItem(LS_SOURCE_KEY, MANUAL_LOCALE_SOURCE);
+      } catch {
+        /* ignore */
+      }
+    };
+    if (hasLoadedDict(next) && isLocalizedContentLoaded(next)) {
+      apply();
+      return;
     }
+    void Promise.all([
+      hasLoadedDict(next) ? Promise.resolve() : loadLocaleDict(next),
+      isLocalizedContentLoaded(next) ? Promise.resolve() : loadLocalizedContent(next),
+    ]).then(apply).catch(apply);
   }, []);
 
   const t = useCallback(
     (key: DictKey, vars?: Record<string, string | number>): string => {
-      const dict = DICTS[locale] ?? en;
+      const dict = getLoadedDict(locale);
       const raw = dict[key] ?? en[key] ?? key;
       if (!vars) return raw;
       return raw.replace(/\{(\w+)\}/g, (_, name: string) => {
@@ -264,7 +256,7 @@ export function I18nProvider({ initial, children }: ProviderProps) {
         return v == null ? `{${name}}` : String(v);
       });
     },
-    [locale],
+    [locale, dictVersion],
   );
 
   const value = useMemo<I18nContextValue>(

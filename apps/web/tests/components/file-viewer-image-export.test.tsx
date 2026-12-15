@@ -44,6 +44,14 @@ vi.mock('../../src/runtime/exports', async () => {
 
 import { FileViewer } from '../../src/components/FileViewer';
 
+function toolMenuItem(testId: string): HTMLElement {
+  const existing = screen.queryByTestId(testId);
+  if (existing) return existing;
+  fireEvent.click(screen.getByTestId('viewer-toolbar-more-trigger'));
+  return screen.getByTestId(testId);
+}
+
+
 const CAPTURE_FAILED_TEXT =
   "Image capture failed. Please try again or use your browser's screenshot tool.";
 
@@ -474,7 +482,7 @@ describe('FileViewer image export', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId('edit-screenshot-to-chat-button'));
+    fireEvent.click(toolMenuItem('edit-screenshot-to-chat-button'));
 
     await waitFor(() => {
       expect(captureHostIframeSnapshotMock).toHaveBeenCalled();

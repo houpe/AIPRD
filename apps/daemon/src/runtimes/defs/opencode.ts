@@ -8,7 +8,7 @@ import { getRememberedLiveModels } from '../models.js';
 import type { RuntimeAgentDef, RuntimeModelOption } from '../types.js';
 
 const OPENCODE_VARIANT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
-const OPENCODE_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._/:@-]*$/u;
+const OPENCODE_MODEL_ID = /^[A-Za-z0-9][^\s]*\/[^\s]*$/u;
 
 function reasoningOptions(ids: readonly string[]): RuntimeModelOption[] {
   return [

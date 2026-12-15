@@ -23,6 +23,9 @@ vi.mock('@excalidraw/excalidraw', () => ({
 }));
 
 import { SketchEnginePrewarm } from '../../src/components/SketchEnginePrewarm';
+import { preloadTestLocales } from '../helpers/preload-locales';
+
+preloadTestLocales();
 
 function LocaleController({ onReady }: { onReady: (setLocale: ReturnType<typeof useI18n>['setLocale']) => void }) {
   const { setLocale } = useI18n();

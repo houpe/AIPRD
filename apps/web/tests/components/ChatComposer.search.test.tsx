@@ -15,6 +15,9 @@ import {
   typeInComposer,
 } from '../helpers/lexical-composer';
 import type { ChatAttachment, ChatCommentAttachment } from '../../src/types';
+import { preloadTestLocales } from '../helpers/preload-locales';
+
+preloadTestLocales();
 
 vi.mock('../../src/providers/registry', async () => {
   const actual = await vi.importActual<typeof import('../../src/providers/registry')>(

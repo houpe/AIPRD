@@ -4,6 +4,9 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ByokKeyField } from '../../src/components/byok/ByokKeyField';
 import { I18nProvider, tForLanguageTag } from '../../src/i18n';
+import { preloadTestLocales } from '../helpers/preload-locales';
+
+preloadTestLocales();
 
 describe('ByokKeyField', () => {
   it('uses Japanese API key placeholders when rendered in ja locale with SettingsDialog labels', () => {

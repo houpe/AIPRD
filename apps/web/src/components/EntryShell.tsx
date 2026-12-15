@@ -2221,6 +2221,8 @@ export function EntryShell({
           billingResponse={workspaceBillingResponse}
           balanceUsd={workspaceBalanceUsd}
           onOpenSettings={onOpenSettings}
+          theme={config.theme === 'dark' ? 'dark' : 'light'}
+          onThemeChange={(theme) => void onConfigPersist({ ...config, theme })}
           onInvite={() => changeView('members')}
           onSignInCloud={() => navigate({ kind: 'home', view: 'onboarding' })}
           onSignedOut={onSignedOut}

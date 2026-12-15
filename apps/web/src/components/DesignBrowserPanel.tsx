@@ -75,6 +75,7 @@ import {
   type BrowserHistoryEntry,
 } from './design-browser-storage';
 import { Icon } from './Icon';
+import { COPIED_PAGE_INLINE_SCRIPT, isCopiedPageCapture, type CopiedPageCapture } from './copied-page';
 import { BoardComposerPopover } from './BoardComposerPopover';
 import { PreviewDrawOverlay } from './PreviewDrawOverlay';
 import { RemixIcon } from './RemixIcon';
@@ -228,6 +229,7 @@ type WebviewElement = HTMLElement & {
   reload(): void;
   reloadIgnoringCache(): void;
   stop?(): void;
+  setZoomFactor?(factor: number): void;
 };
 
 type WebviewNavigationEvent = Event & {
@@ -272,6 +274,7 @@ interface DesignBrowserPanelProps {
   initialUrl?: string;
   navigateRequest?: { url: string; nonce: number };
   attentionRequest?: { action: 'download-page'; nonce: number };
+  onCopyPageCapture?: (capture: CopiedPageCapture) => Promise<boolean> | boolean;
   projectId: string;
   resolvedDir?: string | null;
   onOpenFile: (name: string) => void;
@@ -302,6 +305,8 @@ const EMPTY_URL = 'about:blank';
 const DESIGN_BROWSER_PARTITION = 'persist:open-design-design-browser';
 const HISTORY_LIMIT = DESIGN_BROWSER_HISTORY_LIMIT;
 const HISTORY_SUGGESTION_LIMIT = 20;
+const BROWSER_ZOOM_STEPS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200] as const;
+const BROWSER_ZOOM_DEFAULT_INDEX = BROWSER_ZOOM_STEPS.indexOf(100);
 const EMPTY_PREVIEW_COMMENTS: PreviewComment[] = [];
 // Cap the resource-hint (`dns-prefetch`/`preconnect`) links we leave in <head>.
 // Hovering/typing origins used to accumulate them and their Set entries forever.
@@ -915,6 +920,7 @@ export function DesignBrowserPanel({
   initialUrl,
   navigateRequest,
   attentionRequest,
+  onCopyPageCapture,
   projectId,
   resolvedDir,
   onOpenFile,
@@ -954,6 +960,7 @@ export function DesignBrowserPanel({
   const [browserUseOpen, setBrowserUseOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [webviewNode, setWebviewNode] = useState<WebviewElement | null>(null);
+  const [zoomIndex, setZoomIndex] = useState<number>(BROWSER_ZOOM_DEFAULT_INDEX);
   const [drawOverlayOpen, setDrawOverlayOpen] = useState(false);
   const [viewport, setViewportState] = useState<BrowserViewportId>(() => loadBrowserViewport(projectId));
   const setViewport = useCallback((nextViewport: BrowserViewportId) => {
@@ -990,6 +997,8 @@ export function DesignBrowserPanel({
   const navigationIndexRef = useRef(initialState.navigationIndex);
   const pendingLoadTargetRef = useRef<string | null>(null);
   const lastNavigateRequestNonceRef = useRef<number | null>(null);
+  const copyPageBusyRef = useRef(false);
+  const [copyingPage, setCopyingPage] = useState(false);
   const archiveRunIdRef = useRef(0);
   const archiveRunRef = useRef<{ controller: AbortController; id: number; startedAt: number } | null>(null);
   const pageSnapshotToastRef = useRef(onPageSnapshotToast);
@@ -1037,6 +1046,16 @@ export function DesignBrowserPanel({
     registerBrandBrowser(projectId, browserTabId, handle);
     return () => registerBrandBrowser(projectId, browserTabId, null);
   }, [browserTabId, projectId, webviewNode, currentUrl, desktopHostAvailable]);
+  useEffect(() => {
+    const node = webviewNode;
+    if (!node?.setZoomFactor) return;
+    try {
+      node.setZoomFactor((BROWSER_ZOOM_STEPS[zoomIndex] ?? 100) / 100);
+    } catch (_) {
+      // Guest not attached yet — the effect re-runs once the webview mounts.
+    }
+  }, [webviewNode, zoomIndex]);
+
   const assignWebviewNode = useCallback((node: HTMLWebViewElement | null) => {
     // Set `allowpopups` imperatively rather than as a JSX prop. React's DOM
     // renderer does not treat `allowpopups` as a known boolean attribute, so
@@ -2001,6 +2020,29 @@ export function DesignBrowserPanel({
     }
   }
 
+  async function runCopyPage() {
+    if (!webviewNode || isBlank || copyPageBusyRef.current || !onCopyPageCapture) return;
+    copyPageBusyRef.current = true;
+    setCopyingPage(true);
+    setMenuOpen(false);
+    setStatusMessage(t('workspace.copyPageStarting'));
+    try {
+      const capture = await webviewNode.executeJavaScript<CopiedPageCapture>(
+        COPIED_PAGE_INLINE_SCRIPT,
+        true,
+      );
+      if (!isCopiedPageCapture(capture)) throw new Error(t('workspace.copyPageFailed'));
+      const saved = await onCopyPageCapture(capture);
+      setStatusMessage(t(saved ? 'workspace.copyPageSaved' : 'workspace.copyPageFailed'));
+    } catch (error) {
+      console.error('[copied-page] capture failed:', error);
+      setStatusMessage(t('workspace.copyPageFailed'));
+    } finally {
+      copyPageBusyRef.current = false;
+      setCopyingPage(false);
+    }
+  }
+
   async function clearCookies(storage: boolean) {
     if (!desktopHostAvailable) {
       setStatusMessage(t('designBrowser.status.desktopDataUnavailable'));
@@ -2547,29 +2589,50 @@ export function DesignBrowserPanel({
               <RemixIcon name="screenshot-2-line" size={15} />
             </IconTooltipButton>
           ) : null}
-          <IconTooltipButton
-            label={t('browserUse.title')}
-            wrapperClassName="db-action-item db-action-browser-use"
-            className={browserUseOpen ? 'is-active' : ''}
-            onClick={() => {
-              setBrowserUseOpen((open) => !open);
-              setMenuOpen(false);
-              setSuggestionsOpen(false);
-            }}
-          >
-            <Icon name="lightbulb" size={15} />
-          </IconTooltipButton>
           {browserUseOpen ? (
             <BrowserUseMenu onPick={requestBrowserUsePrompt} />
           ) : null}
-          <IconTooltipButton
-            label={t('designBrowser.savePageBrief')}
-            wrapperClassName="db-action-item db-action-secondary db-action-save"
-            disabled={isBlank || briefSaving}
-            onClick={savePageBrief}
-          >
-            <Icon name="file-code" size={15} />
-          </IconTooltipButton>
+          {desktopHostAvailable && onCopyPageCapture ? (
+            <IconTooltipButton
+              label={t('workspace.copyPage')}
+              wrapperClassName="db-action-item db-action-secondary"
+              disabled={isBlank || copyingPage}
+              onClick={() => void runCopyPage()}
+            >
+              <Icon name="copy" size={15} />
+            </IconTooltipButton>
+          ) : null}
+          <span className="db-zoom" role="group" aria-label={t('designBrowser.zoomLabel')}>
+            <button
+              type="button"
+              className="db-icon-btn"
+              onClick={() => setZoomIndex((index) => Math.max(0, index - 1))}
+              disabled={isBlank || zoomIndex <= 0}
+              aria-label={t('designBrowser.zoomOut')}
+              title={t('designBrowser.zoomOut')}
+            >
+              <Icon name="minus" size={13} />
+            </button>
+            <button
+              type="button"
+              className="db-zoom-value"
+              onClick={() => setZoomIndex(BROWSER_ZOOM_DEFAULT_INDEX)}
+              aria-label={t('designBrowser.zoomReset')}
+              title={t('designBrowser.zoomReset')}
+            >
+              {BROWSER_ZOOM_STEPS[zoomIndex] ?? 100}%
+            </button>
+            <button
+              type="button"
+              className="db-icon-btn"
+              onClick={() => setZoomIndex((index) => Math.min(BROWSER_ZOOM_STEPS.length - 1, index + 1))}
+              disabled={isBlank || zoomIndex >= BROWSER_ZOOM_STEPS.length - 1}
+              aria-label={t('designBrowser.zoomIn')}
+              title={t('designBrowser.zoomIn')}
+            >
+              <Icon name="plus" size={13} />
+            </button>
+          </span>
           <IconTooltipButton
             label={t('designBrowser.menu')}
             wrapperClassName="db-action-item db-action-menu"
@@ -2583,6 +2646,18 @@ export function DesignBrowserPanel({
           </IconTooltipButton>
           {menuOpen ? (
             <div className="db-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setBrowserUseOpen((open) => !open);
+                  setSuggestionsOpen(false);
+                }}
+              >
+                <Icon name="lightbulb" size={14} />
+                {t('browserUse.title')}
+              </button>
               <button type="button" role="menuitem" onClick={takeScreenshot} disabled={isBlank || screenshotSaving}>
                 <Icon name="image" size={14} />
                 {t('designBrowser.menu.copyScreenshot')}

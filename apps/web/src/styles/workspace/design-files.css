@@ -1406,3 +1406,13 @@ button.df-card-thumb:focus:not(:disabled) {
 .df-row-popover button:hover { background: var(--bg-subtle); }
 .df-row-popover button.danger { color: var(--red); }
 .df-row-popover button.danger:hover { background: var(--red-bg); }
+
+/* Dark theme: hard-coded white panel/card backgrounds made light text unreadable. */
+html[data-theme='dark'] .app :is(.df-panel, .df-main, .df-body, .df-empty) { background: var(--bg-panel); }
+html[data-theme='dark'] .df-card { background: var(--bg-subtle); }
+html[data-theme='dark'] .df-panel { --text-muted: #d6d6d6; --text-soft: #b8b8b8; --text-faint: #a6a6a6; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .app :is(.df-panel, .df-main, .df-body, .df-empty) { background: var(--bg-panel); }
+  html:not([data-theme]) .df-card { background: var(--bg-subtle); }
+  html:not([data-theme]) .df-panel { --text-muted: #d6d6d6; --text-soft: #b8b8b8; --text-faint: #a6a6a6; }
+}

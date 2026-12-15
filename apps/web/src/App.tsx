@@ -3,6 +3,7 @@ import { WorkspaceRemovalBoundary } from './components/WorkspaceRemovalBoundary'
 import { homeAutoSendIdentity, type HomeRequestConcurrencyRejection } from './runtime/home-auto-send-identity';
 import { AmrConcurrencyDialog } from './components/AmrConcurrencyDialog';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { flushSync } from 'react-dom';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { Button } from '@open-design/components';
@@ -43,7 +44,12 @@ import type {
 } from '@open-design/contracts';
 import { DEFAULT_UNSELECTED_SCENARIO_PLUGIN_ID, workspaceContextHasWorkspaceIdentity } from '@open-design/contracts';
 import type { PrdRun } from '@open-design/contracts/studio';
-import { EntryView } from './components/EntryView';
+// The home/entry shell pulls in HomeView, HomeHero, PluginsView and other
+// home-only surfaces. Load it on demand so opening a project does not parse them.
+const EntryView = dynamic(
+  () => import('./components/EntryView').then((mod) => mod.EntryView),
+  { ssr: false },
+);
 import type {
   OptimisticProjectCreationHandoff,
   ProjectTitleHint,
@@ -88,10 +94,15 @@ import {
   WorkspaceTabsBar,
 } from './components/WorkspaceTabsBar';
 import { WorkspaceTopRightAccountCluster } from './components/EntryNavRail';
-import {
-  DesignSystemCreationFlow,
-  DesignSystemDetailView,
-} from './components/DesignSystemFlow';
+
+const DesignSystemCreationFlow = dynamic(
+  () => import('./components/DesignSystemFlow').then((mod) => mod.DesignSystemCreationFlow),
+  { ssr: false },
+);
+const DesignSystemDetailView = dynamic(
+  () => import('./components/DesignSystemFlow').then((mod) => mod.DesignSystemDetailView),
+  { ssr: false },
+);
 import {
   IframeKeepAliveProvider,
   useIframeKeepAlivePool,
@@ -169,7 +180,7 @@ import {
 import { resolvePlanTier } from './collab/team-plan';
 import { deriveTabIdentityScope, UNSET_ACCOUNT_BUCKET } from './collab/tab-scope';
 import { CommunityView } from './components/CommunityView';
-import { seedHomeComposerPrompt } from './components/HomeView';
+import { seedHomeComposerPrompt } from './components/home-composer-seed';
 import {
   createPluginUseHandoff,
   stashHomePromptHandoff,
@@ -2359,14 +2370,10 @@ function AppInner() {
     agents,
   ]);
 
-  // Stamp the app appearance onto the <html> element so CSS variables pick it
-  // up. The theme itself is a constant (light-only), but the accent still comes
-  // from config, and the stamp must be re-applied whenever that changes.
-  // useLayoutEffect (vs useEffect) fires before the browser paints, so no
-  // 1-frame flash. Safe here because the component tree is ssr:false.
+  // Stamp theme + accent onto <html> before paint so there is no 1-frame flash.
   useLayoutEffect(() => {
-    applyAppearanceToDocument({ accentColor: config.accentColor });
-  }, [config.accentColor]);
+    applyAppearanceToDocument({ accentColor: config.accentColor, theme: config.theme });
+  }, [config.accentColor, config.theme]);
 
   // Tell the daemon what the user is currently looking at, so the MCP
   // server can surface it as `get_active_context` to a coding agent in

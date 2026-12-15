@@ -105,6 +105,12 @@ html:has(.workspace-shell--desktop[data-host-platform='darwin']) {
 html:has(.workspace-shell--desktop[data-host-platform='darwin']) body {
   background: transparent;
 }
+/* Dark desktop: macOS vibrancy can stay light when nativeTheme lags behind the
+   web theme, so lay an opaque dark ground instead of putting white text on glass. */
+html[data-theme='dark']:has(.workspace-shell--desktop[data-host-platform='darwin']),
+html[data-theme='dark']:has(.workspace-shell--desktop[data-host-platform='darwin']) body {
+  background: var(--bg-app);
+}
 /* No focus response: the scrim is the same 20% focused and unfocused (per
    product). `.is-window-blurred` is still toggled on <html> by App.tsx and is
    still the hook to key off if a focus-dependent material ever comes back —

@@ -66,13 +66,12 @@ describe('forced light theme — persisted config', () => {
     expect(loadConfig().theme).toBe('light');
   });
 
-  it('coerces an already-persisted dark theme back to light on read', () => {
+  it('preserves an already-persisted dark theme on read', () => {
     persist({ theme: 'dark', accentColor: '#4F46E5' });
 
     const config = loadConfig();
 
-    expect(config.theme).toBe('light');
-    // Unrelated preferences must survive the coercion.
+    expect(config.theme).toBe('dark');
     expect(config.accentColor).toBe('#4f46e5');
   });
 
@@ -83,8 +82,8 @@ describe('forced light theme — persisted config', () => {
     expect(loadConfig().theme).toBe('light');
   });
 
-  it('rewrites the coerced theme back to storage so the dark value stops existing', () => {
-    persist({ theme: 'dark' });
+  it('rewrites a legacy system theme back to light storage', () => {
+    persist({ theme: 'system' });
 
     loadConfig();
 
@@ -104,7 +103,13 @@ describe('forced light theme — document', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 
-  it('overwrites a dark data-theme left on the root element', () => {
+  it('applies an explicit dark theme', () => {
+    applyAppearanceToDocument({ accentColor: '#059669', theme: 'dark' });
+
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('overwrites a dark data-theme when no dark theme is requested', () => {
     document.documentElement.setAttribute('data-theme', 'dark');
 
     applyAppearanceToDocument({ accentColor: '#059669' });
@@ -147,12 +152,12 @@ describe('forced light theme — pre-hydration script', () => {
     store.clear();
   });
 
-  it('paints light before hydration even when the stored theme is dark', () => {
+  it('paints dark before hydration when the stored theme is dark', () => {
     persist({ theme: 'dark' });
 
     runThemeInitScript();
 
-    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
   });
 
   it('paints light before hydration for a legacy system theme on a dark OS', () => {

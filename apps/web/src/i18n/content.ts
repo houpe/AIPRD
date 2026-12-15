@@ -28,110 +28,6 @@ import {
   ZH_CN_PROMPT_TEMPLATE_TAGS,
   ZH_CN_SKILL_COPY,
 } from './content.zh-CN';
-import {
-  JA_DESIGN_SYSTEM_CATEGORIES,
-  JA_DESIGN_SYSTEM_SUMMARIES,
-  JA_PROMPT_TEMPLATE_CATEGORIES,
-  JA_PROMPT_TEMPLATE_COPY,
-  JA_PROMPT_TEMPLATE_TAGS,
-  JA_SKILL_COPY,
-} from './content.ja';
-import {
-  ID_DESIGN_SYSTEM_CATEGORIES,
-  ID_DESIGN_SYSTEM_SUMMARIES,
-  ID_PROMPT_TEMPLATE_CATEGORIES,
-  ID_PROMPT_TEMPLATE_COPY,
-  ID_PROMPT_TEMPLATE_TAGS,
-  ID_SKILL_COPY,
-} from './content.id';
-import {
-  ES_ES_DESIGN_SYSTEM_CATEGORIES,
-  ES_ES_DESIGN_SYSTEM_SUMMARIES,
-  ES_ES_PROMPT_TEMPLATE_CATEGORIES,
-  ES_ES_PROMPT_TEMPLATE_COPY,
-  ES_ES_PROMPT_TEMPLATE_TAGS,
-  ES_ES_SKILL_COPY,
-} from './content.es-ES';
-import {
-  PT_BR_DESIGN_SYSTEM_CATEGORIES,
-  PT_BR_DESIGN_SYSTEM_SUMMARIES,
-  PT_BR_PROMPT_TEMPLATE_CATEGORIES,
-  PT_BR_PROMPT_TEMPLATE_COPY,
-  PT_BR_PROMPT_TEMPLATE_TAGS,
-  PT_BR_SKILL_COPY,
-} from './content.pt-BR';
-import {
-  AR_DESIGN_SYSTEM_CATEGORIES,
-  AR_DESIGN_SYSTEM_SUMMARIES,
-  AR_PROMPT_TEMPLATE_CATEGORIES,
-  AR_PROMPT_TEMPLATE_COPY,
-  AR_PROMPT_TEMPLATE_TAGS,
-  AR_SKILL_COPY,
-} from './content.ar';
-import {
-  FA_DESIGN_SYSTEM_CATEGORIES,
-  FA_DESIGN_SYSTEM_SUMMARIES,
-  FA_PROMPT_TEMPLATE_CATEGORIES,
-  FA_PROMPT_TEMPLATE_COPY,
-  FA_PROMPT_TEMPLATE_TAGS,
-  FA_SKILL_COPY,
-} from './content.fa';
-import {
-  KO_DESIGN_SYSTEM_CATEGORIES,
-  KO_DESIGN_SYSTEM_SUMMARIES,
-  KO_PROMPT_TEMPLATE_CATEGORIES,
-  KO_PROMPT_TEMPLATE_COPY,
-  KO_PROMPT_TEMPLATE_TAGS,
-  KO_SKILL_COPY,
-} from './content.ko';
-import {
-  PL_DESIGN_SYSTEM_CATEGORIES,
-  PL_DESIGN_SYSTEM_SUMMARIES,
-  PL_PROMPT_TEMPLATE_CATEGORIES,
-  PL_PROMPT_TEMPLATE_COPY,
-  PL_PROMPT_TEMPLATE_TAGS,
-  PL_SKILL_COPY,
-} from './content.pl';
-import {
-  HU_DESIGN_SYSTEM_CATEGORIES,
-  HU_DESIGN_SYSTEM_SUMMARIES,
-  HU_PROMPT_TEMPLATE_CATEGORIES,
-  HU_PROMPT_TEMPLATE_COPY,
-  HU_PROMPT_TEMPLATE_TAGS,
-  HU_SKILL_COPY,
-} from './content.hu';
-import {
-  UK_DESIGN_SYSTEM_CATEGORIES,
-  UK_DESIGN_SYSTEM_SUMMARIES,
-  UK_PROMPT_TEMPLATE_CATEGORIES,
-  UK_PROMPT_TEMPLATE_COPY,
-  UK_PROMPT_TEMPLATE_TAGS,
-  UK_SKILL_COPY,
-} from './content.uk';
-import {
-  TR_DESIGN_SYSTEM_CATEGORIES,
-  TR_DESIGN_SYSTEM_SUMMARIES,
-  TR_PROMPT_TEMPLATE_CATEGORIES,
-  TR_PROMPT_TEMPLATE_COPY,
-  TR_PROMPT_TEMPLATE_TAGS,
-  TR_SKILL_COPY,
-} from './content.tr';
-import {
-  TH_DESIGN_SYSTEM_CATEGORIES,
-  TH_DESIGN_SYSTEM_SUMMARIES,
-  TH_PROMPT_TEMPLATE_CATEGORIES,
-  TH_PROMPT_TEMPLATE_COPY,
-  TH_PROMPT_TEMPLATE_TAGS,
-  TH_SKILL_COPY,
-} from './content.th';
-import {
-  IT_DESIGN_SYSTEM_CATEGORIES,
-  IT_DESIGN_SYSTEM_SUMMARIES,
-  IT_PROMPT_TEMPLATE_CATEGORIES,
-  IT_PROMPT_TEMPLATE_COPY,
-  IT_PROMPT_TEMPLATE_TAGS,
-  IT_SKILL_COPY,
-} from './content.it';
 
 type LocalizedSkillCopy = { description?: string; examplePrompt?: string };
 type LocalizedPromptTemplateCopy = Partial<Pick<PromptTemplateSummary, 'summary' | 'title'>>;
@@ -1101,111 +997,183 @@ const LOCALIZED_CONTENT: Partial<Record<Locale, LocalizedContentBundle>> = {
     promptTemplateTags: ZH_CN_PROMPT_TEMPLATE_TAGS,
     promptTemplateCopy: ZH_CN_PROMPT_TEMPLATE_COPY,
   },
-  ja: {
-    skillCopy: JA_SKILL_COPY,
-    designSystemSummaries: JA_DESIGN_SYSTEM_SUMMARIES,
-    designSystemCategories: JA_DESIGN_SYSTEM_CATEGORIES,
-    promptTemplateCategories: JA_PROMPT_TEMPLATE_CATEGORIES,
-    promptTemplateTags: JA_PROMPT_TEMPLATE_TAGS,
-    promptTemplateCopy: JA_PROMPT_TEMPLATE_COPY,
+};
+
+// Other locales' built-in copy is loaded when that locale becomes active.
+// Eagerly importing all 16 bundles put several megabytes of translations in
+// the initial project-workspace chunk.
+const CONTENT_LOADERS: Partial<Record<Locale, () => Promise<LocalizedContentBundle>>> = {
+  'ja': async () => {
+    const m = await import('./content.ja');
+    return {
+      skillCopy: m.JA_SKILL_COPY,
+      designSystemSummaries: m.JA_DESIGN_SYSTEM_SUMMARIES,
+      designSystemCategories: m.JA_DESIGN_SYSTEM_CATEGORIES,
+      promptTemplateCategories: m.JA_PROMPT_TEMPLATE_CATEGORIES,
+      promptTemplateTags: m.JA_PROMPT_TEMPLATE_TAGS,
+      promptTemplateCopy: m.JA_PROMPT_TEMPLATE_COPY,
+    };
   },
-  id: {
-    skillCopy: ID_SKILL_COPY,
-    designSystemSummaries: ID_DESIGN_SYSTEM_SUMMARIES,
-    designSystemCategories: ID_DESIGN_SYSTEM_CATEGORIES,
-    promptTemplateCategories: ID_PROMPT_TEMPLATE_CATEGORIES,
-    promptTemplateTags: ID_PROMPT_TEMPLATE_TAGS,
-    promptTemplateCopy: ID_PROMPT_TEMPLATE_COPY,
+  'id': async () => {
+    const m = await import('./content.id');
+    return {
+      skillCopy: m.ID_SKILL_COPY,
+      designSystemSummaries: m.ID_DESIGN_SYSTEM_SUMMARIES,
+      designSystemCategories: m.ID_DESIGN_SYSTEM_CATEGORIES,
+      promptTemplateCategories: m.ID_PROMPT_TEMPLATE_CATEGORIES,
+      promptTemplateTags: m.ID_PROMPT_TEMPLATE_TAGS,
+      promptTemplateCopy: m.ID_PROMPT_TEMPLATE_COPY,
+    };
   },
-  'es-ES': {
-    skillCopy: ES_ES_SKILL_COPY,
-    designSystemSummaries: ES_ES_DESIGN_SYSTEM_SUMMARIES,
-    designSystemCategories: ES_ES_DESIGN_SYSTEM_CATEGORIES,
-    promptTemplateCategories: ES_ES_PROMPT_TEMPLATE_CATEGORIES,
-    promptTemplateTags: ES_ES_PROMPT_TEMPLATE_TAGS,
-    promptTemplateCopy: ES_ES_PROMPT_TEMPLATE_COPY,
+  'es-ES': async () => {
+    const m = await import('./content.es-ES');
+    return {
+      skillCopy: m.ES_ES_SKILL_COPY,
+      designSystemSummaries: m.ES_ES_DESIGN_SYSTEM_SUMMARIES,
+      designSystemCategories: m.ES_ES_DESIGN_SYSTEM_CATEGORIES,
+      promptTemplateCategories: m.ES_ES_PROMPT_TEMPLATE_CATEGORIES,
+      promptTemplateTags: m.ES_ES_PROMPT_TEMPLATE_TAGS,
+      promptTemplateCopy: m.ES_ES_PROMPT_TEMPLATE_COPY,
+    };
   },
-  'pt-BR': {
-    skillCopy: PT_BR_SKILL_COPY,
-    designSystemSummaries: PT_BR_DESIGN_SYSTEM_SUMMARIES,
-    designSystemCategories: PT_BR_DESIGN_SYSTEM_CATEGORIES,
-    promptTemplateCategories: PT_BR_PROMPT_TEMPLATE_CATEGORIES,
-    promptTemplateTags: PT_BR_PROMPT_TEMPLATE_TAGS,
-    promptTemplateCopy: PT_BR_PROMPT_TEMPLATE_COPY,
+  'pt-BR': async () => {
+    const m = await import('./content.pt-BR');
+    return {
+      skillCopy: m.PT_BR_SKILL_COPY,
+      designSystemSummaries: m.PT_BR_DESIGN_SYSTEM_SUMMARIES,
+      designSystemCategories: m.PT_BR_DESIGN_SYSTEM_CATEGORIES,
+      promptTemplateCategories: m.PT_BR_PROMPT_TEMPLATE_CATEGORIES,
+      promptTemplateTags: m.PT_BR_PROMPT_TEMPLATE_TAGS,
+      promptTemplateCopy: m.PT_BR_PROMPT_TEMPLATE_COPY,
+    };
   },
-  ar: {
-    skillCopy: AR_SKILL_COPY,
-    designSystemSummaries: AR_DESIGN_SYSTEM_SUMMARIES,
-    designSystemCategories: AR_DESIGN_SYSTEM_CATEGORIES,
-    promptTemplateCategories: AR_PROMPT_TEMPLATE_CATEGORIES,
-    promptTemplateTags: AR_PROMPT_TEMPLATE_TAGS,
-    promptTemplateCopy: AR_PROMPT_TEMPLATE_COPY,
+  'ar': async () => {
+    const m = await import('./content.ar');
+    return {
+      skillCopy: m.AR_SKILL_COPY,
+      designSystemSummaries: m.AR_DESIGN_SYSTEM_SUMMARIES,
+      designSystemCategories: m.AR_DESIGN_SYSTEM_CATEGORIES,
+      promptTemplateCategories: m.AR_PROMPT_TEMPLATE_CATEGORIES,
+      promptTemplateTags: m.AR_PROMPT_TEMPLATE_TAGS,
+      promptTemplateCopy: m.AR_PROMPT_TEMPLATE_COPY,
+    };
   },
-  fa: {
-    skillCopy: FA_SKILL_COPY,
-    designSystemSummaries: FA_DESIGN_SYSTEM_SUMMARIES,
-    designSystemCategories: FA_DESIGN_SYSTEM_CATEGORIES,
-    promptTemplateCategories: FA_PROMPT_TEMPLATE_CATEGORIES,
-    promptTemplateTags: FA_PROMPT_TEMPLATE_TAGS,
-    promptTemplateCopy: FA_PROMPT_TEMPLATE_COPY,
+  'fa': async () => {
+    const m = await import('./content.fa');
+    return {
+      skillCopy: m.FA_SKILL_COPY,
+      designSystemSummaries: m.FA_DESIGN_SYSTEM_SUMMARIES,
+      designSystemCategories: m.FA_DESIGN_SYSTEM_CATEGORIES,
+      promptTemplateCategories: m.FA_PROMPT_TEMPLATE_CATEGORIES,
+      promptTemplateTags: m.FA_PROMPT_TEMPLATE_TAGS,
+      promptTemplateCopy: m.FA_PROMPT_TEMPLATE_COPY,
+    };
   },
-  ko: {
-    skillCopy: KO_SKILL_COPY,
-    designSystemSummaries: KO_DESIGN_SYSTEM_SUMMARIES,
-    designSystemCategories: KO_DESIGN_SYSTEM_CATEGORIES,
-    promptTemplateCategories: KO_PROMPT_TEMPLATE_CATEGORIES,
-    promptTemplateTags: KO_PROMPT_TEMPLATE_TAGS,
-    promptTemplateCopy: KO_PROMPT_TEMPLATE_COPY,
+  'ko': async () => {
+    const m = await import('./content.ko');
+    return {
+      skillCopy: m.KO_SKILL_COPY,
+      designSystemSummaries: m.KO_DESIGN_SYSTEM_SUMMARIES,
+      designSystemCategories: m.KO_DESIGN_SYSTEM_CATEGORIES,
+      promptTemplateCategories: m.KO_PROMPT_TEMPLATE_CATEGORIES,
+      promptTemplateTags: m.KO_PROMPT_TEMPLATE_TAGS,
+      promptTemplateCopy: m.KO_PROMPT_TEMPLATE_COPY,
+    };
   },
-  pl: {
-    skillCopy: PL_SKILL_COPY,
-    designSystemSummaries: PL_DESIGN_SYSTEM_SUMMARIES,
-    designSystemCategories: PL_DESIGN_SYSTEM_CATEGORIES,
-    promptTemplateCategories: PL_PROMPT_TEMPLATE_CATEGORIES,
-    promptTemplateTags: PL_PROMPT_TEMPLATE_TAGS,
-    promptTemplateCopy: PL_PROMPT_TEMPLATE_COPY,
+  'pl': async () => {
+    const m = await import('./content.pl');
+    return {
+      skillCopy: m.PL_SKILL_COPY,
+      designSystemSummaries: m.PL_DESIGN_SYSTEM_SUMMARIES,
+      designSystemCategories: m.PL_DESIGN_SYSTEM_CATEGORIES,
+      promptTemplateCategories: m.PL_PROMPT_TEMPLATE_CATEGORIES,
+      promptTemplateTags: m.PL_PROMPT_TEMPLATE_TAGS,
+      promptTemplateCopy: m.PL_PROMPT_TEMPLATE_COPY,
+    };
   },
-  hu: {
-    skillCopy: HU_SKILL_COPY,
-    designSystemSummaries: HU_DESIGN_SYSTEM_SUMMARIES,
-    designSystemCategories: HU_DESIGN_SYSTEM_CATEGORIES,
-    promptTemplateCategories: HU_PROMPT_TEMPLATE_CATEGORIES,
-    promptTemplateTags: HU_PROMPT_TEMPLATE_TAGS,
-    promptTemplateCopy: HU_PROMPT_TEMPLATE_COPY,
+  'hu': async () => {
+    const m = await import('./content.hu');
+    return {
+      skillCopy: m.HU_SKILL_COPY,
+      designSystemSummaries: m.HU_DESIGN_SYSTEM_SUMMARIES,
+      designSystemCategories: m.HU_DESIGN_SYSTEM_CATEGORIES,
+      promptTemplateCategories: m.HU_PROMPT_TEMPLATE_CATEGORIES,
+      promptTemplateTags: m.HU_PROMPT_TEMPLATE_TAGS,
+      promptTemplateCopy: m.HU_PROMPT_TEMPLATE_COPY,
+    };
   },
-  uk: {
-    skillCopy: UK_SKILL_COPY,
-    designSystemSummaries: UK_DESIGN_SYSTEM_SUMMARIES,
-    designSystemCategories: UK_DESIGN_SYSTEM_CATEGORIES,
-    promptTemplateCategories: UK_PROMPT_TEMPLATE_CATEGORIES,
-    promptTemplateTags: UK_PROMPT_TEMPLATE_TAGS,
-    promptTemplateCopy: UK_PROMPT_TEMPLATE_COPY,
+  'uk': async () => {
+    const m = await import('./content.uk');
+    return {
+      skillCopy: m.UK_SKILL_COPY,
+      designSystemSummaries: m.UK_DESIGN_SYSTEM_SUMMARIES,
+      designSystemCategories: m.UK_DESIGN_SYSTEM_CATEGORIES,
+      promptTemplateCategories: m.UK_PROMPT_TEMPLATE_CATEGORIES,
+      promptTemplateTags: m.UK_PROMPT_TEMPLATE_TAGS,
+      promptTemplateCopy: m.UK_PROMPT_TEMPLATE_COPY,
+    };
   },
-  tr: {
-    skillCopy: TR_SKILL_COPY,
-    designSystemSummaries: TR_DESIGN_SYSTEM_SUMMARIES,
-    designSystemCategories: TR_DESIGN_SYSTEM_CATEGORIES,
-    promptTemplateCategories: TR_PROMPT_TEMPLATE_CATEGORIES,
-    promptTemplateTags: TR_PROMPT_TEMPLATE_TAGS,
-    promptTemplateCopy: TR_PROMPT_TEMPLATE_COPY,
+  'tr': async () => {
+    const m = await import('./content.tr');
+    return {
+      skillCopy: m.TR_SKILL_COPY,
+      designSystemSummaries: m.TR_DESIGN_SYSTEM_SUMMARIES,
+      designSystemCategories: m.TR_DESIGN_SYSTEM_CATEGORIES,
+      promptTemplateCategories: m.TR_PROMPT_TEMPLATE_CATEGORIES,
+      promptTemplateTags: m.TR_PROMPT_TEMPLATE_TAGS,
+      promptTemplateCopy: m.TR_PROMPT_TEMPLATE_COPY,
+    };
   },
-  th: {
-    skillCopy: TH_SKILL_COPY,
-    designSystemSummaries: TH_DESIGN_SYSTEM_SUMMARIES,
-    designSystemCategories: TH_DESIGN_SYSTEM_CATEGORIES,
-    promptTemplateCategories: TH_PROMPT_TEMPLATE_CATEGORIES,
-    promptTemplateTags: TH_PROMPT_TEMPLATE_TAGS,
-    promptTemplateCopy: TH_PROMPT_TEMPLATE_COPY,
+  'th': async () => {
+    const m = await import('./content.th');
+    return {
+      skillCopy: m.TH_SKILL_COPY,
+      designSystemSummaries: m.TH_DESIGN_SYSTEM_SUMMARIES,
+      designSystemCategories: m.TH_DESIGN_SYSTEM_CATEGORIES,
+      promptTemplateCategories: m.TH_PROMPT_TEMPLATE_CATEGORIES,
+      promptTemplateTags: m.TH_PROMPT_TEMPLATE_TAGS,
+      promptTemplateCopy: m.TH_PROMPT_TEMPLATE_COPY,
+    };
   },
-  it: {
-    skillCopy: IT_SKILL_COPY,
-    designSystemSummaries: IT_DESIGN_SYSTEM_SUMMARIES,
-    designSystemCategories: IT_DESIGN_SYSTEM_CATEGORIES,
-    promptTemplateCategories: IT_PROMPT_TEMPLATE_CATEGORIES,
-    promptTemplateTags: IT_PROMPT_TEMPLATE_TAGS,
-    promptTemplateCopy: IT_PROMPT_TEMPLATE_COPY,
+  'it': async () => {
+    const m = await import('./content.it');
+    return {
+      skillCopy: m.IT_SKILL_COPY,
+      designSystemSummaries: m.IT_DESIGN_SYSTEM_SUMMARIES,
+      designSystemCategories: m.IT_DESIGN_SYSTEM_CATEGORIES,
+      promptTemplateCategories: m.IT_PROMPT_TEMPLATE_CATEGORIES,
+      promptTemplateTags: m.IT_PROMPT_TEMPLATE_TAGS,
+      promptTemplateCopy: m.IT_PROMPT_TEMPLATE_COPY,
+    };
   },
 };
+
+const pendingContentLoads = new Map<Locale, Promise<void>>();
+
+function canonicalContentLocale(locale: Locale): Locale {
+  return locale.startsWith('zh') ? 'zh-CN' : locale;
+}
+
+export function isLocalizedContentLoaded(locale: Locale): boolean {
+  const canonical = canonicalContentLocale(locale);
+  return canonical === 'en'
+    || LOCALIZED_CONTENT[canonical] !== undefined
+    || CONTENT_LOADERS[canonical] === undefined;
+}
+
+export function loadLocalizedContent(locale: Locale): Promise<void> {
+  const canonical = canonicalContentLocale(locale);
+  if (LOCALIZED_CONTENT[canonical]) return Promise.resolve();
+  const loader = CONTENT_LOADERS[canonical];
+  if (!loader) return Promise.resolve();
+  const pending = pendingContentLoads.get(canonical);
+  if (pending) return pending;
+  const task = loader()
+    .then((bundle) => { LOCALIZED_CONTENT[canonical] = bundle; })
+    .finally(() => { pendingContentLoads.delete(canonical); });
+  pendingContentLoads.set(canonical, task);
+  return task;
+}
 
 function buildLocalizedContentIds(content: LocalizedContentBundle): LocalizedContentIds {
   return {
@@ -1233,7 +1201,8 @@ export const FRENCH_CONTENT_IDS = LOCALIZED_CONTENT_IDS.fr;
 // false, built-in skill / design-system / prompt-template copy renders in
 // English for that locale. Every supported non-English locale should be true.
 export function hasLocalizedContent(locale: Locale): boolean {
-  return getLocalizedContent(locale) !== undefined;
+  return isLocalizedContentLoaded(locale)
+    || CONTENT_LOADERS[canonicalContentLocale(locale)] !== undefined;
 }
 
 function getLocalizedContent(locale: Locale): LocalizedContentBundle | undefined {

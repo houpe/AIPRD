@@ -5,6 +5,14 @@ import { CollabProvider, type CollabContextValue } from '../../src/collab/collab
 import { FileViewer } from '../../src/components/FileViewer';
 import type { PreviewComment, ProjectFile } from '../../src/types';
 
+function toolMenuItem(testId: string): HTMLElement {
+  const existing = screen.queryByTestId(testId);
+  if (existing) return existing;
+  fireEvent.click(screen.getByTestId('viewer-toolbar-more-trigger'));
+  return screen.getByTestId(testId);
+}
+
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const collab: CollabContextValue = {
   workspaceContext: null, workspaceContextLoading: false, enabled: true,
@@ -29,7 +37,7 @@ const tree = (content = html) => <CollabProvider value={collab}>
 it('rechecks an old lost comment in the DOM, ignores stale location replies and uses the scrolled H2 box', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
   const view = render(tree());
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   const frame = screen.getByTestId('artifact-preview-frame') as HTMLIFrameElement;
   const post = vi.spyOn(frame.contentWindow!, 'postMessage');
   const dispatch = async (data: object) => { await act(async () => {
@@ -76,7 +84,7 @@ it('rechecks an old lost comment in the DOM, ignores stale location replies and 
 it('does not scroll again after a srcDoc location acknowledgement when the owner scrolls away', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
   render(tree());
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   const frame = screen.getByTestId('artifact-preview-frame') as HTMLIFrameElement;
   Object.defineProperty(frame, 'clientHeight', { configurable: true, value: 600 });
   const post = vi.spyOn(frame.contentWindow!, 'postMessage');
@@ -103,7 +111,7 @@ it('does not scroll again after a srcDoc location acknowledgement when the owner
 it('scrolls a URL preview through its existing bridge and accepts only the current DOM target', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
   render(tree());
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   const frame = screen.getByTestId('artifact-preview-frame') as HTMLIFrameElement;
   Object.defineProperty(frame, 'clientHeight', { configurable: true, value: 600 });
   const post = vi.spyOn(frame.contentWindow!, 'postMessage');
@@ -122,7 +130,7 @@ it('scrolls a URL preview through its existing bridge and accepts only the curre
 
 it.each([true, false])('OPEND-3869 keeps located and saved pins together through identity change (tagged=%s)', async tagged => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
-  render(tree()); fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  render(tree()); fireEvent.click(toolMenuItem('comment-panel-toggle'));
   const frame = screen.getByTestId('artifact-preview-frame') as HTMLIFrameElement;
   const post = vi.spyOn(frame.contentWindow!, 'postMessage');
   const dispatch = async (data: object) => { await act(async () => {

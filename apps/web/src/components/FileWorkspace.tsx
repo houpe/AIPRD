@@ -1,3 +1,4 @@
+import { isOpenDesignHostAvailable } from '@open-design/host';
 import { useExperienceError } from '../observability/use-experience-error';
 import type { RecoveryActionBlockReason } from '../runtime/chat/recovery-gating';
 import {
@@ -132,7 +133,18 @@ import {
 import type { PluginFolderAgentAction } from './design-files/pluginFolderActions';
 import { designSystemGithubEvidenceState, repoConnectCopy } from './design-system-github-evidence';
 import { APP_CHROME_FILE_ACTIONS_ID } from './AppChromeHeader';
-import { FileViewer, LiveArtifactViewer } from './FileViewer';
+import dynamic from 'next/dynamic';
+
+// FileViewer brings in the preview/PDF/deck pipeline; keep it out of the
+// project shell's initial chunk and load it when a file tab is rendered.
+const FileViewer = dynamic(
+  () => import('./FileViewer').then((mod) => mod.FileViewer),
+  { ssr: false },
+);
+const LiveArtifactViewer = dynamic(
+  () => import('./FileViewer').then((mod) => mod.LiveArtifactViewer),
+  { ssr: false },
+);
 import { useIframeKeepAlivePool } from './IframeKeepAlivePool';
 import { Icon, type IconName } from './Icon';
 import { projectIsSharedWithWorkspace } from '../collab/project-shared-status';
@@ -143,6 +155,7 @@ import { ProjectDeleteConfirmDialog } from './project-actions/ProjectDeleteConfi
 import { useProjectShareHistoryState } from './share/useProjectShareHistory';
 import { TabLauncherMenu } from './workspace/TabLauncherMenu';
 import { buildLauncherActions, type LauncherContext } from './workspace/tab-launcher';
+import { copiedPageFilePath, type CopiedPageCapture } from './copied-page';
 import { SideChatTab, type ActiveConversationChatState } from './workspace/SideChatTab';
 import { TerminalViewer } from './workspace/TerminalViewer';
 import { CURATED_PLUGIN_IDS_BY_CHIP, curatedPluginPriority } from './plugins-home/curatedPriority';
@@ -162,8 +175,17 @@ import { LiveArtifactBadges } from './LiveArtifactBadges';
 import { MissingBrandFontsBanner } from './MissingBrandFontsBanner';
 import { LibraryPicker } from './LibraryPicker';
 import { QuickSwitcher } from './QuickSwitcher';
-import { SketchEditor } from './SketchEditor';
-import { SketchEnginePrewarm } from './SketchEnginePrewarm';
+
+// Excalidraw is a multi-megabyte module; keep it out of the initial project
+// workspace chunk and load it only when a sketch is opened or warmed up.
+const SketchEditor = dynamic(
+  () => import('./SketchEditor').then((mod) => mod.SketchEditor),
+  { ssr: false },
+);
+const SketchEnginePrewarm = dynamic(
+  () => import('./SketchEnginePrewarm').then((mod) => mod.SketchEnginePrewarm),
+  { ssr: false },
+);
 import { useWorkspaceTabsDockRef } from './workspaceTabsDock';
 import {
   emptySketchScene,
@@ -1956,7 +1978,7 @@ export function FileWorkspace({
     afterActiveManualEditSettles(() => commitRequestedBrowserTab(request));
   }
 
-  function commitRequestedBrowserTab(request: BrowserOpenRequest) {
+  function commitRequestedBrowserTab(request: BrowserOpenRequest): string {
     const requestedTabId = request.tabId?.trim();
     const normalizedUrl = normalizeBrowserAddress(request.url);
     const tabId =
@@ -1981,7 +2003,7 @@ export function FileWorkspace({
         }));
       }
       commitTabsState(workspaceTabsState(persistedTabs, tabId, browserTabs));
-      return;
+      return tabId;
     }
     const browserTitle = normalizedUrl && normalizedUrl !== 'about:blank'
       ? labelFromUrl(normalizedUrl)
@@ -2020,6 +2042,7 @@ export function FileWorkspace({
     }
     setActiveTab(tabId);
     commitTabsState(workspaceTabsState(persistedTabs, tabId, nextTabs));
+    return tabId;
   }
 
   function openBrowserTab() {
@@ -2905,6 +2928,21 @@ export function FileWorkspace({
     } finally {
       setPageCreating(false);
     }
+  }
+
+  async function handleCopiedPageCapture(capture: CopiedPageCapture): Promise<boolean> {
+    const target = copiedPageFilePath(visibleFiles, capture.title, capture.url);
+    const file = await writeProjectTextFile(projectId, target, capture.html, undefined, workspaceContext);
+    if (!file) {
+      setLauncherToast({ message: t('workspace.copyPageFailed'), tone: 'error' });
+      return false;
+    }
+    onManualFileWritten?.(file);
+    await onRefreshFiles();
+    await refreshProjectFolders();
+    openFile(file.name, { forcePersist: true });
+    setLauncherToast({ message: t('workspace.copyPageSaved'), tone: 'success' });
+    return true;
   }
 
   const activeSketchFile = useMemo(() => {
@@ -4038,6 +4076,13 @@ export function FileWorkspace({
     createPage: () => setPageCreatorOpen(true),
     createSketch: () => void startNewSketch(),
     createDocument: () => void createMarkdownDocument(),
+    copyPage: () => {
+      if (!isOpenDesignHostAvailable()) {
+        setLauncherToast({ message: t('workspace.copyPageDesktopOnly'), tone: 'error' });
+        return;
+      }
+      openBrowserTab();
+    },
     uploadDesignFiles: () => fileInputRef.current?.click(),
     // Terminal needs only the project id — spawn the PTY here and hand the
     // resulting session id back so the launcher opens a terminal:<id> tab.
@@ -4432,6 +4477,7 @@ export function FileWorkspace({
               initialUrl={browserTab.url}
               navigateRequest={browserNavigateRequests[browserTab.id]}
               attentionRequest={browserAttentionRequests[browserTab.id]}
+              onCopyPageCapture={handleCopiedPageCapture}
               sendDisabled={Boolean(streaming)}
               previewComments={previewComments}
               onSavePreviewComment={onSavePreviewComment}

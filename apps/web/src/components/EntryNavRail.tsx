@@ -274,6 +274,8 @@ interface Props {
   balanceUsd?: string | null;
   /** Open the app settings dialog (optionally on a specific section). */
   onOpenSettings?: (section?: EntrySettingsSection) => void;
+  theme?: 'light' | 'dark';
+  onThemeChange?: (theme: 'light' | 'dark') => void;
   /** Open the members / invite slot (B's InviteDialog). */
   onInvite?: () => void;
   /** Start the cloud sign-in / team flow from the local-state callout. */
@@ -1986,6 +1988,8 @@ export function EntryNavRail({
   billingResponse,
   balanceUsd,
   onOpenSettings,
+  theme = 'light',
+  onThemeChange,
   onSignedOut,
   updaterSlot,
   footerNotice,
@@ -2530,6 +2534,16 @@ export function EntryNavRail({
             >
               <Icon name="settings" size={16} />
             </NavButton>
+            {onThemeChange ? (
+              <NavButton
+                ariaLabel={t('entry.accountToggleTheme')}
+                label={t('entry.accountToggleTheme')}
+                onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
+                testId="entry-theme-toggle"
+              >
+                <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+              </NavButton>
+            ) : null}
             {/* 最近项目 sits under 设置 (per product) — the last thing in the
                 destination list, because it is a list of CONTENT rather than a
                 place to go. */}
@@ -2614,6 +2628,16 @@ export function EntryNavRail({
             >
               <Icon name="settings" size={16} />
             </NavButton>
+            {onThemeChange ? (
+              <NavButton
+                ariaLabel={t('entry.accountToggleTheme')}
+                label={t('entry.accountToggleTheme')}
+                onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
+                testId="entry-theme-toggle"
+              >
+                <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+              </NavButton>
+            ) : null}
             {/* 最近项目 under 设置, exactly as on the signed-in branch
                 (OPEND-3140). Without a cloud identity the catalog EntryShell
                 hands over IS the local project list, so the local shell gets

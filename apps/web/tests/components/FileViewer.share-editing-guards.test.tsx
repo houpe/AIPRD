@@ -7,6 +7,14 @@ import { FileViewer } from '../../src/components/FileViewer';
 import { invalidateHtmlSourceSnapshotProject } from '../../src/components/html-source-snapshot-cache';
 import { CollabProvider, type CollabContextValue } from '../../src/collab/collab-context';
 import type { PreviewComment } from '../../src/types';
+
+function toolMenuItem(testId: string): HTMLElement {
+  const existing = screen.queryByTestId(testId);
+  if (existing) return existing;
+  fireEvent.click(screen.getByTestId('viewer-toolbar-more-trigger'));
+  return screen.getByTestId(testId);
+}
+
 vi.mock('../../src/components/BoardComposerPopover', async importOriginal => {
   const original = await importOriginal<typeof import('../../src/components/BoardComposerPopover')>();
   return { ...original, BoardComposerPopover: (props: { draft: string; onDraft: (value: string) => void; onSaveComment: () => void; onSendBatch: () => void;
@@ -91,7 +99,7 @@ afterEach(() => { cleanup(); invalidateHtmlSourceSnapshotProject(currentProjectI
 it.each(['comment-draft', 'manual-edit'] as const)('first publication ignores comment drafts and manual editing (%s)', async change => {
   const { writes } = setup({ currentPrepared: true });
   await acknowledge();
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   fireEvent.click(await screen.findByRole('button', { name: /^share$/i }));
   const generate = await screen.findByRole('menuitem', { name: 'Generate and copy link' });
   await waitFor(() => expect(generate).toBeEnabled());
@@ -111,7 +119,7 @@ it.each(['pending', 'comment-draft', 'manual-edit', 'ready'] as const)('static U
   await waitFor(() => expect((screen.getByTestId('artifact-preview-frame') as HTMLIFrameElement).src).toContain('index.html'));
   if (state !== 'pending') {
     await acknowledge();
-    fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+    fireEvent.click(toolMenuItem('comment-panel-toggle'));
   }
   if (state === 'comment-draft') {
     await selectLegacy();
@@ -136,7 +144,7 @@ it.each(['initially-lost', 'saved', 'typed', 'cleared', 'whitespace-edit', 'fres
     elementId: `cmt:${uuid}`, selector: `[data-od-comment-id="${uuid}"]`, note: 'Saved feedback', status: 'open', createdAt: 1, updatedAt: 1 };
   const route = setup({ activePublication: true, history: [lost] });
   const frame = await acknowledge();
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   const dispatch = async (data: object) => { await act(async () => window.dispatchEvent(new MessageEvent('message', { source: frame.contentWindow, data }))); };
   const liveTarget = { ...target, elementId: lost.elementId, selector: lost.selector };
   if (state !== 'initially-lost') await dispatch({ type: 'od:comment-targets', targets: [liveTarget] });
@@ -174,7 +182,7 @@ it.each(['initially-lost', 'saved', 'typed', 'cleared', 'whitespace-edit', 'fres
 it('updates a published file after a settled file-watch change while the comment panel stays open', async () => {
   const route = setup({ activePublication: true, currentPrepared: true });
   await acknowledge();
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   await act(async () => route.refreshFiles());
   await waitFor(() => expect(route.fetcher.mock.calls.some(([input]) => String(input).includes('/raw/index.html'))).toBe(true));
   fireEvent.click(await screen.findByRole('button', { name: /^share$/i }));
@@ -187,7 +195,7 @@ it('updates a published file after a settled file-watch change while the comment
 it('refreshes the preview with an unsaved comment and allows Update without submitting the draft', async () => {
   const route = setup({ activePublication: true, currentPrepared: true });
   await acknowledge();
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   const frame = await selectLegacy();
   fireEvent.change(screen.getByTestId('probe-draft'), { target: { value: 'Keep my draft' } });
   const before = frame.src;
@@ -205,7 +213,7 @@ it('refreshes the preview with an unsaved comment and allows Update without subm
 it.each(['present', 'missing'] as const)('validates the current selector at save, retaining the draft when %s', async state => {
   const route = setup({ activePublication: true, currentPrepared: true });
   await acknowledge();
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   const frame = await selectLegacy();
   fireEvent.change(screen.getByTestId('probe-draft'), { target: { value: 'Keep my draft' } });
   const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation((data: unknown) => {
@@ -232,7 +240,7 @@ it('refreshes srcdoc while the comment panel is open and retains typed feedback'
   const route = setup({ currentPrepared: true, srcdoc: true });
   const frame = await screen.findByTestId('artifact-preview-frame') as HTMLIFrameElement;
   expect(frame.getAttribute('data-od-render-mode')).toBe('srcdoc');
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   await selectLegacy();
   fireEvent.change(screen.getByTestId('probe-draft'), { target: { value: 'Draft during source refresh' } });
   await act(async () => route.refreshFiles());
@@ -242,7 +250,7 @@ it('refreshes srcdoc while the comment panel is open and retains typed feedback'
 
 it('allows Update while a comment save is waiting for the frame', async () => {
   const route = setup({ activePublication: true, currentPrepared: true });
-  await acknowledge(); fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  await acknowledge(); fireEvent.click(toolMenuItem('comment-panel-toggle'));
   const frame = await selectLegacy();
   fireEvent.change(screen.getByTestId('probe-draft'), { target: { value: 'Keep my draft' } });
   let requestId = '';
@@ -263,7 +271,7 @@ it('allows Update while a comment save is waiting for the frame', async () => {
 it('retains the comment draft across an active URL-frame reload with unchanged content', async () => {
   setup({ activePublication: true, currentPrepared: true });
   await acknowledge();
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   const frame = await selectLegacy();
   fireEvent.change(screen.getByTestId('probe-draft'), { target: { value: 'Draft survives reload' } });
   await act(async () => window.dispatchEvent(new MessageEvent('message', { source: frame.contentWindow,
@@ -276,7 +284,7 @@ it('retains the comment draft across an active URL-frame reload with unchanged c
 it.each(['present', 'missing'] as const)('validates the live target before sending a draft to chat (%s)', async state => {
   const route = setup({ currentPrepared: true });
   await acknowledge();
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   const frame = await selectLegacy();
   fireEvent.change(screen.getByTestId('probe-draft'), { target: { value: 'Keep draft' } });
   vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation((data: unknown) => {
@@ -302,7 +310,7 @@ it.each(['present', 'missing'] as const)('validates the live target before sendi
 it.each(['save', 'send'] as const)('keeps file-level comment %s independent of DOM validation', async action => {
   const route = setup({ currentPrepared: true });
   await acknowledge();
-  fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+  fireEvent.click(toolMenuItem('comment-panel-toggle'));
   const frame = await selectLegacy({ elementId: 'file-comment-existing', selector: 'html' });
   const post = vi.spyOn(frame.contentWindow!, 'postMessage');
   fireEvent.change(screen.getByTestId('probe-draft'), { target: { value: 'File feedback' } });

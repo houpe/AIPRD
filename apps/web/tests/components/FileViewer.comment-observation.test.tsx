@@ -4,6 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileViewer } from '../../src/components/FileViewer';
 import type { PreviewComment, ProjectFile } from '../../src/types';
 
+function toolMenuItem(testId: string): HTMLElement {
+  const existing = screen.queryByTestId(testId);
+  if (existing) return existing;
+  fireEvent.click(screen.getByTestId('viewer-toolbar-more-trigger'));
+  return screen.getByTestId(testId);
+}
+
+
 const measurement = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock('../../src/analytics/provider', () => ({
   useAnalytics: () => ({ track: measurement.track, newRequestId: () => 'existing-request' }),
@@ -32,7 +40,7 @@ describe('real saved-comment selection observer', () => {
       render(<FileViewer projectId="p" projectKind="prototype" file={file}
         liveHtml="<html><body>Hello</body></html>" previewComments={[comment('A'), comment('B')]}
         onSendBoardCommentAttachments={send} />);
-      fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+      fireEvent.click(toolMenuItem('comment-panel-toggle'));
       for (const button of screen.getAllByRole('button', { name: 'Select' })) fireEvent.click(button);
       measurement.track.mockClear();
       measurement.track.mockImplementation(() => {
@@ -64,7 +72,7 @@ describe('real saved-comment selection observer', () => {
       render(<FileViewer projectId="p" projectKind="prototype" file={file}
         liveHtml="<html><body>Hello</body></html>" previewComments={[saved]}
         onSendBoardCommentAttachments={send} />);
-      fireEvent.click(screen.getByTestId('comment-panel-toggle'));
+      fireEvent.click(toolMenuItem('comment-panel-toggle'));
       fireEvent.click(screen.getByRole('button', { name: /Open comment for/ }));
       const input = await screen.findByTestId('comment-popover-input');
       if (kind === 'edited') fireEvent.change(input, { target: { value: 'changed private feedback' } });
