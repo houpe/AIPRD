@@ -5,6 +5,7 @@ import { CanvasLinks, useCanvasLinks } from './CanvasLinks';
 import { PrototypePane } from './PrototypePane';
 import { AiNote, type EditTarget } from './QuickNote';
 import { EditQueue, createEditItem, useEditQueue, useEditRun } from './EditQueue';
+import { isSharePreview } from './share-mode';
 import './PreviewCanvas.css';
 import './LiveCanvas.css';
 
@@ -27,6 +28,8 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
   onOpen: (path: string) => void;
   runInFlight?: boolean;
 }) {
+  // 分享出去的页面只读：不出现 AI 编辑 / 问 Agent。
+  const shareOnly = isSharePreview();
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<(left: number, top: number) => void>();
   const queue = useEditQueue();
@@ -178,10 +181,10 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
           if (linking) return stopLink();
           setRunning(''); setPicking(false); setLinking(true);
         }}><Spline size={14} />{linking ? '取消连线' : '连线'}</button>}
-      <button className="pvc-tool-btn" type="button" disabled={!current || !!note} aria-pressed={picking} title="点击画板内的元素，提出修改意见"
-        onClick={() => { stopLink(); setRunning(''); setPicking(!picking); }}><Sparkles size={14} />{picking ? '取消点选' : 'AI 编辑'}</button>
-      <button className="pvc-tool-btn" type="button" disabled={!current || !!note} title="就选中的页面提问"
-        onClick={() => { stopLink(); setPicking(false); if (current) setNote({ path: current.path, target: null }); }}>问 Agent</button>
+      {!shareOnly && <button className="pvc-tool-btn" type="button" disabled={!current || !!note} aria-pressed={picking} title="点击画板内的元素，提出修改意见"
+        onClick={() => { stopLink(); setRunning(''); setPicking(!picking); }}><Sparkles size={14} />{picking ? '取消点选' : 'AI 编辑'}</button>}
+      {!shareOnly && <button className="pvc-tool-btn" type="button" disabled={!current || !!note} title="就选中的页面提问"
+        onClick={() => { stopLink(); setPicking(false); if (current) setNote({ path: current.path, target: null }); }}>问 Agent</button>}
       <button className="pvc-tool-btn" type="button" title="重新排列所有页面" onClick={() => { setOffsets({}); setCamera(null); }}>排齐</button>
       <button className="pvc-tool-btn pvc-icon-btn" type="button" title="缩小" aria-label="缩小" onClick={() => zoom(0.8)}><Minus size={14} /></button>
       <select className="pvc-zoom-value" title="缩放比例" aria-label="缩放比例" value={Math.round(view.zoom * 100)}

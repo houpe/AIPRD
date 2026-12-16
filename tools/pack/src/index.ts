@@ -114,15 +114,14 @@ function addWinLifecycleOptions(command: CacCommand) {
 
 const cli = cac("tools-pack");
 
-cli.command('verify-runtime', 'Verify installed prerelease Vela/OpenCode identity against a release manifest')
+cli.command('verify-runtime', 'Verify installed prerelease Vela identity against a release manifest')
   .option('--resources <path>', 'installed package Resources directory')
   .option('--manifest <path>', 'release platform manifest JSON')
   .option('--expected-vela <version>', 'exact Vela version from the reviewed dependency pin')
-  .option('--expected-opencode <version>', 'exact OpenCode version from the reviewed Vela release')
   .option('--json', 'print JSON evidence (also the default)')
-  .action(async (options: { resources: string; manifest: string; expectedVela: string; expectedOpencode: string }) => {
+  .action(async (options: { resources: string; manifest: string; expectedVela: string }) => {
     const { verifyPackagedRuntime } = await import('./resources/runtime-verification.js');
-    printJson(await verifyPackagedRuntime({ ...options, expectedOpenCode: options.expectedOpencode }));
+    printJson(await verifyPackagedRuntime(options));
   });
 
 addMacBuildOptions(addSharedOptions(cli.command("mac <action>", "Mac packaging commands: build|install|start|stop|logs|uninstall|cleanup|inspect"))).action(

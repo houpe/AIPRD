@@ -1553,7 +1553,7 @@ function resolveDesktopIconPath(): string {
 }
 
 function applyDockIcon(): void {
-  if (process.platform !== "darwin" || !app.dock) return;
+  if (app.isPackaged || process.platform !== "darwin" || !app.dock) return;
   const icon = nativeImage.createFromPath(resolveDesktopIconPath());
   if (icon.isEmpty()) return;
   app.dock.setIcon(icon);

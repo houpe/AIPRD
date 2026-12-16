@@ -4,6 +4,8 @@
 // stylesheet rules, drop scripts, and materialize canvases. Used by the
 // 新建 → 拷贝页面 and the browser toolbar copy button.
 
+import { findRealTagOffset, HTML_TAG_PATTERNS } from '@open-design/contracts/runtime/html-injection-points';
+
 export const COPIED_PAGES_DIR = 'copied-pages';
 
 export interface CopiedPageCapture {
@@ -45,8 +47,9 @@ export function composeCopiedPageHtml(archive: { title: string; url: string; htm
   const style = archive.css.trim()
     ? `<style>\n${archive.css.replace(/<\/style/gi, '<\\/style')}\n</style>\n`
     : '';
-  html = /<\/head>/i.test(html)
-    ? html.replace(/<\/head>/i, `${style}</head>`)
+  const headClose = findRealTagOffset(html, HTML_TAG_PATTERNS.headClose);
+  html = headClose >= 0
+    ? `${html.slice(0, headClose)}${style}${html.slice(headClose)}`
     : `<!DOCTYPE html>\n<html><head><meta charset="utf-8">${style}</head><body>${html}</body></html>`;
   return { title, url: archive.url, html };
 }

@@ -130,6 +130,37 @@ fsTest(
 );
 
 fsTest(
+  'resolveAgentExecutable uses packaged built-in Vela with user-installed OpenCode',
+  () => {
+    const root = mkdtempSync(join(tmpdir(), 'od-amr-built-in-user-opencode-'));
+    try {
+      return withEnvSnapshot(['PATH', 'OD_AGENT_HOME', 'OD_RESOURCE_ROOT', 'VELA_OPENCODE_BIN'], () => {
+        const resourceRoot = join(root, 'resources', 'open-design');
+        const builtInVela = join(resourceRoot, 'bin', 'vela');
+        const home = join(root, 'home');
+        const userOpenCode = join(home, '.opencode', 'bin', 'opencode');
+        mkdirSync(join(resourceRoot, 'bin'), { recursive: true });
+        mkdirSync(join(home, '.opencode', 'bin'), { recursive: true });
+        writeFileSync(builtInVela, '#!/bin/sh\nexit 0\n');
+        writeFileSync(userOpenCode, '#!/bin/sh\nexit 0\n');
+        chmodSync(builtInVela, 0o755);
+        chmodSync(userOpenCode, 0o755);
+        process.env.PATH = '';
+        process.env.OD_AGENT_HOME = home;
+        process.env.OD_RESOURCE_ROOT = resourceRoot;
+        delete process.env.VELA_OPENCODE_BIN;
+
+        const resolved = resolveAgentExecutable(minimalAgentDef({ id: 'amr', bin: 'vela' }));
+
+        assert.equal(resolved, builtInVela);
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+fsTest(
   'resolveAmrOpenCodeExecutable prefers the selected Vela companion over a PATH wrapper',
   () => {
     const root = mkdtempSync(join(tmpdir(), 'od-amr-selected-vela-companion-'));

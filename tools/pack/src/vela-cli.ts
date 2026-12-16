@@ -1,9 +1,8 @@
 import { execFile } from "node:child_process";
-import { chmod, cp, mkdir, readFile, stat } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 export const VELA_CLI_BIN_ENV = "OPEN_DESIGN_VELA_CLI_BIN";
-const OPEN_CODE_COMPANION_RELATIVE_PATH = ["libexec", "opencode"] as const;
 const AUTHORIZED_PULL_HELP_ARGS = ["team-projects", "pull", "--help"] as const;
 // The daemon always invokes `pull <projectId> <stageDir> --live-dir …`
 // (`stageAuthorizedTeamProjectPull`), so the staging-directory positional is
@@ -105,7 +104,6 @@ export async function copyOptionalVelaCliBinary({
   const target = join(resourceRoot, "bin", targetBinaryName(platform));
   await mkdir(dirname(target), { recursive: true });
   await cp(source, target);
-  await copyBundledOpenCodeTree({ requireBundled, resourceRoot, source });
   if (platform !== "win") {
     await chmod(target, 0o755);
   }
@@ -283,48 +281,6 @@ function runVelaCliCommand(
       },
     );
   });
-}
-
-export function resolveVelaCliOpenCodeCompanionTree(source: string): string {
-  return join(dirname(source), ...OPEN_CODE_COMPANION_RELATIVE_PATH);
-}
-
-export async function resolveOptionalVelaCliOpenCodeCompanionTree(
-  source: string,
-): Promise<string | null> {
-  const sourceTree = resolveVelaCliOpenCodeCompanionTree(source);
-  return (await isDirectory(sourceTree)) ? sourceTree : null;
-}
-
-async function copyBundledOpenCodeTree({
-  requireBundled,
-  resourceRoot,
-  source,
-}: {
-  requireBundled: boolean;
-  resourceRoot: string;
-  source: string;
-}): Promise<void> {
-  const sourceTree = resolveVelaCliOpenCodeCompanionTree(source);
-  const targetTree = join(resourceRoot, "bin", ...OPEN_CODE_COMPANION_RELATIVE_PATH);
-  if (!(await isDirectory(sourceTree))) {
-    if (requireBundled) {
-      throw strictResolutionError(
-        `unable to resolve bundled Vela CLI: OpenCode companion directory is missing at ${sourceTree}`,
-      );
-    }
-    return;
-  }
-  await cp(sourceTree, targetTree, { force: true, recursive: true });
-}
-
-async function isDirectory(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isDirectory();
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw error;
-  }
 }
 
 export async function resolveOptionalVelaCliBinary({

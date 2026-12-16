@@ -10,6 +10,7 @@ import {
   copyMacPrebundleRuntimeDependencies,
   copyResourceTree,
   createMacElectronRebuildOptions,
+  pruneUnusedOnnxBinaries,
   renderMacPackagedConfig,
   toRelativeImportSpecifier,
   validateMacNativeRebuildOutput,
@@ -270,6 +271,35 @@ describe("copyMacPrebundleRuntimeDependencies", () => {
       await expect(copyMacPrebundleRuntimeDependencies(config, join(root, "assembled", "app"))).rejects.toThrow(
         /fsevents expected 2\.3\.3, found 2\.3\.2/,
       );
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("pruneUnusedOnnxBinaries", () => {
+  it("keeps only the current darwin architecture and drops other platforms", async () => {
+    const root = await mkdtemp(join(tmpdir(), "open-design-tools-pack-mac-"));
+    try {
+      const binRoot = join(root, "node_modules", "onnxruntime-node", "bin", "napi-v3");
+      const keptFiles = [
+        join(binRoot, "darwin", "arm64", "onnxruntime_binding.node"),
+        join(binRoot, "darwin", "arm64", "libonnxruntime.dylib"),
+      ];
+      const prunedFiles = [
+        join(binRoot, "darwin", "x64", "onnxruntime_binding.node"),
+        join(binRoot, "linux", "x64", "libonnxruntime.so"),
+        join(binRoot, "win32", "x64", "onnxruntime_binding.node"),
+      ];
+      for (const file of [...keptFiles, ...prunedFiles]) {
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(file, "binary", "utf8");
+      }
+
+      await pruneUnusedOnnxBinaries(root, "arm64");
+
+      for (const file of keptFiles) expect(await pathExists(file)).toBe(true);
+      for (const file of prunedFiles) expect(await pathExists(file)).toBe(false);
     } finally {
       await rm(root, { force: true, recursive: true });
     }

@@ -150,6 +150,8 @@ const residualAllowedExactPaths = new Set([
   "tools/pack/resources/mac/notarize.cjs",
   // electron-builder hook path; CJS compatibility entry used by tools-pack desktop builds.
   "tools/pack/resources/web-standalone-after-pack.cjs",
+  // onePRD 分享页查看器的 esbuild 构建脚本（Node 直接运行，无 TS 构建步骤）。
+  "apps/web/share-viewer/build.mjs",
 ]);
 
 const residualAllowedPathPrefixes = [
@@ -220,6 +222,8 @@ const residualAllowedPathPrefixes = [
   "vendor/",
   // Pinned upstream client extracted by scripts/drawio.ts during postinstall.
   "apps/web/public/drawio/",
+  // onePRD 分享页查看器的生成产物（`pnpm --filter @open-design/web share-viewer:build`）。
+  "apps/web/public/oneprd-share/",
 ];
 
 const residualAllowedPathPatterns: RegExp[] = [

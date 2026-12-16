@@ -30,7 +30,6 @@ import {
   trackSettingsByokFieldClick,
   trackSettingsByokProviderOptionClick,
   trackSettingsConnectorAuthResult,
-  trackSettingsDesignReviewClick,
   trackSettingsLanguageClick,
   trackSettingsLocalCliClick,
   trackSettingsExecutionModeTabClick,
@@ -188,15 +187,6 @@ import {
   type ByokDraftValidation,
 } from './byok/validation';
 import {
-  setCritiqueTheaterEnabled,
-  useCritiqueTheaterEnabled,
-} from './Theater';
-import {
-  projectWorkspaceContext,
-  projectWorkspaceScopeReady,
-  useProjectWorkspaceScope,
-} from '../collab/useProjectWorkspaceScope';
-import {
   applyAppearanceToDocument,
   resolveAccentColor,
   resolveAppTheme,
@@ -225,7 +215,6 @@ export type SettingsSection =
   | 'mcpClient'
   | 'language'
   | 'appearance'
-  | 'critiqueTheater'
   | 'notifications'
   | 'pet'
   | 'designSystems'
@@ -242,8 +231,8 @@ export type SettingsSection =
 
 // Maps a requested section token onto the section that actually owns a nav
 // item. Only tokens whose content is *folded into* another section belong
-// here: language / appearance / notifications / pet / projectLocations /
-// critiqueTheater all render inside General, so a deep link to any of them
+// here: language / appearance / notifications / pet / projectLocations all
+// render inside General, so a deep link to any of them
 // must land on General and highlight the General nav item. `pet` joined that
 // list when #5517's General page absorbed the pet picker — the composer's
 // "pet settings" entry point (App.openPetSettings) has no other destination,
@@ -263,7 +252,6 @@ function normalizeSettingsSection(section: SettingsSection): SettingsSection {
     case 'notifications':
     case 'pet':
     case 'projectLocations':
-    case 'critiqueTheater':
       return 'general';
     default:
       return section;
@@ -1497,7 +1485,6 @@ export function SettingsDialog({
   welcome,
   initialSection = 'general',
   initialHighlight = null,
-  persistedProjectWorkspaceId = null,
   onPersist,
   onPersistComposioKey,
   composioConfigLoading = false,
@@ -3777,10 +3764,6 @@ export function SettingsDialog({
     // `normalizeSettingsSection` folds into General, so this entry can never be
     // the active header — it exists to keep the Record exhaustive.
     appearance: { title: t('settings.general'), subtitle: t('settings.generalHint') },
-    critiqueTheater: {
-      title: t('critiqueTheater.settingsNav'),
-      subtitle: t('critiqueTheater.settingsNavHint'),
-    },
     notifications: { title: t('settings.notifications'), subtitle: t('settings.notificationsHint') },
     privacy: { title: t('settings.privacy'), subtitle: t('settings.privacyHint') },
     pet: { title: t('pet.title'), subtitle: t('pet.subtitle') },
@@ -5790,7 +5773,7 @@ export function SettingsDialog({
           {/* General is one scrollable page of `settings-general-block`
               sections, per #5517. Every token that used to address a piece of
               it (language / appearance / notifications / pet /
-              projectLocations / critiqueTheater) is folded into 'general' by
+              projectLocations) is folded into 'general' by
               normalizeSettingsSection, so this single guard covers them all —
               there is no longer a standalone render block for any of them. */}
           {activeSection === 'general' ? (
@@ -5870,13 +5853,6 @@ export function SettingsDialog({
                   <h3>{t('settings.projectLocations')}</h3>
                 </div>
                 <ProjectLocationsSection cfg={cfg} setCfg={setCfg} onProjectsRefresh={onProjectsRefresh} />
-              </div>
-
-              <div className="settings-general-block">
-                <CritiqueTheaterSection
-                  callerWorkspaceContext={workspaceContext}
-                  persistedProjectWorkspaceId={persistedProjectWorkspaceId}
-                />
               </div>
             </section>
           ) : null}
@@ -8558,153 +8534,6 @@ function IntegrationsSection() {
         </p>
         </div>{/* end mcp-setup-card */}
       </div>
-    </section>
-  );
-}
-
-/**
- * Settings surface for the M1 Critique Theater rollout toggle.
- *
- * The toggle has two halves on opposite sides of the HTTP boundary:
- *
- *   * Browser-side: `useCritiqueTheaterEnabled` reads / writes the
- *     `open-design:config` localStorage blob; this is what gates
- *     whether `<CritiqueTheaterMount>` actually renders.
- *   * Daemon-side: the rollout resolver in `server.ts` reads
- *     `project.metadata.critiqueTheaterEnabled`, so the daemon only
- *     routes runs through the critique pipeline when the active
- *     project's metadata row says yes (or env / phase / skill policy
- *     overrides it).
- *
- * If we only wrote localStorage, the user would see the mount but
- * every generation would still skip the critique pipeline server-side
- * (Codex + lefarcen P1 on PR #1484). To keep the two halves in
- * lockstep, the setter takes an optional `{ projectId }` and, when
- * provided, does the read-merge-write PATCH on the project's metadata
- * (already shipped by Phase 15 and exercised by the wireup PR).
- *
- * This section threads the currently-open project id when the dialog
- * is opened from `/projects/:id`. When opened from the entry gallery
- * (`/`), the toggle is localStorage-only, and a contextual hint tells
- * the user that per-project persistence requires opening a project
- * first. That matches the actual scope of the wire-up.
- */
-function CritiqueTheaterSection({
-  callerWorkspaceContext,
-  persistedProjectWorkspaceId,
-}: {
-  callerWorkspaceContext: WorkspaceCollabContext | null;
-  persistedProjectWorkspaceId: string | null;
-}) {
-  const route = useRoute();
-  const activeProjectId = route.kind === 'project' ? route.projectId : null;
-  return activeProjectId
-    ? (
-      <ProjectScopedCritiqueTheaterSection
-        projectId={activeProjectId}
-        callerWorkspaceContext={callerWorkspaceContext}
-        persistedProjectWorkspaceId={persistedProjectWorkspaceId}
-      />
-    )
-    : (
-      <CritiqueTheaterSectionContent
-        activeProjectId={null}
-        projectScopeReady
-        workspaceContext={null}
-      />
-    );
-}
-
-function ProjectScopedCritiqueTheaterSection({
-  projectId,
-  callerWorkspaceContext,
-  persistedProjectWorkspaceId,
-}: {
-  projectId: string;
-  callerWorkspaceContext: WorkspaceCollabContext | null;
-  persistedProjectWorkspaceId: string | null;
-}) {
-  const projectScope = useProjectWorkspaceScope(
-    projectId,
-    callerWorkspaceContext,
-    persistedProjectWorkspaceId,
-  );
-  return (
-    <CritiqueTheaterSectionContent
-      activeProjectId={projectId}
-      projectScopeReady={projectWorkspaceScopeReady(projectScope.scope)}
-      workspaceContext={projectWorkspaceContext(projectScope.scope)}
-    />
-  );
-}
-
-function CritiqueTheaterSectionContent({
-  activeProjectId,
-  projectScopeReady,
-  workspaceContext,
-}: {
-  activeProjectId: string | null;
-  projectScopeReady: boolean;
-  workspaceContext: WorkspaceCollabContext | null;
-}) {
-  const { t } = useI18n();
-  const analytics = useAnalytics();
-  const enabled = useCritiqueTheaterEnabled();
-
-  const handleToggle = () => {
-    const next = !enabled;
-    trackSettingsDesignReviewClick(analytics.track, {
-      page_name: 'settings',
-      area: 'design_review',
-      element: 'enable_toggle',
-      status_before: enabled ? 'on' : 'off',
-      status_after: next ? 'on' : 'off',
-      has_active_project: activeProjectId !== null,
-    });
-    if (activeProjectId !== null && projectScopeReady) {
-      void setCritiqueTheaterEnabled(next, {
-        projectId: activeProjectId,
-        workspaceContext,
-      });
-    } else {
-      void setCritiqueTheaterEnabled(next);
-    }
-  };
-
-  return (
-    <section className="settings-section">
-      <div className="section-head">
-        <div>
-          <h3>{t('critiqueTheater.settingsNav')}</h3>
-          <p className="hint">{t('critiqueTheater.settingsNavHint')}</p>
-        </div>
-      </div>
-      {/* Renders as the same `toggle-row` switch the rest of General uses, per
-          #5517 — the bare checkbox this replaces floated free of the label
-          because `.settings-general-block` hides the section-head that used to
-          anchor it. The .critique-theater-toggle styles were already shipped. */}
-      <button
-        type="button"
-        className={`toggle-row critique-theater-toggle${enabled ? ' on' : ''}`}
-        role="switch"
-        aria-checked={enabled}
-        onClick={handleToggle}
-      >
-        <span className="toggle-row-text">
-          <span className="toggle-row-label">
-            {t('critiqueTheater.settingsEnabledLabel')}
-          </span>
-          <span className="toggle-row-hint">
-            {t('critiqueTheater.settingsEnabledDescription')}
-          </span>
-          <span className="toggle-row-hint">
-            {activeProjectId !== null
-              ? t('critiqueTheater.settingsEnabledProjectHint')
-              : t('critiqueTheater.settingsEnabledNoProjectHint')}
-          </span>
-        </span>
-        <span className="toggle-row-switch" aria-hidden="true" />
-      </button>
     </section>
   );
 }

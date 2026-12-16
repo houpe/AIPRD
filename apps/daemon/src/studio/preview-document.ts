@@ -5,6 +5,7 @@
 // iframe.srcdoc built from the escaped JSON block; every other piece of
 // user text is written with textContent, so that block is the whole
 // injection boundary (same contract as studio/review.ts).
+import { findRealTagOffset, HTML_TAG_PATTERNS } from '@open-design/contracts/runtime/html-injection-points';
 import type { ProjectPrd, RuleStatus } from '@open-design/contracts/studio';
 
 const STATUS_LABEL: Record<RuleStatus, string> = {
@@ -123,7 +124,6 @@ const PAGE_ICON = FILE_ICON.replace('class="od-icon"', 'class="od-icon pv-icon--
 const PAGE_SCRIPT = String.raw`(function () {
   var data = JSON.parse(document.getElementById('pv-data').textContent);
   var labels = ${JSON.stringify(STATUS_LABEL)};
-  var bridgeCode = ${JSON.stringify(BRIDGE)};
   var pages = data.pages || [];
   var navEl = document.getElementById('pv-pages');
   var docBtn = document.getElementById('pv-doc');
@@ -282,21 +282,6 @@ const PAGE_SCRIPT = String.raw`(function () {
     article.appendChild(head);
     return article;
   }
-  function manualSelectors(prd) {
-    var out = [];
-    ((prd && prd.rules) || []).forEach(function (rule) {
-      var anchor = rule && rule.anchor;
-      if (typeof anchor !== 'string' || anchor.charAt(0) !== '@' || anchor.length < 2) return;
-      if (out.indexOf(anchor.slice(1)) < 0) out.push(anchor.slice(1));
-    });
-    return out;
-  }
-  function withBridge(html, selectors) {
-    // Escaped JSON keeps a selector from closing the script tag.
-    var list = JSON.stringify(selectors || []).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
-    var script = '<scr' + 'ipt>' + bridgeCode + '(' + list + ');</scr' + 'ipt>';
-    return /<\/body>/i.test(html) ? html.replace(/<\/body>/i, script + '</body>') : html + script;
-  }
   // The shared page runs in a sandboxed opaque origin, where the History API throws.
   function setHash(hash) {
     try { if (location.hash !== hash) location.hash = hash; } catch (e) {}
@@ -379,7 +364,7 @@ const PAGE_SCRIPT = String.raw`(function () {
     prd && prd.rules.forEach(function (rule) {
       if (rule.anchor && anchors.indexOf(rule.anchor) < 0) anchors.push(rule.anchor);
     });
-    frame.srcdoc = withBridge(page.html, manualSelectors(prd));
+    frame.srcdoc = page.bridged;
     setHash('#page=' + (index + 1));
   }
   function focusRule(id, scrollCard) {
@@ -495,11 +480,27 @@ export type PreviewDocInput = {
 };
 
 export function previewDocument(input: PreviewDocInput): string {
+  // 原型页的桥接脚本由服务端按真实 </body> 位置拼好（见 #7410，不在客户端按文本匹配）。
+  const bridged = (html: string, prd: ProjectPrd | null): string => {
+    const selectors: string[] = [];
+    for (const rule of prd?.rules ?? []) {
+      const anchor = rule.anchor;
+      if (typeof anchor !== 'string' || anchor.charAt(0) !== '@' || anchor.length < 2) continue;
+      const name = anchor.slice(1);
+      if (!selectors.includes(name)) selectors.push(name);
+    }
+    // Escaped JSON keeps a selector from closing the script tag.
+    const list = JSON.stringify(selectors).replace(/</gu, '\\u003c').replace(/>/gu, '\\u003e');
+    const script = '<scr' + 'ipt>' + BRIDGE + '(' + list + ');</scr' + 'ipt>';
+    const bodyClose = findRealTagOffset(html, HTML_TAG_PATTERNS.bodyClose);
+    return bodyClose >= 0 ? `${html.slice(0, bodyClose)}${script}${html.slice(bodyClose)}` : html + script;
+  };
   const slim = input.pages.map((page) => ({
     path: page.path,
     title: page.title,
     version: page.version,
     html: page.html,
+    bridged: bridged(page.html, page.prd),
     prd: page.prd && {
       background: page.prd.background,
       goal: page.prd.goal,

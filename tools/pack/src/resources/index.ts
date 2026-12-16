@@ -40,6 +40,7 @@ export const macResources = {
   entitlements: join(resourcesRoot, "mac", "entitlements.mac.plist"),
   entitlementsInherit: join(resourcesRoot, "mac", "entitlements.mac.inherit.plist"),
   icon: join(resourcesRoot, "mac", "icon.icns"),
+  iconComposer: join(resourcesRoot, "mac", "AppIcon.icon"),
   iconPng: join(resourcesRoot, "mac", "icon.png"),
   notarizeHook: join(resourcesRoot, "mac", "notarize.cjs"),
   webStandaloneAfterPackHook: join(resourcesRoot, "web-standalone-after-pack.cjs"),

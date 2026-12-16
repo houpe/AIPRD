@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -248,8 +248,8 @@ describe("prepareResourceTree", () => {
         "fake vela exe\n",
       );
       await expect(
-        readFile(join(resourceRoot, "bin", "libexec", "opencode", "opencode"), "utf8"),
-      ).resolves.toBe("fake opencode\n");
+        access(join(resourceRoot, "bin", "libexec", "opencode", "opencode")),
+      ).rejects.toThrow();
     } finally {
       if (originalVelaBin == null) delete process.env.OPEN_DESIGN_VELA_CLI_BIN;
       else process.env.OPEN_DESIGN_VELA_CLI_BIN = originalVelaBin;
@@ -282,7 +282,7 @@ describe("prepareResourceTree", () => {
     }
   });
 
-  it("invalidates the Windows resource tree cache when the Vela companion changes", async () => {
+  it("keeps the Windows resource tree cache when only the Vela companion changes", async () => {
     const root = await mkdtemp(join(tmpdir(), "open-design-win-vela-companion-"));
     const workspaceRoot = join(root, "workspace");
     const resourceRoot = join(root, "materialized", "open-design");
@@ -307,20 +307,16 @@ describe("prepareResourceTree", () => {
       process.env.OPEN_DESIGN_VELA_CLI_BIN = source;
 
       await prepareResourceTree(config, paths, cache, { materialize: true });
-      await expect(readFile(materializedCompanion, "utf8")).resolves.toBe(
-        "companion one\n",
-      );
+      await expect(access(materializedCompanion)).rejects.toThrow();
 
       await writeFile(sourceCompanion, "companion two\n", "utf8");
 
       await prepareResourceTree(config, paths, cache, { materialize: true });
 
-      await expect(readFile(materializedCompanion, "utf8")).resolves.toBe(
-        "companion two\n",
-      );
+      await expect(access(materializedCompanion)).rejects.toThrow();
       expect(cache.report().entries.map((entry) => entry.status)).toEqual([
         "miss",
-        "miss",
+        "hit",
       ]);
     } finally {
       if (originalVelaBin == null) delete process.env.OPEN_DESIGN_VELA_CLI_BIN;

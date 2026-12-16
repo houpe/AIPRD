@@ -1557,6 +1557,16 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
           lead: titleTemplate.slice(0, titleSlotIndex),
           tail: titleTemplate.slice(titleSlotIndex + TITLE_WORD_SLOT.length),
         };
+  // 未选类型时的问候语里给用户名上个渐变字（科技感），文字本身仍来自翻译模板。
+  const greetedName = !activeChipId && userNick ? userNick : '';
+  const nameAt = greetedName ? titleTemplate.indexOf(greetedName) : -1;
+  const titleWithName = nameAt >= 0 ? (
+    <>
+      {titleTemplate.slice(0, nameAt)}
+      <span className="home-hero__name">{greetedName}</span>
+      {titleTemplate.slice(nameAt + greetedName.length)}
+    </>
+  ) : titleTemplate;
   const titleRotatingWords = t('homeHero.titleWords')
     .split(TITLE_WORD_SEPARATOR)
     .map((word) => word.trim())
@@ -1740,6 +1750,8 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
                 <RotatingTitleWord words={titleRotatingWords} pinned={titlePinnedWord} />
                 {titleParts.tail}
               </>
+            ) : greetedName ? (
+              titleWithName
             ) : (
               titleTemplate
             )}

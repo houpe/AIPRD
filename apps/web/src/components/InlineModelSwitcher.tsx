@@ -236,7 +236,8 @@ export function InlineModelSwitcher({
       const safeBottom = Math.min(window.innerHeight, bounds?.bottom ?? window.innerHeight);
       const below = Math.max(0, safeBottom - anchor.bottom - 16);
       const above = Math.max(0, anchor.top - safeTop - 16);
-      const up = below < 280 && above > below;
+      const needed = popoverRef.current?.scrollHeight ?? 0;
+      const up = below < Math.max(280, needed) && above > below;
       const maxHeight = Math.min(560, up ? above : below);
       setPopoverPlacement((previous) => {
         if (previous?.up === up && previous.maxHeight === maxHeight) return previous;

@@ -129,9 +129,8 @@
   pointer-events: none;
 }
 .home-hero__title {
-  /* The subtitle below carries the gap to the composer card now; this only
-     needs the tight pairing space to its own second line. */
-  margin: 0 0 var(--spacing-4);
+  /* 标题 → 副标题：8 + hero gap 6 = 14px（原 10px，略松一档；行盒上下各 3px 留白，视觉约 20px）。 */
+  margin: 0 0 var(--spacing-8);
   /* Georgia for the headline (per product). Referenced as a SYSTEM font, not
      bundled: the file is Microsoft's Georgia (© 2006 Microsoft, Matthew
      Carter), whose licence covers the products it ships with rather than
@@ -163,6 +162,31 @@
 }
 [data-theme="dark"] .home-hero__title {
   color: var(--text-strong);
+}
+/* 问候语里的用户名：蓝→青→紫→粉的流光渐变字（浅色/暗色各一套，尊重减少动效偏好）。 */
+.home-hero__name {
+  background: linear-gradient(90deg, #2563eb 0%, #06b6d4 30%, #7c3aed 65%, #db2777 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  font-weight: 700;
+  animation: home-hero-name-shimmer 6s linear infinite;
+}
+[data-theme="dark"] .home-hero__name {
+  background-image: linear-gradient(90deg, #60a5fa 0%, #22d3ee 30%, #a78bfa 65%, #f472b6 100%);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .home-hero__name {
+    background-image: linear-gradient(90deg, #60a5fa 0%, #22d3ee 30%, #a78bfa 65%, #f472b6 100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-hero__name { animation: none; }
+}
+@keyframes home-hero-name-shimmer {
+  to { background-position: 200% 0; }
 }
 @media (prefers-color-scheme: dark) {
   html:not([data-theme]) .home-hero__title {
@@ -1671,6 +1695,9 @@
   gap: var(--spacing-8);
 }
 .home-hero__execution-switcher .inline-switcher__popover.inline-switcher__popover--rail {
+  /* 460px 宽的厂商侧栏不能从 chip 左缘往右长（会顶出窗口右缘被裁）；右缘对齐 chip 右缘。 */
+  left: auto;
+  right: 0;
   width: 460px;
   max-width: calc(100vw - 32px);
 }
@@ -1874,7 +1901,8 @@
      (the flex column's 6px gap kept it almost touching the card's top edge,
      so the line read as a toolbar of the input rather than part of the
      headline). */
-  margin: -14px auto 14px;
+  /* 副标题 → 工作区 chip：副标题 mb 20 + gap 6 - 10 = 16px（原 12px，略松一档）。 */
+  margin: -10px auto 14px;
   display: flex;
   align-items: center;
   justify-content: center;

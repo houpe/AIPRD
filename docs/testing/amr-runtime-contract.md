@@ -8,7 +8,7 @@ one does not establish the others.
 
 | Check | Real component | Synthetic component | What it establishes |
 | --- | --- | --- | --- |
-| `tools-pack verify-runtime` | Selected package's Vela and OpenCode executables | None | Exact versions, byte hashes, app/version/platform agreement with the supplied release manifest |
+| `tools-pack verify-runtime` | Selected package's Vela executable | None | Exact version, byte hash, app/version/platform agreement with the supplied release manifest |
 | E2E `tests/amr/vela-contract.test.ts` | Pinned Vela binary and current daemon ACP consumer | OpenCode HTTP/SSE server, Link model catalog | Complete/incomplete handling, unknown-tool evidence, cancellation, conservative failure |
 | `scripts/vela-contract.ts` | Explicitly selected Vela binary | Same local HTTP/SSE fixtures | Cross-version error/capability/continuation and Write abort ordering |
 | Full package acceptance | Installed app, Vela, OpenCode, daemon, provider | Only deliberate fault injection | Actual compaction, durable session state, side effects, UI/CLI, telemetry and release behavior |
@@ -34,18 +34,17 @@ corepack pnpm tools-pack verify-runtime \
   --resources "$PACKAGE_RESOURCES" \
   --manifest "$RELEASE_PLATFORM_MANIFEST" \
   --expected-vela "$REVIEWED_VELA_VERSION" \
-  --expected-opencode "$REVIEWED_OPENCODE_VERSION" \
   --json
 ```
 
-The command reads `open-design-config.json`, then executes only the Vela and
-OpenCode paths below `open-design/bin`. Missing companions, paths escaping the
-package, version/platform mismatches and binaries changing during verification
-fail the command. No PATH fallback is used. Expected binary versions must come
-from the reviewed Vela package pin and its published runtime provenance and
-expected self-reported OpenCode version, independently of the binary being checked. Current release manifests do not contain those
-binary versions/hashes; the command records them alongside the manifest hash,
-not as values purportedly supplied by that manifest.
+The command reads `open-design-config.json`, then executes only Vela below
+`open-design/bin`. OpenCode is user-installed and is not part of packaged
+identity. Paths escaping the package, version/platform mismatches and binaries
+changing during verification fail the command. No PATH fallback is used.
+Expected Vela versions must come from the reviewed package pin independently of
+the binary being checked. Current release manifests do not contain binary
+versions/hashes; the command records them alongside the manifest hash, not as
+values purportedly supplied by that manifest.
 
 ## Run bridge contracts
 

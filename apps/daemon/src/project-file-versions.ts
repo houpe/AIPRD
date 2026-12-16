@@ -12,7 +12,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { isSafeId, kindFor, mimeFor, resolveProjectDir, validateProjectPath } from './projects.js';
+import { kindFor, mimeFor, resolveProjectDir, validateProjectPath } from './projects.js';
 import { readSnapshot, writeSnapshot } from './storage/oneprd-snapshots.js';
 
 const VERSION_ROOT = '.file-versions';
@@ -100,9 +100,9 @@ function fileVersionKey(fileName: string): string {
   return createHash('sha256').update(fileName).digest('hex').slice(0, 24);
 }
 
-function versionRootFor(projectsRoot: string, projectId: string, fileName: string): string {
-  if (!isSafeId(projectId)) throw new Error('invalid project id');
-  return path.join(projectsRoot, projectId, VERSION_ROOT, fileVersionKey(fileName));
+function versionRootFor(projectsRoot: string, projectId: string, fileName: string, metadata?: unknown): string {
+  // Imported-folder projects keep their data beside the source files.
+  return path.join(resolveProjectDir(projectsRoot, projectId, metadata), VERSION_ROOT, fileVersionKey(fileName));
 }
 
 function versionLockKey(projectsRoot: string, projectId: string, fileName: string): string {
@@ -173,9 +173,9 @@ export async function withProjectFileVersionLock<T>(
     fn({
       safeName,
       createVersion: (content, options = {}) =>
-        createProjectFileVersionUnlocked(projectsRoot, projectId, safeName, content, options),
+        createProjectFileVersionUnlocked(projectsRoot, projectId, safeName, content, options, metadata),
       ensureCurrentVersion: (content, options = {}) =>
-        ensureCurrentProjectFileVersionUnlocked(projectsRoot, projectId, safeName, content, options),
+        ensureCurrentProjectFileVersionUnlocked(projectsRoot, projectId, safeName, content, options, metadata),
       matchVersionContent: (content, versionId) =>
         resolveProjectFileVersionContentMatchUnlocked(
           projectsRoot,
@@ -183,6 +183,7 @@ export async function withProjectFileVersionLock<T>(
           safeName,
           content,
           versionId,
+          metadata,
         ),
     }),
   );
@@ -381,9 +382,10 @@ async function readVersionManifestState(
   projectsRoot: string,
   projectId: string,
   fileName: string,
+  metadata?: unknown,
 ): Promise<VersionManifestState> {
   try {
-    const raw = await readFile(path.join(versionRootFor(projectsRoot, projectId, fileName), VERSION_MANIFEST), 'utf8');
+    const raw = await readFile(path.join(versionRootFor(projectsRoot, projectId, fileName, metadata), VERSION_MANIFEST), 'utf8');
     return normalizeManifestState(JSON.parse(raw) as unknown, fileName);
   } catch (err) {
     if (errorCode(err) === 'ENOENT') return { entries: [], currentVersionId: null };
@@ -397,8 +399,9 @@ async function writeVersionManifest(
   fileName: string,
   entries: VersionEntry[],
   options: { currentVersionId: string | null; deletedAt?: number },
+  metadata?: unknown,
 ): Promise<void> {
-  const root = versionRootFor(projectsRoot, projectId, fileName);
+  const root = versionRootFor(projectsRoot, projectId, fileName, metadata);
   await mkdir(root, { recursive: true });
   const manifest: {
     schemaVersion: number;
@@ -564,7 +567,7 @@ export async function listProjectFileVersions(
 ): Promise<ProjectFileVersion[]> {
   const safeName = validateUserFileName(fileName);
   assertProjectAvailable(projectsRoot, projectId, metadata);
-  const state = await readVersionManifestState(projectsRoot, projectId, safeName);
+  const state = await readVersionManifestState(projectsRoot, projectId, safeName, metadata);
   return state.entries.map((entry) => publicVersion(entry, state.currentVersionId));
 }
 
@@ -581,8 +584,8 @@ export async function readProjectFileVersion(
     throw codedError('version id required', 'EINVAL');
   }
   assertProjectAvailable(projectsRoot, projectId, metadata);
-  const root = versionRootFor(projectsRoot, projectId, safeName);
-  const state = await readVersionManifestState(projectsRoot, projectId, safeName);
+  const root = versionRootFor(projectsRoot, projectId, safeName, metadata);
+  const state = await readVersionManifestState(projectsRoot, projectId, safeName, metadata);
   const entry = state.entries.find((item) => item.id === safeVersionId);
   if (!entry) {
     throw codedError('version not found', 'ENOENT');
@@ -609,7 +612,7 @@ export async function createProjectFileVersion(
   const safeName = validateUserFileName(fileName);
   assertProjectAvailable(projectsRoot, projectId, metadata);
   return withVersionFileLock(projectsRoot, projectId, safeName, () =>
-    createProjectFileVersionUnlocked(projectsRoot, projectId, safeName, content, options),
+    createProjectFileVersionUnlocked(projectsRoot, projectId, safeName, content, options, metadata),
   );
 }
 
@@ -619,10 +622,11 @@ async function createProjectFileVersionUnlocked(
   safeName: string,
   content: string,
   options: CreateProjectFileVersionOptions,
+  metadata?: unknown,
 ): Promise<ProjectFileVersion> {
-  const root = versionRootFor(projectsRoot, projectId, safeName);
+  const root = versionRootFor(projectsRoot, projectId, safeName, metadata);
   await mkdir(root, { recursive: true });
-  const state = await readVersionManifestState(projectsRoot, projectId, safeName);
+  const state = await readVersionManifestState(projectsRoot, projectId, safeName, metadata);
   const preserveDeletedHistory =
     typeof options.restoreFromVersionId === 'string' &&
     state.entries.some((entry) => entry.id === options.restoreFromVersionId);
@@ -710,7 +714,7 @@ async function createProjectFileVersionUnlocked(
   const nextEntries = [...entries, entry];
   await writeVersionManifest(projectsRoot, projectId, safeName, nextEntries, {
     currentVersionId: id,
-  });
+  }, metadata);
   return publicVersion(entry, id);
 }
 
@@ -724,12 +728,12 @@ export async function markProjectFileVersionStoreDeleted(
   if (!/\.html?$/i.test(safeName)) return;
   assertProjectAvailable(projectsRoot, projectId, metadata);
   await withVersionFileLock(projectsRoot, projectId, safeName, async () => {
-    const state = await readVersionManifestState(projectsRoot, projectId, safeName);
+    const state = await readVersionManifestState(projectsRoot, projectId, safeName, metadata);
     if (state.entries.length === 0) return;
     await writeVersionManifest(projectsRoot, projectId, safeName, state.entries, {
       currentVersionId: state.currentVersionId,
       deletedAt: Date.now(),
-    });
+    }, metadata);
   });
 }
 
@@ -747,8 +751,8 @@ export async function renameProjectFileVersionStore(
 
   assertProjectAvailable(projectsRoot, projectId, metadata);
   await withVersionFileLocks(projectsRoot, projectId, [safeFrom, safeTo], async () => {
-    const oldRoot = versionRootFor(projectsRoot, projectId, safeFrom);
-    const newRoot = versionRootFor(projectsRoot, projectId, safeTo);
+    const oldRoot = versionRootFor(projectsRoot, projectId, safeFrom, metadata);
+    const newRoot = versionRootFor(projectsRoot, projectId, safeTo, metadata);
     try {
       await stat(oldRoot);
     } catch (err) {
@@ -756,10 +760,10 @@ export async function renameProjectFileVersionStore(
       throw err;
     }
 
-    const fromState = await readVersionManifestState(projectsRoot, projectId, safeFrom);
+    const fromState = await readVersionManifestState(projectsRoot, projectId, safeFrom, metadata);
     if (fromState.deletedAt) {
       await rm(oldRoot, { recursive: true, force: true });
-      const toState = await readVersionManifestState(projectsRoot, projectId, safeTo);
+      const toState = await readVersionManifestState(projectsRoot, projectId, safeTo, metadata);
       if (toState.deletedAt) {
         await rm(newRoot, { recursive: true, force: true });
       }
@@ -772,19 +776,19 @@ export async function renameProjectFileVersionStore(
       await rename(oldRoot, newRoot);
       await writeVersionManifest(projectsRoot, projectId, safeTo, renamedEntries, {
         currentVersionId: fromState.currentVersionId,
-      });
+      }, metadata);
       return;
     } catch (err) {
       if (!isExistingTargetError(err)) throw err;
     }
 
-    const existingState = await readVersionManifestState(projectsRoot, projectId, safeTo);
+    const existingState = await readVersionManifestState(projectsRoot, projectId, safeTo, metadata);
     if (existingState.deletedAt) {
       await rm(newRoot, { recursive: true, force: true });
       await rename(oldRoot, newRoot);
       await writeVersionManifest(projectsRoot, projectId, safeTo, renamedEntries, {
         currentVersionId: fromState.currentVersionId,
-      });
+      }, metadata);
       return;
     }
 
@@ -830,7 +834,7 @@ export async function ensureCurrentProjectFileVersion(
   if (!/\.html?$/i.test(safeName)) return null;
   assertProjectAvailable(projectsRoot, projectId, metadata);
   return withVersionFileLock(projectsRoot, projectId, safeName, () =>
-    ensureCurrentProjectFileVersionUnlocked(projectsRoot, projectId, safeName, content, options),
+    ensureCurrentProjectFileVersionUnlocked(projectsRoot, projectId, safeName, content, options, metadata),
   );
 }
 
@@ -840,20 +844,21 @@ async function ensureCurrentProjectFileVersionUnlocked(
   safeName: string,
   content: string,
   options: CreateProjectFileVersionOptions,
+  metadata?: unknown,
 ): Promise<ProjectFileVersion | null> {
   if (!/\.html?$/i.test(safeName)) return null;
   const text = String(content ?? '');
   const nextPrdDigest = options.oneprd === undefined
     ? null
     : projectFileVersionContentDigest(JSON.stringify(prdForSnapshot(options, text)));
-  const state = await readVersionManifestState(projectsRoot, projectId, safeName);
+  const state = await readVersionManifestState(projectsRoot, projectId, safeName, metadata);
   if (!state.deletedAt) {
     const current = state.currentVersionId
       ? state.entries.find((entry) => entry.id === state.currentVersionId)
       : null;
     if (current?.contentPath) {
       try {
-        const prior = await readFile(path.join(versionRootFor(projectsRoot, projectId, safeName), current.contentPath), 'utf8');
+        const prior = await readFile(path.join(versionRootFor(projectsRoot, projectId, safeName, metadata), current.contentPath), 'utf8');
         if (prior === text) {
           const source = inferVersionSource(
             options.source,
@@ -876,7 +881,7 @@ async function ensureCurrentProjectFileVersionUnlocked(
       }
     }
   }
-  return createProjectFileVersionUnlocked(projectsRoot, projectId, safeName, text, options);
+  return createProjectFileVersionUnlocked(projectsRoot, projectId, safeName, text, options, metadata);
 }
 
 export async function resolveProjectFileVersionContentMatch(
@@ -909,8 +914,9 @@ async function resolveProjectFileVersionContentMatchUnlocked(
   safeName: string,
   content: string,
   versionId?: string,
+  metadata?: unknown,
 ): Promise<ProjectFileVersionContentMatch> {
-  const state = await readVersionManifestState(projectsRoot, projectId, safeName);
+  const state = await readVersionManifestState(projectsRoot, projectId, safeName, metadata);
   const requestedVersionId = versionId === undefined
     ? state.currentVersionId
     : normalizeVersionId(versionId);
@@ -935,7 +941,7 @@ export async function getProjectFileVersionRootStats(
 ): Promise<{ root: string; entries: string[]; mtime: number }> {
   const safeName = validateUserFileName(fileName);
   assertProjectAvailable(projectsRoot, projectId, metadata);
-  const root = versionRootFor(projectsRoot, projectId, safeName);
+  const root = versionRootFor(projectsRoot, projectId, safeName, metadata);
   const entries = await readdir(root).catch(() => []);
   const st = await stat(root).catch(() => null);
   return { root, entries, mtime: st?.mtimeMs ?? 0 };
@@ -951,7 +957,7 @@ export async function getProjectFilePrdBase(
   const safeName = validateUserFileName(fileName);
   assertProjectAvailable(projectsRoot, projectId, metadata);
   return withVersionFileLock(projectsRoot, projectId, safeName, async () => {
-    const state = await readVersionManifestState(projectsRoot, projectId, safeName);
+    const state = await readVersionManifestState(projectsRoot, projectId, safeName, metadata);
     const entry = state.deletedAt || !state.currentVersionId
       ? null
       : state.entries.find((item) => item.id === state.currentVersionId) ?? null;
@@ -965,7 +971,7 @@ export async function getProjectFilePrdBase(
       return { versionId: entry.id, digest: entry.contentDigest };
     }
     const content = await readFile(
-      path.join(versionRootFor(projectsRoot, projectId, safeName), entry.contentPath),
+      path.join(versionRootFor(projectsRoot, projectId, safeName, metadata), entry.contentPath),
       'utf8',
     );
     return { versionId: entry.id, digest: projectFileVersionContentDigest(content) };

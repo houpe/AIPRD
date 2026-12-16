@@ -603,7 +603,7 @@ describe("copyOptionalVelaCliBinary", () => {
       expect(copied?.target).toBe(target);
       await expect(access(target)).resolves.toBeUndefined();
       const openCodeName = process.platform === "win32" ? "opencode.exe" : "opencode";
-      await expect(access(join(resourceRoot, "bin", "libexec", "opencode", openCodeName))).resolves.toBeUndefined();
+      await expect(access(join(resourceRoot, "bin", "libexec", "opencode", openCodeName))).rejects.toThrow();
     } finally {
       await rm(root, { force: true, recursive: true });
     }
@@ -684,22 +684,18 @@ describe("copyOptionalVelaCliBinary", () => {
       const target = join(resourceRoot, "bin", "vela");
       const companionTarget = join(resourceRoot, "bin", "libexec", "opencode", "opencode");
       await expect(readFile(target, "utf8")).resolves.toBe("#!/bin/sh\nexit 0\n");
-      await expect(readFile(companionTarget, "utf8")).resolves.toBe(
-        "#!/bin/sh\necho opencode\n",
-      );
+      await expect(access(companionTarget)).rejects.toThrow();
       await expect(access(target, constants.X_OK)).resolves.toBeUndefined();
-      await expect(access(companionTarget, constants.X_OK)).resolves.toBeUndefined();
       expect(copied).toEqual({ source, target });
       if (process.platform !== "win32") {
         expect((await stat(target)).mode & 0o111).not.toBe(0);
-        expect((await stat(companionTarget)).mode & 0o111).not.toBe(0);
       }
     } finally {
       await rm(root, { force: true, recursive: true });
     }
   });
 
-  it("fails strict mode when the OpenCode companion tree is missing", async () => {
+  it("copies the Vela CLI binary in strict mode without an OpenCode companion", async () => {
     const root = await mkdtemp(join(tmpdir(), "open-design-tools-pack-vela-strict-"));
     const source = join(root, "source", "vela");
     const resourceRoot = join(root, "resources", "open-design");
@@ -708,15 +704,20 @@ describe("copyOptionalVelaCliBinary", () => {
       await mkdir(join(root, "source"), { recursive: true });
       await writeFile(source, "#!/bin/sh\nexit 0\n", "utf8");
 
+      const copied = await copyOptionalVelaCliBinary({
+        env: { OPEN_DESIGN_VELA_CLI_BIN: source },
+        platform: "mac",
+        requireBundled: true,
+        resourceRoot,
+        runCommand: matchingVelaCliCommand,
+      });
+
+      const target = join(resourceRoot, "bin", "vela");
+      expect(copied?.target).toBe(target);
+      await expect(access(target)).resolves.toBeUndefined();
       await expect(
-        copyOptionalVelaCliBinary({
-          env: { OPEN_DESIGN_VELA_CLI_BIN: source },
-          platform: "mac",
-          requireBundled: true,
-          resourceRoot,
-          runCommand: matchingVelaCliCommand,
-        }),
-      ).rejects.toThrow(/OpenCode companion directory is missing.*OPEN_DESIGN_VELA_CLI_BIN/);
+        access(join(resourceRoot, "bin", "libexec", "opencode", "opencode")),
+      ).rejects.toThrow();
     } finally {
       await rm(root, { force: true, recursive: true });
     }
@@ -767,7 +768,7 @@ describe("copyOptionalVelaCliBinary", () => {
       const target = join(resourceRoot, "bin", "vela.exe");
       const companionTarget = join(resourceRoot, "bin", "libexec", "opencode", "opencode");
       await expect(readFile(target, "utf8")).resolves.toBe("fake exe\n");
-      await expect(readFile(companionTarget, "utf8")).resolves.toBe("fake opencode\n");
+      await expect(access(companionTarget)).rejects.toThrow();
       expect(copied).toEqual({ source, target });
     } finally {
       await rm(root, { force: true, recursive: true });
@@ -798,9 +799,7 @@ describe("copyOptionalVelaCliBinary", () => {
       const target = join(resourceRoot, "bin", "vela");
       const companionTarget = join(resourceRoot, "bin", "libexec", "opencode", "opencode");
       await expect(readFile(target, "utf8")).resolves.toBe("#!/bin/sh\nexit 0\n");
-      await expect(readFile(companionTarget, "utf8")).resolves.toBe(
-        "#!/bin/sh\necho opencode\n",
-      );
+      await expect(access(companionTarget)).rejects.toThrow();
       await expect(access(target, constants.X_OK)).resolves.toBeUndefined();
       expect(copied).toEqual({ source, target });
     } finally {

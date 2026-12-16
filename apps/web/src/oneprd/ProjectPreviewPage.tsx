@@ -17,6 +17,7 @@ import { buildDrawing } from './drawio-model';
 import { FlowGraph } from './FlowGraph';
 import { ProjectFileTree, type ProjectTreeFile } from './ProjectFileTree';
 import { PreviewDocsGroup } from './PreviewDocsGroup';
+import { readLinkedDocs, type LinkedArticle } from './LinkedDoc';
 import {
   emptyPageMeta,
   pageStorageKey,
@@ -287,6 +288,9 @@ export function ProjectPreviewPage() {
   const [projectId] = useState(() => readParam('projectId') ?? '');
   const [requestedPage] = useState(() => readParam('page'));
   const [docId, setDocId] = useState(() => readParam('document'));
+  const [linkedDocs, setLinkedDocs] = useState<LinkedArticle[]>();
+  const docIndex = docId?.startsWith('doc:') ? Number(docId.slice(4)) : -1;
+  const docArticle = Number.isInteger(docIndex) && docIndex >= 0 ? linkedDocs?.[docIndex] ?? null : null;
   const projectDoc = docId === 'prd:project';
   const [payload, setPayload] = useState<PreviewPayload | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
@@ -375,6 +379,17 @@ export function ProjectPreviewPage() {
     return () => window.removeEventListener('storage', onStorage);
   }, [projectId]);
 
+  useEffect(() => {
+    if (!projectId) return undefined;
+    const controller = new AbortController();
+    const query = workspaceQuery();
+    const url = projectRawUrl(projectId, 'oneprd-doc2.json');
+    void readLinkedDocs(query ? appendResourceQuery(url, query) : url, controller.signal)
+      .then((items) => { if (!controller.signal.aborted) setLinkedDocs(items); })
+      .catch(() => { if (!controller.signal.aborted) setLinkedDocs([]); });
+    return () => controller.abort();
+  }, [projectId]);
+
   const selected = useMemo(
     () => payload?.pages.find((page) => page.path === selectedPath) ?? null,
     [payload, selectedPath],
@@ -385,8 +400,8 @@ export function ProjectPreviewPage() {
   ).map(page => page.path)), [payload]);
   const flow = docId === 'prd:flow' && selected && flowPaths.has(selected.path) ? selected.prd : null;
   const design = docId === 'prd:design' && selected && designPaths.has(selected.path);
-  const showPage = !projectDoc && !flow && !design;
-  const docTitle = live ? (payload?.project.name || '项目') + ' · 画布' : canvasOpen ? (payload?.project.name || '项目') + ' · 脑图' : design ? selected?.title + ' · 设计稿' : flow ? selected?.title + ' · 流程图' : projectDoc ? '基础信息' : selected?.title || payload?.project.name || '';
+  const showPage = !projectDoc && !docArticle && !flow && !design;
+  const docTitle = live ? (payload?.project.name || '项目') + ' · 画布' : canvasOpen ? (payload?.project.name || '项目') + ' · 脑图' : design ? selected?.title + ' · 设计稿' : flow ? selected?.title + ' · 流程图' : docArticle ? docArticle.title || '功能说明' : projectDoc ? '基础信息' : selected?.title || payload?.project.name || '';
   useEffect(() => {
     if (docTitle) document.title = docTitle;
   }, [docTitle]);
@@ -462,6 +477,20 @@ export function ProjectPreviewPage() {
         window.history.replaceState(window.history.state, '', url.toString());
       },
     },
+    ...(linkedDocs ?? []).map((article, index) => ({
+      id: `doc:${index}`,
+      title: article.title || '功能说明',
+      active: docId === `doc:${index}`,
+      onSelect: () => {
+        if (live) setCanvasView(false);
+        setDocId(`doc:${index}`);
+        setFocus(null);
+        const url = new URL(window.location.href);
+        url.searchParams.set('document', `doc:${index}`);
+        url.searchParams.delete('page');
+        window.history.replaceState(window.history.state, '', url.toString());
+      },
+    })),
   ];
   const prd = selected?.prd ?? null;
   const isSketch = Boolean(
@@ -551,8 +580,16 @@ export function ProjectPreviewPage() {
         </section>
       ) : null}
       {design || flow || (showPage && isSketch) ? null : (
-      <main className={`pv-main${projectDoc ? ' pv-main--project' : ''}`} key={projectDoc ? 'project-doc' : 'doc:' + selectedPath}>
-        {projectDoc ? (
+      <main className={`pv-main${projectDoc || docArticle ? ' pv-main--project' : ''}`} key={docArticle ? 'linked-doc:' + docIndex : projectDoc ? 'project-doc' : 'doc:' + selectedPath}>
+        {docArticle ? (
+          <article className="pv-article">
+            <header className="pv-article__head">
+              <p className="pv-path">{docArticle.page || '功能说明'}</p>
+              <h2 className="pv-title">{docArticle.title || '功能说明'}</h2>
+            </header>
+            <BasicDoc projectId={projectId} draft={{ html: docArticle.html }} editable={false} preview />
+          </article>
+        ) : projectDoc ? (
           <article className="pv-article">
             <header className="pv-article__head">
               <p className="pv-path">文档汇总</p>

@@ -497,6 +497,10 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
         // 没有基础信息文档时，分享页里显示占位提示。
       }
       const projectLabel = project.name?.trim() || projectId;
+      // 页面功能说明文档（oneprd-doc2.json）：预览页「文档汇总」按文章列出，分享页一并带上。
+      const linkedDocsRaw = await readProjectFile(ctx.projectsRoot, projectId, 'oneprd-doc2.json', project.metadata)
+        .then((file) => file.buffer.toString('utf8'))
+        .catch(() => '');
       // 优先用预构建的真实预览组件（阅读/画布/脑图都与应用一致）；没有构建产物时退回静态克隆页。
       let html = '';
       if (ctx.viewerDir) {
@@ -517,7 +521,10 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
                 ...sketchPages,
               ],
             },
-            raw: Object.fromEntries(htmlPages.map((page) => [page.path, page.html])),
+            raw: {
+              ...Object.fromEntries(htmlPages.map((page) => [page.path, page.html])),
+              ...(linkedDocsRaw ? { 'oneprd-doc2.json': linkedDocsRaw } : {}),
+            },
             projectDoc: projectDocRaw,
             viewerJs,
             viewerCss,

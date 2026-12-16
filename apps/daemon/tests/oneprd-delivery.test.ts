@@ -25,6 +25,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom') as {
 };
 
 const PROJECT_ID = 'oneprd-fixture';
+const IMPORTED_ID = 'imported-fixture';
 const HTML_A_V1 =
   '<!doctype html><html><body><h1>a-v1-marker</h1><img src="logo.svg"><p data-aiprd="anchor-a">表单</p></body></html>';
 const HTML_A_NEW = '<!doctype html><html><body><h1>a-new-marker</h1></body></html>';
@@ -63,6 +64,12 @@ describe('onePRD frozen delivery', () => {
   let baseUrl: string;
   let aV1 = '';
   let bV2 = '';
+  let importedDir = '';
+  let viewerDir = '';
+  let activeViewerDir: string | undefined;
+  const importedMeta = () => ({
+    kind: 'prototype', baseDir: importedDir, importedFrom: 'folder', entryFile: 'c.html',
+  });
   const published: { destination: string; html: string }[] = [];
   const navigationReads: string[] = [];
   let publishFailure: Error | null = null;
@@ -71,8 +78,12 @@ describe('onePRD frozen delivery', () => {
   const ctx = (): PrdRoutesContext => ({
     projectsRoot,
     dataDir: path.join(projectsRoot, '.data'),
-    getProject: async (projectId) =>
-      projectId === PROJECT_ID ? { metadata: undefined } : null,
+    get viewerDir() { return activeViewerDir; },
+    getProject: async (projectId) => {
+      if (projectId === PROJECT_ID) return { metadata: undefined };
+      if (projectId === IMPORTED_ID) return { name: '导入项目', metadata: importedMeta() };
+      return null;
+    },
     resolveProjectDir: (projectId) => path.join(projectsRoot, projectId),
     authorizeRead: async (_req, res) => {
       if (allow.read) return true;
@@ -116,6 +127,14 @@ describe('onePRD frozen delivery', () => {
     await writeFile(path.join(projectDir, 'a.html'), HTML_A_V1);
     await writeFile(path.join(projectDir, 'b.html'), HTML_B_V2);
     await writeFile(path.join(projectDir, 'logo.svg'), LOGO);
+    await writeFile(
+      path.join(projectDir, 'oneprd-doc2.json'),
+      JSON.stringify({ articles: ['<h1>功能说明</h1><p>doc2-marker</p>'], articlePages: ['a.html'] }),
+    );
+    await writeFile(
+      path.join(projectDir, 'oneprd-project.json'),
+      JSON.stringify({ html: '<h1>基础信息</h1><p>project-doc-marker</p>' }),
+    );
 
     const digest = (text: string) => createHash('sha256').update(text).digest('hex');
     const versionA = await createProjectFileVersion(
@@ -141,6 +160,34 @@ describe('onePRD frozen delivery', () => {
       },
     );
     bV2 = versionB2.id;
+
+    // 导入文件夹项目：数据（.file-versions）在 baseDir 内，不在 projectsRoot/<id>。
+    importedDir = path.join(path.dirname(projectsRoot), 'imported-folder');
+    await mkdir(importedDir, { recursive: true });
+    const htmlCv1 = '<!doctype html><html><body><h1>c-v1-marker</h1></body></html>';
+    await writeFile(path.join(importedDir, 'c.html'), htmlCv1);
+    await createProjectFileVersion(
+      projectsRoot,
+      IMPORTED_ID,
+      'c.html',
+      htmlCv1,
+      { oneprd: prdFor('C 页', '规则C'), prdBase: { versionId: null, digest: digest(htmlCv1) } },
+      importedMeta(),
+    );
+    await writeFile(path.join(importedDir, 'c.html'), '<!doctype html><html><body><h1>c-working-marker</h1></body></html>');
+    await writeFile(
+      path.join(importedDir, 'oneprd-doc2.json'),
+      JSON.stringify({ articles: ['<h1>功能说明</h1><p>doc2-marker</p>'], articlePages: ['c.html'] }),
+    );
+    await writeFile(
+      path.join(importedDir, 'oneprd-project.json'),
+      JSON.stringify({ html: '<h1>基础信息</h1><p>project-doc-marker</p>' }),
+    );
+
+    viewerDir = path.join(path.dirname(projectsRoot), 'viewer');
+    await mkdir(viewerDir, { recursive: true });
+    await writeFile(path.join(viewerDir, 'viewer.js'), 'window.__viewerMarker=1;');
+    await writeFile(path.join(viewerDir, 'viewer.css'), '.pv-shell{}');
 
     const app = express();
     app.use(express.json());
@@ -452,6 +499,43 @@ describe('onePRD frozen delivery', () => {
       const listed = await call('GET', '/api/oneprd/shares');
       expect(((await listed.json()) as { shares: { short_id: string }[] }).shares.map((row) => row.short_id)).toEqual(['stub1']);
     } finally {
+      stub.closeAllConnections();
+      await new Promise<void>((resolve) => stub.close(() => resolve()));
+      rmSync(path.join(projectsRoot, '.data'), { recursive: true, force: true });
+    }
+  });
+
+  it('shares imported-folder saved versions and page docs with the viewer payload', async () => {
+    const received: string[] = [];
+    const stub = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        received.push(Buffer.concat(chunks).toString('utf8'));
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ short_id: 'stub2', url: 'http://axure.local/v/stub2/', access_code: '5678', created: true }));
+      });
+    });
+    await new Promise<void>((resolve) => stub.listen(0, '127.0.0.1', () => resolve()));
+    activeViewerDir = viewerDir;
+    try {
+      const stubBase = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
+      await writeAxureShareConfig(path.join(projectsRoot, '.data'), { baseUrl: stubBase, token: 'test-token', username: 'tester' });
+      const shared = await call('POST', `/api/projects/${IMPORTED_ID}/oneprd/share`, { path: 'c.html' });
+      expect(shared.status).toBe(200);
+      const body = received[0] ?? '';
+      // 查看器模式：真实 React 查看器数据块 + 文档。
+      expect(body).toContain('oneprd-share-data');
+      expect(body).toContain('window.__viewerMarker=1;');
+      // 导入文件夹项目的最新保存版本连同需求进入分享，而不是磁盘上的工作文件。
+      expect(body).toContain('c-v1-marker');
+      expect(body).not.toContain('c-working-marker');
+      expect(body).toContain('规则C');
+      // 页面功能说明文档与基础信息文档都随分享带走。
+      expect(body).toContain('doc2-marker');
+      expect(body).toContain('project-doc-marker');
+    } finally {
+      activeViewerDir = undefined;
       stub.closeAllConnections();
       await new Promise<void>((resolve) => stub.close(() => resolve()));
       rmSync(path.join(projectsRoot, '.data'), { recursive: true, force: true });

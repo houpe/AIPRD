@@ -218,6 +218,18 @@ export async function copyMacPrebundleRuntimeDependencies(
   }
 }
 
+export async function pruneUnusedOnnxBinaries(
+  appRoot: string,
+  arch: NodeJS.Architecture,
+): Promise<void> {
+  const binRoot = join(appRoot, "node_modules", "onnxruntime-node", "bin", "napi-v3");
+  const keepArch = arch === "x64" ? "x64" : "arm64";
+  const dropArch = keepArch === "x64" ? "arm64" : "x64";
+  await rm(join(binRoot, "linux"), { force: true, recursive: true });
+  await rm(join(binRoot, "win32"), { force: true, recursive: true });
+  await rm(join(binRoot, "darwin", dropArch), { force: true, recursive: true });
+}
+
 export function createMacElectronRebuildOptions(
   config: ToolPackConfig,
   appRoot: string,
@@ -393,6 +405,7 @@ export async function writeAssembledApp(
   if (usePrebundledStandaloneWeb) {
     await copyMacPrebundleRuntimeDependencies(config, paths.assembledAppRoot);
   }
+  await pruneUnusedOnnxBinaries(paths.assembledAppRoot, process.arch);
   await prepareNodePtyRuntime({
     appRoot: paths.assembledAppRoot,
     arch: resolveNodePtyRuntimeArch(process.arch),

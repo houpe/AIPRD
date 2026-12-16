@@ -10,6 +10,7 @@ import { registerPrdRoutes } from './oneprd.js';
 import { publicFileMutationHandler } from '../public-file-mutation-handler.js';
 import { createPublicFileMutations, type PublicFileMutations } from '../../collab/public-file-mutations.js';
 import { rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load } from 'cheerio';
@@ -6005,8 +6006,18 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
   const { buildDocumentPreview } = ctx.documents;
   const { validateArtifactManifestInput } = ctx.artifacts;
   const { projectPreviewScopes } = ctx;
-  // Prebuilt "PRD 预览" viewer bundle (see apps/web/share-viewer); env override for packaged layouts.
+  // Prebuilt "PRD 预览" viewer bundle (see apps/web/share-viewer). Packaged
+  // builds keep the web standalone under Resources/open-design-web-standalone,
+  // so try the repo layout first and the packaged layouts next.
   const shareViewerDir = process.env.OD_ONEPRD_VIEWER_DIR
+    || [
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../web/public/oneprd-share'),
+      // Packaged daemon chunks live at Resources/app/prebundled/daemon/chunks/;
+      // the web standalone sits at Resources/open-design-web-standalone.
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../open-design-web-standalone/apps/web/public/oneprd-share'),
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../open-design-web-standalone/apps/web/public/oneprd-share'),
+      process.env.OD_WEB_STANDALONE_ROOT ? path.join(process.env.OD_WEB_STANDALONE_ROOT, 'apps/web/public/oneprd-share') : '',
+    ].find((dir) => dir && existsSync(path.join(dir, 'viewer.js')))
     || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../web/public/oneprd-share');
   registerPrdRoutes(app, {
     projectsRoot: PROJECTS_DIR,
