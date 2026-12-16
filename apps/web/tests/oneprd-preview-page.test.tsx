@@ -101,7 +101,10 @@ it('页面功能说明按页面自动生成文章，插入控件并自动保存'
   const first = render(view);
   const editor = await openPage('第一页');
   expect(editor.querySelector('h1')?.textContent).toBe('第一页');
-  expect(editor.querySelectorAll('h2')).toHaveLength(6);
+  expect([...editor.querySelectorAll('th')].map(node => node.textContent)).toEqual([
+    '页面目标', '交互说明', '业务规则', '异常处理', '验收标准', '其他',
+  ]);
+  expect(editor.querySelectorAll('tr')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: '插入控件' }));
   await waitFor(() => expect(document.querySelector('iframe[title="first.html"]')).toBeTruthy());
   const frame = document.querySelector<HTMLIFrameElement>('iframe[title="first.html"]')!;
@@ -115,11 +118,14 @@ it('页面功能说明按页面自动生成文章，插入控件并自动保存'
     },
   }));
   await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/projects/make/files', expect.objectContaining({ method: 'POST' })), { timeout: 3000 });
+  expect(editor.querySelectorAll('tr')).toHaveLength(2);
+  expect(editor.querySelectorAll('tr')[1]?.querySelector('td button[data-anchor="@#cart"]')).toBeTruthy();
   const write = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST')!;
   const file = JSON.parse(String(write[1]?.body));
   expect(file.name).toBe('oneprd-doc2.json');
   const saved = JSON.parse(file.content);
   expect(saved.articlePages).toEqual(['first.html']);
+  expect(saved.articles[0]).toContain('<table');
   expect(saved.articles[0]).toContain('data-anchor="@#cart"');
   expect(saved.articles[0]).toContain('购物车');
   first.unmount();
@@ -168,9 +174,10 @@ it('页面功能说明使用默认章节模板，切换页面后保留已写内�
   fireEvent.click(screen.getByRole('button', { name: '第二页' }));
   await waitFor(() => expect(screen.getByLabelText('文档正文').querySelector('h1')?.textContent).toBe('第二页'));
   const second = screen.getByLabelText('文档正文');
-  expect([...second.querySelectorAll('h2')].map(node => node.textContent)).toEqual(
-    ['页面目标', '交互说明', '业务规则', '异常处理', '验收标准', '待确认'],
+  expect([...second.querySelectorAll('th')].map(node => node.textContent)).toEqual(
+    ['页面目标', '交互说明', '业务规则', '异常处理', '验收标准', '其他'],
   );
+  expect(second.querySelectorAll('tr')).toHaveLength(1);
   await waitFor(() => expect(JSON.parse(content).articles?.[0]).toContain('保留新稿'), { timeout: 3000 });
   fireEvent.click(screen.getByRole('button', { name: '第一页' }));
   await waitFor(() => expect(screen.getByLabelText('文档正文').textContent).toContain('保留新稿'));
@@ -242,9 +249,12 @@ it('页面功能说明从审阅列表采纳和拒绝建议，保留邻近文字�
   expect(editor.textContent).toBe('第一页请交付后确认');
   expect(editor.querySelector('[data-suggestion]')).toBeNull();
   expect(screen.getByLabelText('文末脚注')).toHaveTextContent('请核对订单');
-  fireEvent.change(screen.getByLabelText('文档模式'), { target: { value: 'read' } });
-  expect(editor).toHaveAttribute('contenteditable', 'false');
-  expect(screen.queryByLabelText('插入表格')).toBeNull();
+  expect(screen.queryByLabelText('文档模式')).toBeNull();
+  expect(screen.queryByText('已自动保存')).toBeNull();
+  const zoom = screen.getByLabelText('文档缩放');
+  const more = screen.getByRole('button', { name: '更多' });
+  expect(zoom.closest('header')).toBeTruthy();
+  expect(more.compareDocumentPosition(zoom) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it('画布2 并排显示可独立播放的页面，保留原型画布与阅读入口', async () => {

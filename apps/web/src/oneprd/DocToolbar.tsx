@@ -7,10 +7,12 @@ import { uploadProjectFile } from '../providers/registry';
 type Props = {
   editor: Editor; projectId: string; editing: boolean; title: string;
   wide: boolean; onWide: () => void;
+  zoom: number; onZoom: (zoom: number) => void;
+  inline?: boolean;
   onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
 };
 
-export function DocToolbar({ editor, projectId, editing, title, wide, onWide, onSend }: Props) {
+export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zoom, onZoom, inline, onSend }: Props) {
   const { workspaceContext } = useProjectCollabContext();
   const [, refresh] = useReducer(count => count + 1, 0);
   const [panel, setPanel] = useState('');
@@ -143,7 +145,7 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, on
     setPanel('');
   }
 
-  return <div className="doc-tools" ref={toolbar} data-expanded={panel === '更多'}>
+  return <div className={inline ? 'doc-tools doc-tools--inline' : 'doc-tools'} ref={toolbar} data-expanded={panel === '更多'}>
     <div className="doc-row" role="toolbar" aria-label="文档工具">
       {editing && <>
         {tool('撤销', Undo2, () => run().undo().run(), undefined, !editor.can().undo())}
@@ -189,6 +191,9 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, on
       {tool('宽版正文', Maximize2, onWide, wide)}
       {onSend && <button type="button" className="oneprd-button" title="将选中文字或本文放入当前对话草稿" onClick={() => toggle('问 AI')}><Sparkles size={14} />问 AI</button>}
       <button type="button" className="oneprd-button" aria-expanded={panel === '更多'} onClick={() => toggle('更多')}>更多</button>
+      <select className="oneprd-button" aria-label="文档缩放" value={zoom} onChange={event => onZoom(Number(event.target.value))}>
+        {[75, 90, 100, 110, 125, 150, 200].map(value => <option key={value} value={value}>{value}%</option>)}
+      </select>
       <small>{editor.getText().replace(/\s/g, '').length} 字</small>
       {message && <button type="button" className="oneprd-link" onClick={() => setMessage('')}>{message}</button>}
     </div>
@@ -218,20 +223,20 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, on
         .insertContent({ type: 'text', text: suggestion }).run()}>采纳</button>
       <button type="button" className="oneprd-button" onClick={() => run().setTextSelection(range).unsetMark('suggestion').run()}>拒绝</button>
     </div>}
-    {editing && table && <div className="doc-row doc-table-row" role="toolbar" aria-label="表格工具">
+    {editing && table && !panel && <div className="doc-row doc-table-row doc-table-float" role="toolbar" aria-label="表格工具">
       <Table2 size={15} />
-      <button type="button" onClick={() => run().addRowBefore().run()}>上方插行</button>
-      <button type="button" onClick={() => run().addRowAfter().run()}>下方插行</button>
-      <button type="button" onClick={() => run().addColumnBefore().run()}>左侧插列</button>
-      <button type="button" onClick={() => run().addColumnAfter().run()}>右侧插列</button>
+      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addRowBefore().run()}>上方插行</button>
+      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addRowAfter().run()}>下方插行</button>
+      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addColumnBefore().run()}>左侧插列</button>
+      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addColumnAfter().run()}>右侧插列</button>
       <i />
-      <button type="button" aria-pressed={editor.isActive('tableHeader')} onClick={() => run().toggleHeaderRow().run()}>表头行</button>
-      <button type="button" disabled={!editor.can().mergeCells()} onClick={() => run().mergeCells().run()}>合并单元格</button>
-      <button type="button" disabled={!editor.can().splitCell()} onClick={() => run().splitCell().run()}>拆分单元格</button>
+      <button type="button" aria-pressed={editor.isActive('tableHeader')} onMouseDown={event => event.preventDefault()} onClick={() => run().toggleHeaderRow().run()}>表头行</button>
+      <button type="button" disabled={!editor.can().mergeCells()} onMouseDown={event => event.preventDefault()} onClick={() => run().mergeCells().run()}>合并单元格</button>
+      <button type="button" disabled={!editor.can().splitCell()} onMouseDown={event => event.preventDefault()} onClick={() => run().splitCell().run()}>拆分单元格</button>
       <i />
-      <button type="button" onClick={() => run().deleteRow().run()}>删除行</button>
-      <button type="button" onClick={() => run().deleteColumn().run()}>删除列</button>
-      <button type="button" onClick={() => run().deleteTable().run()}>删除表格</button>
+      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().deleteRow().run()}>删除行</button>
+      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().deleteColumn().run()}>删除列</button>
+      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().deleteTable().run()}>删除表格</button>
     </div>}
     {editing && panel === '表格' && <div className="doc-grid" role="dialog" aria-label="选择表格尺寸">
       <strong>{size.rows} 行 × {size.cols} 列</strong>

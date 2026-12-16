@@ -8,7 +8,8 @@ import type { Target } from './PrototypePane';
 type Page = { path: string; title: string; prd?: ProjectPrd | null };
 type Choice = { kind: 'basic' } | { kind: 'page'; page: string; orphan?: boolean };
 
-export function DocumentBook({ projectId, pages, viewerOnly, children, revision, flushPending, reload, onSend }: {
+export function DocumentBook({ projectId, pages, viewerOnly, children, revision, flushPending, reload,
+  projectName, onBack, onReload, onSend }: {
   reload?: number;
   onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
   flushPending?: () => Promise<boolean>;
@@ -16,6 +17,9 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
   projectId: string;
   pages: Page[];
   viewerOnly?: boolean;
+  projectName?: string;
+  onBack?: () => void;
+  onReload?: () => void;
   children: (path: string, locate: (target: Target) => void) => ReactNode;
 }) {
   const { locale } = useI18n();
@@ -121,6 +125,9 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
         notes={!!selected?.prd && !orphan}
         available={pages.map(item => ({ path: item.path, title: item.title }))}
         book={linked}
+        projectName={projectName}
+        onBack={onBack}
+        onReload={onReload}
         onSend={onSend}
         onRelink={page => setChoice({ kind: 'page', page })}
         onRemoved={() => setChoice({ kind: 'basic' })}

@@ -1598,6 +1598,42 @@ describe('FileWorkspace upload input', () => {
 
     expect(markup).toContain('Show chat');
   });
+
+  it('collapses chat for non-HTML pages and expands it for HTML pages', async () => {
+    const page = workspaceFile('index.html');
+    const notes = { ...workspaceFile('notes.md'), kind: 'text' as const };
+    const onFocus = vi.fn();
+    function Harness() {
+      const [tabsState, setTabsState] = useState<OpenTabsState>({
+        tabs: [page.name, notes.name],
+        active: page.name,
+      });
+      return (
+        <IframeKeepAliveProvider>
+          <CollabProvider value={collabValue(teamContext('workspace-a', 'member-a'))}>
+            <FileWorkspace
+              projectId="project-1"
+              projectKind="prototype"
+              files={[page, notes]}
+              liveArtifacts={[]}
+              onRefreshFiles={vi.fn()}
+              isDeck={false}
+              tabsState={tabsState}
+              onTabsStateChange={setTabsState}
+              onFocusModeChange={onFocus}
+            />
+          </CollabProvider>
+        </IframeKeepAliveProvider>
+      );
+    }
+
+    render(<Harness />);
+    await waitFor(() => expect(mockedFetchProjectFileText).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('tab', { name: /notes/i }));
+    await waitFor(() => expect(onFocus).toHaveBeenCalledWith(true));
+    fireEvent.click(screen.getByRole('tab', { name: /index/i }));
+    await waitFor(() => expect(onFocus).toHaveBeenCalledWith(false));
+  });
 });
 
 describe('FileWorkspace launcher tab creation', () => {

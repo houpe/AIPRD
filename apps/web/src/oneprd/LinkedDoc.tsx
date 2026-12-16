@@ -1,16 +1,19 @@
 import { MousePointer2, PanelRight, X } from 'lucide-react';
+import type { Editor } from '@tiptap/core';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useProjectCollabContext } from '../collab/collab-context';
+import { Icon } from '../components/Icon';
 import { projectRawUrl, writeProjectTextFile } from '../providers/registry';
 import { cleanDoc } from './docContent';
 import { DocFootnotes, articleTitle, readFootnotes, useDocEditor } from './DocEditor';
 import { DocToolbar } from './DocToolbar';
 import { PrototypePane, type Target } from './PrototypePane';
+import { SaveToast } from './SaveToast';
 import { useAutosave } from './useAutosave';
 import './LinkedDoc.css';
 
 const docFile = 'oneprd-doc2.json';
-const templateSections = ['页面目标', '交互说明', '业务规则', '异常处理', '验收标准', '待确认'];
+const templateSections = ['页面目标', '交互说明', '业务规则', '异常处理', '验收标准', '其他'];
 
 export type LinkedArticle = { html: string; title: string; page: string };
 export type LinkedDocs = ReturnType<typeof useLinkedDocs>;
@@ -20,15 +23,52 @@ function pageTemplate(title: string) {
   const root = document.createElement('div');
   const heading = document.createElement('h1');
   heading.textContent = title;
-  root.append(heading);
+  const table = document.createElement('table');
+  const body = document.createElement('tbody');
+  const row = document.createElement('tr');
   for (const label of templateSections) {
-    const subheading = document.createElement('h2');
-    subheading.textContent = label;
+    const cell = document.createElement('th');
     const paragraph = document.createElement('p');
-    paragraph.append(document.createElement('br'));
-    root.append(subheading, paragraph);
+    paragraph.textContent = label;
+    cell.append(paragraph);
+    row.append(cell);
   }
+  body.append(row);
+  table.append(body);
+  root.append(heading, table);
   return root.innerHTML;
+}
+
+function templateTable(editor: Editor) {
+  let found: { pos: number; size: number } | undefined;
+  editor.state.doc.descendants((node, pos) => {
+    if (found || node.type.name !== 'table' || !node.firstChild) return;
+    const labels: string[] = [];
+    node.firstChild.forEach(cell => labels.push(cell.textContent.trim()));
+    if (labels.length === templateSections.length
+      && labels.every((label, index) => label === templateSections[index])) {
+      found = { pos, size: node.nodeSize };
+    }
+  });
+  return found;
+}
+
+function insertControl(editor: Editor, page: string, item: { anchor: string; label: string }) {
+  const table = templateTable(editor);
+  const { tableRow, tableCell, paragraph, control } = editor.schema.nodes;
+  if (table && tableRow && tableCell && paragraph && control) {
+    const cells = templateSections.map((_, index) => tableCell.create(null,
+      paragraph.create(null, index === 0 ? control.create({
+        'data-page': page, 'data-anchor': item.anchor, label: item.label,
+      }) : null)));
+    editor.view.dispatch(editor.state.tr.insert(table.pos + table.size - 1, tableRow.create(null, cells)));
+    editor.commands.focus();
+    return;
+  }
+  editor.chain().focus().insertContent([
+    { type: 'control', attrs: { 'data-page': page, 'data-anchor': item.anchor, label: item.label } },
+    { type: 'text', text: ' ' },
+  ]).run();
 }
 
 export async function readLinkedDocs(url: string, signal?: AbortSignal): Promise<LinkedArticle[]> {
@@ -61,7 +101,7 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
   const [attempt, setAttempt] = useState(0);
   const writable = !readOnly && saved !== undefined;
   const dirty = !!articles && !!saved && articles !== saved;
-  const { saving, flush } = useAutosave(docFile, articles, dirty, save);
+  const { saving, flush, notice, clearNotice } = useAutosave(docFile, articles, dirty, save);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -135,6 +175,8 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
     writable,
     dirty,
     saving,
+    notice,
+    clearNotice,
     loading: articles === undefined && !error,
     flush,
     edit,
@@ -144,13 +186,17 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
   };
 }
 
-export function LinkedDoc({ projectId, page, orphan, notes, available, book, onSend, onRelink, onRemoved, children }: {
+export function LinkedDoc({ projectId, page, orphan, notes, available, book, projectName, onBack, onReload,
+  onSend, onRelink, onRemoved, children }: {
   projectId: string;
   page: PageRef;
   orphan?: boolean;
   notes?: boolean;
   available: PageRef[];
   book: LinkedDocs;
+  projectName?: string;
+  onBack?: () => void;
+  onReload?: () => void;
   onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
   onRelink?: (page: string) => void;
   onRemoved?: () => void;
@@ -158,24 +204,26 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, onS
 }) {
   const article = book.articles?.find(item => item.page === page.path);
   const title = article?.title || page.title;
-  const [reading, setReading] = useState(false);
   const [preview, setPreview] = useState(true);
   const [zoom, setZoom] = useState(100);
   const [wide, setWide] = useState(false);
   const [picking, setPicking] = useState(false);
   const [relinkPage, setRelinkPage] = useState('');
   const [target, setTarget] = useState<Target>({ path: page.path, anchor: '', label: '' });
+  const [protoWidth, setProtoWidth] = useState(426);
   const pageRef = useRef(page);
   const change = useRef(book.edit);
+  const asideRef = useRef<HTMLElement>(null);
   pageRef.current = page;
   change.current = book.edit;
   const writable = book.writable;
-  const editing = writable && !reading;
+  const editing = writable;
   const choices = available.filter(item => !orphan || item.path === page.path
     || !book.articles?.some(entry => entry.page === item.path));
   const { editor, footnotes, paper } = useDocEditor({
     projectId,
     initial: article?.html || pageTemplate(page.title),
+    editable: editing,
     onChange: html => {
       const nextTitle = articleTitle(html, pageRef.current.title);
       change.current(pageRef.current.path, nextTitle, html);
@@ -192,27 +240,62 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, onS
     onRelink?.(relinkPage);
   }
 
+  function startResize(event: React.PointerEvent) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const aside = asideRef.current;
+    const startWidth = aside?.offsetWidth ?? protoWidth;
+    const max = Math.max(300, (aside?.parentElement?.clientWidth ?? 1200) - 280);
+    const move = (next: PointerEvent) => {
+      setProtoWidth(Math.min(Math.max(startWidth + startX - next.clientX, 300), max));
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      document.body.style.removeProperty('cursor');
+      document.body.style.removeProperty('user-select');
+    };
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+  }
+
+  function resizeKey(event: React.KeyboardEvent) {
+    const delta = event.key === 'ArrowLeft' ? 24 : event.key === 'ArrowRight' ? -24 : 0;
+    if (!delta) return;
+    event.preventDefault();
+    setProtoWidth(width => Math.min(Math.max(width + delta, 300), 1200));
+  }
+
   const status = book.error || (book.loading ? '读取中…' : !writable ? '只读'
-    : book.saving || book.dirty ? '保存中…' : article ? '已自动保存' : '自动保存');
+    : book.saving || book.dirty ? '保存中…' : '');
   return <section className="linked-doc" aria-label={page.title + ' · 功能说明'}>
-    <header>
-      <strong className="linked-title" title={title}>{title}</strong>
-      {orphan && <span className="linked-orphan-badge">已解绑页面</span>}
-      {writable && <select className="oneprd-button" aria-label="文档模式" value={reading ? 'read' : 'edit'}
-        onChange={event => { setReading(event.target.value === 'read'); setPicking(false); }}>
-        <option value="edit">编辑</option><option value="read">阅读</option>
-      </select>}
-      <select className="oneprd-button" aria-label="文档缩放" value={zoom} onChange={event => setZoom(Number(event.target.value))}>
-        {[75, 90, 100, 110, 125, 150, 200].map(value => <option key={value} value={value}>{value}%</option>)}
-      </select>
-      <small role="status">{status}</small>
-      {book.error && <button type="button" className="oneprd-link" onClick={book.retry}>重试</button>}
-      {!orphan && <div className="linked-controls">
+    <SaveToast notice={book.notice} onDismiss={book.clearNotice} />
+    <header className="doc-head">
+      <div className="doc-head__lead">
+        {onBack && <button type="button" className="oneprd-icon od-tooltip" aria-label="返回" title="返回"
+          data-tooltip="返回" data-tooltip-placement="bottom" onClick={onBack}><Icon name="arrow-left" size={15} /></button>}
+        {projectName && <span className="doc-head__crumb" title={projectName + ' · PRD 文档'}>{projectName} · PRD 文档</span>}
+        <strong className="linked-title" title={title}>{title}</strong>
+        {orphan && <span className="linked-orphan-badge">已解绑页面</span>}
+        {status && <small role="status">{status}</small>}
+        {book.error && <button type="button" className="oneprd-link" onClick={book.retry}>重试</button>}
+      </div>
+      <div className="doc-head__tools">
+        {editor && !editor.isDestroyed && <DocToolbar key={page.path} inline editor={editor} projectId={projectId}
+          editing={editing} title={title} wide={wide} onWide={() => setWide(!wide)}
+          zoom={zoom} onZoom={setZoom} onSend={onSend} />}
+      </div>
+      {!orphan && <div className="linked-controls doc-head__actions">
         {editing && <button type="button" className="oneprd-button" title="在右侧点选控件，插入正文光标处"
           aria-pressed={picking} onClick={() => { setPreview(true); setPicking(!picking); }}><MousePointer2 size={14} />{picking ? '取消点选' : '插入控件'}</button>}
         <button type="button" className="oneprd-icon" title={preview ? '收起原型' : '显示原型'} aria-label="原型预览"
           aria-pressed={preview} onClick={() => { setPreview(!preview); setPicking(false); }}><PanelRight size={16} /></button>
       </div>}
+      {onReload && <button type="button" className="oneprd-icon od-tooltip" aria-label="重新加载" title="重新加载"
+        data-tooltip="重新加载" data-tooltip-placement="bottom" onClick={onReload}><Icon name="reload" size={14} /></button>}
     </header>
     {orphan && <div className="linked-orphan" role="region" aria-label="重新关联页面">
       <span>原关联页面已移除</span>
@@ -224,9 +307,7 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, onS
       <button type="button" className="oneprd-button" disabled={!writable || book.saving}
         onClick={() => { book.remove(page.path); onRemoved?.(); }}>移除文档</button>
     </div>}
-    {editor && !editor.isDestroyed && <DocToolbar key={page.path} editor={editor} projectId={projectId} editing={editing}
-      title={title} wide={wide} onWide={() => setWide(!wide)} onSend={onSend} />}
-    <div className="linked-body">
+    <div className="linked-body" style={{ '--proto-width': protoWidth + 'px' } as React.CSSProperties}>
       <div className={wide ? 'linked-paper is-wide' : 'linked-paper'} style={{ '--doc-zoom': zoom / 100 } as React.CSSProperties}>
         {notes && <details className="linked-notes">
           <summary>来自需求标注</summary>
@@ -241,7 +322,10 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, onS
         }} />
         <DocFootnotes footnotes={footnotes} />
       </div>
-      {!orphan && preview && <aside>
+      {!orphan && preview && <div className="linked-splitter" role="separator" aria-orientation="vertical"
+        aria-label="调整原型宽度" aria-valuemin={300} aria-valuemax={1200} aria-valuenow={protoWidth}
+        tabIndex={0} onPointerDown={startResize} onKeyDown={resizeKey} />}
+      {!orphan && preview && <aside ref={asideRef}>
         <div className="linked-caption">
           <span>{picking ? '点击下方控件，插入正文' : target.label ? '已关联 · ' + target.label : '页面原型 · ' + page.title}</span>
           <button type="button" className="oneprd-icon" aria-label="关闭页面原型" title="关闭页面原型"
@@ -252,10 +336,7 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, onS
             setPicking(false);
             if (!item || !editing || !editor) return;
             const label = item.rect?.label || item.anchor;
-            editor.chain().focus().insertContent([
-              { type: 'control', attrs: { 'data-page': page.path, 'data-anchor': item.anchor, label } },
-              { type: 'text', text: ' ' },
-            ]).run();
+            insertControl(editor, page.path, { anchor: item.anchor, label });
             setTarget({ path: page.path, anchor: item.anchor, label });
           }} />
       </aside>}

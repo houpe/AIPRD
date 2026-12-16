@@ -23,6 +23,8 @@ export interface OneprdEditorText {
   emptyHint: string;
   loadFailed: string;
   saveFailed: string;
+  autoSaved: string;
+  autoSaveFailed: string;
   retrying: string;
   retrySave: string;
   disconnected: string;
@@ -131,6 +133,8 @@ const ZH_CN: OneprdEditorText = {
   emptyHint: '在对话里打开「同时生成 PRD」，生成后这里会出现 PRD 文档、流程图与需求标注。',
   loadFailed: '读取需求失败',
   saveFailed: '保存失败',
+  autoSaved: '已自动保存',
+  autoSaveFailed: '自动保存失败',
   retrying: '正在自动重试…',
   retrySave: '重试保存',
   disconnected: '连接中断',
@@ -240,6 +244,8 @@ const ZH_TW: OneprdEditorText = {
   emptyHint: '在對話裡開啟「同時產生 PRD」，生成後這裡會出現 PRD 文件、流程圖與需求標註。',
   loadFailed: '讀取需求失敗',
   saveFailed: '儲存失敗',
+  autoSaved: '已自動儲存',
+  autoSaveFailed: '自動儲存失敗',
   retrying: '正在自動重試…',
   retrySave: '重試儲存',
   disconnected: '連線中斷',
@@ -344,6 +350,8 @@ const EN: OneprdEditorText = {
   emptyHint: 'Turn on "Generate PRD too" in the chat; the PRD document, flow chart and annotations land here.',
   loadFailed: 'Could not read requirements',
   saveFailed: 'Save failed',
+  autoSaved: 'Autosaved',
+  autoSaveFailed: 'Autosave failed',
   retrying: 'Retrying automatically…',
   retrySave: 'Retry save',
   disconnected: 'Connection lost',

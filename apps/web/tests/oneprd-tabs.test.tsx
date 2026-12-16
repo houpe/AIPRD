@@ -220,9 +220,10 @@ it('页面功能说明按页面列出，点击即可打开该页文章', async (
   fireEvent.click(within(nav).getByRole('button', { name: '审批' }));
   await waitFor(() => expect(screen.getByRole('textbox', { name: '文档正文' }).querySelector('h1')?.textContent).toBe('审批'));
   const editor = screen.getByRole('textbox', { name: '文档正文' });
-  expect([...editor.querySelectorAll('h2')].map(node => node.textContent)).toEqual(
-    ['页面目标', '交互说明', '业务规则', '异常处理', '验收标准', '待确认'],
+  expect([...editor.querySelectorAll('th')].map(node => node.textContent)).toEqual(
+    ['页面目标', '交互说明', '业务规则', '异常处理', '验收标准', '其他'],
   );
+  expect(editor.querySelectorAll('tr')).toHaveLength(1);
   expect(within(nav).queryByRole('button', { name: /新建文档|添加章节/ })).toBeNull();
   expect(fetchPages.mock.calls.filter(([url]) => url.endsWith('/pages'))).toHaveLength(1);
 });
@@ -245,11 +246,40 @@ it('基础信息在一篇 TipTap 文章内直接编辑并自动保存', async ()
   await waitFor(() => expect(editor.textContent).toContain('已有范围'));
   expect(editor.querySelectorAll('h2')).toHaveLength(2);
   expect(screen.queryByRole('button', { name: '添加章节' })).toBeNull();
+  expect(screen.queryByLabelText('文档模式')).toBeNull();
+  expect(screen.queryByText('已自动保存')).toBeNull();
+  const zoom = screen.getByLabelText('文档缩放');
+  const more = screen.getByRole('button', { name: '更多' });
+  expect(zoom.closest('header')).toBeTruthy();
+  expect(more.compareDocumentPosition(zoom) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   editor.querySelector('p')!.textContent = '调整后范围';
   fireEvent.input(editor);
   await waitFor(() => expect(stored.html).toContain('调整后范围'), { timeout: 3000 });
+  const savedToast = await screen.findByText('已自动保存');
+  expect(savedToast.closest('.od-toast.placement-top')).toBeTruthy();
   expect(stored.html).toContain('<h2>背景与目标</h2>');
   expect(stored.html).toContain('<h2>本期范围</h2>');
+});
+
+it('基础信息自动保存失败时在页面顶部提示', async () => {
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/pages')) return Response.json({ pages: sources });
+    if (url.endsWith('oneprd-project.json') && init?.method !== 'POST') {
+      return Response.json({ html: '<h1>基础信息</h1><p>已有内容</p>' });
+    }
+    if (url.endsWith('/files') && init?.method === 'POST') return new Response('fail', { status: 500 });
+    return new Response(null, { status: 404 });
+  });
+  render(<I18nProvider initial="zh-CN">
+    <ProjectRequirements projectId="p1" view="doc" files={sources.map(({ path }) => ({ name: path }))} dirty={new Set()} onOpen={vi.fn()} />
+  </I18nProvider>);
+  const editor = await screen.findByRole('textbox', { name: '文档正文' });
+  await waitFor(() => expect(editor.textContent).toContain('已有内容'));
+  editor.querySelector('p')!.textContent = '保存失败内容';
+  fireEvent.input(editor);
+  const message = await screen.findByText('自动保存失败', {}, { timeout: 3000 });
+  expect(message.closest('.od-toast.placement-top')).toBeTruthy();
+  expect(message.closest('[role="alert"]')).toBeTruthy();
 });
 
 it('文档目录分为基础信息与页面功能说明，不再出现新建文档入口', async () => {

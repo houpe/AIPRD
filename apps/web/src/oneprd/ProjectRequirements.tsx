@@ -94,9 +94,13 @@ export function ProjectRequirements({ projectId, projectName, onBack, view, file
       {view === 'doc' ? copy.editDoc : copy.editFlow}
     </button>
   );
+  async function reload() {
+    if (flushPending && !await flushPending()) return;
+    setRevision(value => value + 1);
+  }
   return (
     <section className={editingFlow ? 'oneprd-project oneprd-project--flow' : 'oneprd-project'} aria-label={title}>
-      <header>
+      {view === 'flow' && <header>
         {onBack && <button type="button" className="oneprd-button" onClick={onBack}
           aria-label={locale.startsWith('zh') ? '返回' : 'Back'}>
           <Icon name="arrow-left" size={14} />{locale.startsWith('zh') ? '返回' : 'Back'}
@@ -119,17 +123,11 @@ export function ProjectRequirements({ projectId, projectName, onBack, view, file
         {dirty.size > 0 && <span className="oneprd-chip oneprd-chip--dirty" title={[copy.savedOnly, ...dirty].join('\n')}>
           {text.dirty} · {[...dirty][0]}{dirty.size > 1 && ' +' + (dirty.size - 1)}
         </span>}
-        {view === 'doc' && editable && <>
-          {(project.dirty || project.saving) && <small role="status">{project.saving ? text.saving : text.dirty}</small>}
-        </>}
         <button type="button" className="oneprd-icon od-tooltip" aria-label={t('fileViewer.reload')} title={t('fileViewer.reload')}
           data-tooltip={t('fileViewer.reload')}
-          data-tooltip-placement="bottom" onClick={async () => {
-            if (flushPending && !await flushPending()) return;
-            setRevision(revision + 1);
-          }}><Icon name="reload" size={14} /></button>
+          data-tooltip-placement="bottom" onClick={reload}><Icon name="reload" size={14} /></button>
         {editingFlow && <div className="oneprd-actions" ref={setFlowActions} data-testid="oneprd-actions" />}
-      </header>
+      </header>}
       {view === 'doc' && project.error && <p role="alert">{project.error}
         {project.dirty && <button type="button" className="oneprd-link" onClick={project.discard}>{text.discard}</button>}
       </p>}
@@ -142,13 +140,16 @@ export function ProjectRequirements({ projectId, projectName, onBack, view, file
       {payload && !docs.length && (overview || !current) && view === 'flow' && <div className="oneprd-empty"><p>{copy.projectEmpty}</p><p>{text.emptyHint}</p></div>}
       {view === 'doc' && <DocumentBook projectId={projectId} pages={entries}
         flushPending={flushPending} onSend={onSend} reload={revision}
-        viewerOnly={viewerOnly} revision={revision + (refreshKey ?? 0)}>
+        viewerOnly={viewerOnly} revision={revision + (refreshKey ?? 0)}
+        projectName={projectName} onBack={onBack} onReload={reload}>
         {(path, locate) => {
           if (!path) {
-            if (!project.draft) return <p role="status">{project.error || '读取中…'}</p>;
-            const status = !editable ? text.readOnly : project.saving || project.dirty ? text.saving : '已自动保存';
+            const status = editable ? project.saving ? text.saving : project.dirty ? text.dirty : '' : '';
             return <BasicDoc key={projectId} projectId={projectId} draft={project.draft} editable={editable}
-              status={status} onSend={onSend} onChange={editable ? project.setDraft : undefined} />;
+              status={status} notice={project.notice} onNoticeDismiss={project.clearNotice}
+              loadStatus={project.error || '读取中…'}
+              projectName={projectName} onBack={onBack} onReload={reload}
+              onSend={onSend} onChange={editable ? project.setDraft : undefined} />;
           }
           const shown = docs.filter(entry => entry.path === path);
           if (!shown.length) return null;

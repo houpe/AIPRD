@@ -3284,6 +3284,27 @@ export function FileWorkspace({
   useEffect(() => {
     if (activeHtmlViewerFile?.name && window.innerWidth <= 720) onFocusModeChange?.(true);
   }, [activeHtmlViewerFile?.name, onFocusModeChange]);
+  const focusModeRef = useRef(focusMode);
+  focusModeRef.current = focusMode;
+  const autoFocusKeyRef = useRef(`${projectId}:${activeTab}:${activeFile?.kind ?? ''}`);
+  const autoFocusReadyRef = useRef(false);
+  useEffect(() => {
+    if (!onFocusModeChange) return;
+    const key = `${projectId}:${activeTab}:${activeFile?.kind ?? ''}`;
+    if (!autoFocusReadyRef.current) {
+      autoFocusReadyRef.current = true;
+      autoFocusKeyRef.current = key;
+      return;
+    }
+    if (autoFocusKeyRef.current === key) return;
+    autoFocusKeyRef.current = key;
+    if (isBrowserTabId(activeTab)) return;
+    if (activeFile?.kind === 'html') {
+      if (window.innerWidth > 720) onFocusModeChange(false);
+      return;
+    }
+    if (!focusModeRef.current) onFocusModeChange(true);
+  }, [projectId, activeTab, activeFile?.kind, onFocusModeChange]);
 
   const observedActiveFileRef = useRef<string | null>(null);
   useEffect(() => {
