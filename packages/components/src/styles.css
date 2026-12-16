@@ -8,7 +8,7 @@ button {
   height: 36px;
   padding: 0 var(--spacing-16, 16px);
   font-size: var(--font-size-14, 14px);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
   color: var(--text);
@@ -17,11 +17,11 @@ button {
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition:
-    background-color var(--duration-ultra-fast, 50ms) var(--curve-easy-ease, ease),
-    border-color var(--duration-ultra-fast, 50ms) var(--curve-easy-ease, ease),
-    color var(--duration-ultra-fast, 50ms) var(--curve-easy-ease, ease),
-    transform var(--duration-faster, 100ms) var(--curve-easy-ease, ease),
-    box-shadow var(--duration-ultra-fast, 50ms) var(--curve-easy-ease, ease);
+    background-color 150ms var(--ease-out, ease),
+    border-color 150ms var(--ease-out, ease),
+    color 150ms var(--ease-out, ease),
+    transform 100ms var(--ease-out, ease),
+    box-shadow 150ms var(--ease-out, ease);
 }
 /*
  * 默认值,不是判决 —— 特异性归零(`:where()`),理由和 `apps/web/src/styles/primitives.css`
@@ -35,14 +35,14 @@ button {
 button:focus-visible { outline: var(--stroke-thin, 1px) solid var(--blue); outline-offset: 2px; }
 
 button.primary {
-  background: var(--text-strong);
-  border-color: var(--text-strong);
-  border-radius: var(--radius-pill);
-  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--accent-contrast);
 }
 button.primary:hover:not(:disabled) {
-  background: #353535;
-  border-color: #353535;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 button.primary:active:not(:disabled) {
   background: var(--text);
@@ -132,7 +132,7 @@ button:disabled {
 input, textarea, select {
   font: inherit;
   color: var(--text);
-  background: var(--bg-panel);
+  background: var(--bg);
   border: var(--stroke-thin, 1px) solid var(--border);
   border-radius: var(--radius-sm);
   padding: var(--spacing-8, 8px) var(--spacing-10, 10px);
@@ -210,14 +210,14 @@ textarea { resize: vertical; font-family: inherit; }
   font: inherit;
   color: var(--text);
   text-align: left;
-  background: var(--bg-panel);
+  background: var(--bg);
   border: var(--stroke-thin, 1px) solid var(--border);
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition:
-    border-color var(--duration-faster, 100ms) var(--curve-easy-ease, ease),
-    box-shadow var(--duration-faster, 100ms) var(--curve-easy-ease, ease),
-    background var(--duration-faster, 100ms) var(--curve-easy-ease, ease);
+    border-color 150ms var(--ease-out, ease),
+    box-shadow 150ms var(--ease-out, ease),
+    background 150ms var(--ease-out, ease);
 }
 .od-select-trigger:hover:not(:disabled),
 .od-select-trigger[aria-expanded='true'] {

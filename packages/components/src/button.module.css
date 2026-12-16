@@ -22,11 +22,11 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition:
-    background-color var(--duration-ultra-fast, 50ms) var(--curve-easy-ease, ease),
-    border-color var(--duration-ultra-fast, 50ms) var(--curve-easy-ease, ease),
-    color var(--duration-ultra-fast, 50ms) var(--curve-easy-ease, ease),
-    transform var(--duration-faster, 100ms) var(--curve-easy-ease, ease),
-    box-shadow var(--duration-ultra-fast, 50ms) var(--curve-easy-ease, ease);
+    background-color 150ms var(--ease-out, ease),
+    border-color 150ms var(--ease-out, ease),
+    color 150ms var(--ease-out, ease),
+    transform 100ms var(--ease-out, ease),
+    box-shadow 150ms var(--ease-out, ease);
 }
 
 .button:hover:not(:disabled) {
@@ -59,15 +59,15 @@
 }
 
 .primary {
-  background: var(--text-strong);
-  border-color: var(--text-strong);
-  border-radius: var(--radius-pill);
-  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--accent-contrast);
 }
 
 .primary:hover:not(:disabled) {
-  background: #353535;
-  border-color: #353535;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .primary:active:not(:disabled) {
@@ -121,7 +121,7 @@
 .secondary {
   background: var(--bg);
   border-color: var(--border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   color: var(--text);
 }
 
@@ -154,8 +154,8 @@
   padding-inline: 11px;
   gap: var(--spacing-6, 6px);
   font-size: var(--font-size-12, 12px);
-  font-weight: 600;
-  border-radius: var(--radius-pill);
+  font-weight: 500;
+  border-radius: var(--radius-sm);
 }
 
 .sm svg {

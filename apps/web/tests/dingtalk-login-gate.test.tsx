@@ -44,6 +44,16 @@ it('renders the app immediately when already logged in', async () => {
   });
 });
 
+it('bypasses the gate in local development on localhost', async () => {
+  vi.stubEnv('NODE_ENV', 'development');
+  const fetchSpy = vi.fn(async () => new Response('{}', { status: 404 }));
+  vi.stubGlobal('fetch', fetchSpy as unknown as typeof fetch);
+  render(<DingTalkLoginGate><div>workspace ready</div></DingTalkLoginGate>);
+  expect(screen.getByText('workspace ready')).toBeTruthy();
+  expect(fetchSpy).not.toHaveBeenCalled();
+  vi.unstubAllEnvs();
+});
+
 it('lets the app through when the daemon status request fails', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => {
     throw new TypeError('daemon offline');
