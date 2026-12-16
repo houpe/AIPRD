@@ -3,14 +3,16 @@ import type { Editor } from '@tiptap/core';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useProjectCollabContext } from '../collab/collab-context';
 import { Icon } from '../components/Icon';
+import { useI18n } from '../i18n';
 import { projectRawUrl, writeProjectTextFile } from '../providers/registry';
 import { cleanDoc } from './docContent';
 import { DocFootnotes, articleTitle, readFootnotes, useDocEditor } from './DocEditor';
 import { DocToolbar } from './DocToolbar';
+import { oneprdEditorText } from './editor-i18n';
 import { PrototypePane, type Target } from './PrototypePane';
-import { SaveToast } from './SaveToast';
 import { useAutosave } from './useAutosave';
 import './LinkedDoc.css';
+import './PreviewCanvas.css';
 
 const docFile = 'oneprd-doc2.json';
 const templateSections = ['页面目标', '交互说明', '业务规则', '异常处理', '验收标准', '其他'];
@@ -101,7 +103,7 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
   const [attempt, setAttempt] = useState(0);
   const writable = !readOnly && saved !== undefined;
   const dirty = !!articles && !!saved && articles !== saved;
-  const { saving, flush, notice, clearNotice } = useAutosave(docFile, articles, dirty, save);
+  const { saving, flush, notice } = useAutosave(docFile, articles, dirty, save);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -176,7 +178,6 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
     dirty,
     saving,
     notice,
-    clearNotice,
     loading: articles === undefined && !error,
     flush,
     edit,
@@ -202,6 +203,8 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
   onRemoved?: () => void;
   children?: ReactNode;
 }) {
+  const { locale } = useI18n();
+  const text = oneprdEditorText(locale);
   const article = book.articles?.find(item => item.page === page.path);
   const title = article?.title || page.title;
   const [preview, setPreview] = useState(true);
@@ -210,7 +213,8 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
   const [picking, setPicking] = useState(false);
   const [relinkPage, setRelinkPage] = useState('');
   const [target, setTarget] = useState<Target>({ path: page.path, anchor: '', label: '' });
-  const [protoWidth, setProtoWidth] = useState(426);
+  const [device, setDevice] = useState<'mobile' | 'desktop'>('mobile');
+  const [protoRatio, setProtoRatio] = useState(0.5);
   const pageRef = useRef(page);
   const change = useRef(book.edit);
   const asideRef = useRef<HTMLElement>(null);
@@ -245,10 +249,12 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
     event.preventDefault();
     const startX = event.clientX;
     const aside = asideRef.current;
-    const startWidth = aside?.offsetWidth ?? protoWidth;
-    const max = Math.max(300, (aside?.parentElement?.clientWidth ?? 1200) - 280);
+    const container = aside?.parentElement?.clientWidth ?? 1200;
+    const startWidth = aside?.offsetWidth ?? container * protoRatio;
+    const max = Math.max(300, container - 280);
     const move = (next: PointerEvent) => {
-      setProtoWidth(Math.min(Math.max(startWidth + startX - next.clientX, 300), max));
+      const width = Math.min(Math.max(startWidth + startX - next.clientX, 300), max);
+      setProtoRatio(width / container);
     };
     const stop = () => {
       window.removeEventListener('pointermove', move);
@@ -266,13 +272,21 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
     const delta = event.key === 'ArrowLeft' ? 24 : event.key === 'ArrowRight' ? -24 : 0;
     if (!delta) return;
     event.preventDefault();
-    setProtoWidth(width => Math.min(Math.max(width + delta, 300), 1200));
+    const container = asideRef.current?.parentElement?.clientWidth ?? 1200;
+    const current = asideRef.current?.offsetWidth ?? container * protoRatio;
+    const max = Math.max(300, container - 280);
+    setProtoRatio(Math.min(Math.max(current + delta, 300), max) / container);
   }
 
-  const status = book.error || (book.loading ? '读取中…' : !writable ? '只读'
-    : book.saving || book.dirty ? '保存中…' : '');
+  const failNotice = !!book.notice && !book.notice.ok;
+  const status = book.saving ? text.saving
+    : book.error ? (failNotice ? text.autoSaveFailed : book.error)
+    : book.loading ? '读取中…' : !writable ? '只读'
+    : failNotice ? text.autoSaveFailed : book.notice?.ok ? text.autoSaved : book.dirty ? text.dirty : '';
+  const saveState = book.saving || book.loading ? ''
+    : failNotice || book.error ? 'is-error'
+    : book.notice?.ok ? 'is-ok' : '';
   return <section className="linked-doc" aria-label={page.title + ' · 功能说明'}>
-    <SaveToast notice={book.notice} onDismiss={book.clearNotice} />
     <header className="doc-head">
       <div className="doc-head__lead">
         {onBack && <button type="button" className="oneprd-icon od-tooltip" aria-label="返回" title="返回"
@@ -280,7 +294,8 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
         {projectName && <span className="doc-head__crumb" title={projectName + ' · PRD 文档'}>{projectName} · PRD 文档</span>}
         <strong className="linked-title" title={title}>{title}</strong>
         {orphan && <span className="linked-orphan-badge">已解绑页面</span>}
-        {status && <small role="status">{status}</small>}
+        {status && <small className={saveState ? 'doc-save-status ' + saveState : 'doc-save-status'}
+          role={saveState === 'is-error' ? 'alert' : 'status'}>{status}</small>}
         {book.error && <button type="button" className="oneprd-link" onClick={book.retry}>重试</button>}
       </div>
       <div className="doc-head__tools">
@@ -307,7 +322,7 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
       <button type="button" className="oneprd-button" disabled={!writable || book.saving}
         onClick={() => { book.remove(page.path); onRemoved?.(); }}>移除文档</button>
     </div>}
-    <div className="linked-body" style={{ '--proto-width': protoWidth + 'px' } as React.CSSProperties}>
+    <div className="linked-body" style={{ '--proto-width': (protoRatio * 100).toFixed(2) + '%' } as React.CSSProperties}>
       <div className={wide ? 'linked-paper is-wide' : 'linked-paper'} style={{ '--doc-zoom': zoom / 100 } as React.CSSProperties}>
         {notes && <details className="linked-notes">
           <summary>来自需求标注</summary>
@@ -323,19 +338,28 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
         <DocFootnotes footnotes={footnotes} />
       </div>
       {!orphan && preview && <div className="linked-splitter" role="separator" aria-orientation="vertical"
-        aria-label="调整原型宽度" aria-valuemin={300} aria-valuemax={1200} aria-valuenow={protoWidth}
+        aria-label="调整原型宽度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(protoRatio * 100)}
+        aria-valuetext={Math.round(protoRatio * 100) + '%'}
         tabIndex={0} onPointerDown={startResize} onKeyDown={resizeKey} />}
       {!orphan && preview && <aside ref={asideRef}>
         <div className="linked-caption">
           <span>{picking ? '点击下方控件，插入正文' : target.label ? '已关联 · ' + target.label : '页面原型 · ' + page.title}</span>
+          <div className="pvc-segment" role="group" aria-label="原型视图">
+            {(['mobile', 'desktop'] as const).map(mode => {
+              const active = device === mode;
+              return <button key={mode} type="button" aria-pressed={active} className={active ? 'is-active' : ''}
+                onClick={() => setDevice(mode)}>{mode === 'mobile' ? '手机' : '桌面'}</button>;
+            })}
+          </div>
           <button type="button" className="oneprd-icon" aria-label="关闭页面原型" title="关闭页面原型"
             onClick={() => { setPreview(false); setPicking(false); }}><X size={14} /></button>
         </div>
         <PrototypePane key={page.path} projectId={projectId} target={target.path ? target : { ...target, path: page.path }}
+          device={device}
           picking={picking && editing} highlight={target.anchor} onEdit={item => {
             setPicking(false);
             if (!item || !editing || !editor) return;
-            const label = item.rect?.label || item.anchor;
+            const label = item.rect?.label || '页面控件';
             insertControl(editor, page.path, { anchor: item.anchor, label });
             setTarget({ path: page.path, anchor: item.anchor, label });
           }} />

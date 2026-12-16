@@ -61,7 +61,7 @@ export function useProjectDraft(projectId: string, enabled: boolean, viewerOnly 
   const [reload, setReload] = useState(0);
   const baseline = useRef<ProjectDraft>();
   const dirty = !!draft && draft !== baseline.current;
-  const { flush, saving, notice, clearNotice } = useAutosave(projectFile, draft, dirty, save);
+  const { flush, saving, notice } = useAutosave(projectFile, draft, dirty, save);
   useEffect(() => {
     if (!enabled || dirty || saving) return;
     const controller = new AbortController();
@@ -101,5 +101,5 @@ export function useProjectDraft(projectId: string, enabled: boolean, viewerOnly 
       return false;
     }
   }
-  return { draft, setDraft, error, flush, dirty, saving, notice, clearNotice, discard: () => setDraft(baseline.current) };
+  return { draft, setDraft, error, flush, dirty, saving, notice, discard: () => setDraft(baseline.current) };
 }

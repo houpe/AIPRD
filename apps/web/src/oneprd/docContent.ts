@@ -90,15 +90,29 @@ const folding = Extension.create({
   })],
 });
 
+const controlKinds: Record<string, string> = {
+  select: '下拉框', input: '输入框', textarea: '多行输入框', button: '按钮', a: '链接',
+  svg: '图标', img: '图片', div: '容器', span: '文本',
+};
+
+function controlLabel(label: string) {
+  const match = label.match(/^([a-z][a-z0-9]*)\s*·\s*(.+)$/i);
+  if (!match) return label;
+  const kind = controlKinds[(match[1] ?? '').toLowerCase()];
+  if (!kind) return label;
+  const name = (match[2] ?? '').trim();
+  return !name || name.startsWith('#') ? kind : kind + ' · ' + name;
+}
+
 const control = Node.create({
   name: 'control', group: 'inline', inline: true, atom: true,
   addAttributes: () => ({
     'data-page': { default: '' }, 'data-anchor': { default: '' },
-    label: { default: '', parseHTML: element => element.textContent, rendered: false },
+    label: { default: '', parseHTML: element => controlLabel(element.textContent || ''), rendered: false },
   }),
   parseHTML: () => [{ tag: 'button[data-page][data-anchor]' }],
-  renderHTML: ({ node, HTMLAttributes }) => ['button', { ...HTMLAttributes, type: 'button', contenteditable: 'false' }, node.attrs.label],
-  renderText: ({ node }) => node.attrs.label,
+  renderHTML: ({ node, HTMLAttributes }) => ['button', { ...HTMLAttributes, type: 'button', contenteditable: 'false' }, controlLabel(node.attrs.label)],
+  renderText: ({ node }) => controlLabel(node.attrs.label),
 });
 
 function reviewMark(name: 'note' | 'suggestion') {

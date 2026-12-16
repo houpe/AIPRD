@@ -1,13 +1,14 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Icon } from '../components/Icon';
+import { useI18n } from '../i18n';
 import { DocFootnotes, useDocEditor } from './DocEditor';
 import { DocToolbar } from './DocToolbar';
+import { oneprdEditorText } from './editor-i18n';
 import type { ProjectDraft } from './ProjectDraft';
-import { SaveToast } from './SaveToast';
 import type { AutosaveNotice } from './useAutosave';
 import './LinkedDoc.css';
 
-export function BasicDoc({ projectId, draft, editable, preview = false, status, notice, onNoticeDismiss,
+export function BasicDoc({ projectId, draft, editable, preview = false, status, notice,
   projectName, onBack, onReload, onSend, onChange, loadStatus }: {
   projectId: string;
   draft?: ProjectDraft;
@@ -15,7 +16,6 @@ export function BasicDoc({ projectId, draft, editable, preview = false, status, 
   preview?: boolean;
   status?: string;
   notice?: AutosaveNotice;
-  onNoticeDismiss?: () => void;
   projectName?: string;
   onBack?: () => void;
   onReload?: () => void;
@@ -23,6 +23,8 @@ export function BasicDoc({ projectId, draft, editable, preview = false, status, 
   onChange?: (draft: ProjectDraft) => void;
   loadStatus?: string;
 }) {
+  const { locale } = useI18n();
+  const text = oneprdEditorText(locale);
   const [zoom, setZoom] = useState(100);
   const [wide, setWide] = useState(false);
   const writing = editable && !preview && !!draft;
@@ -36,19 +38,23 @@ export function BasicDoc({ projectId, draft, editable, preview = false, status, 
   useEffect(() => {
     if (editor && !editor.isDestroyed) editor.setEditable(writing, false);
   }, [editor, writing]);
-  const label = preview ? '' : !draft ? loadStatus || '读取中…' : !editable ? '只读' : status || '';
+  const fromNotice = !preview && !!draft && editable && status !== text.saving && !!notice;
+  const label = preview ? '' : !draft ? loadStatus || '读取中…' : !editable ? '只读'
+    : status === text.saving ? status
+    : fromNotice ? (notice?.ok ? text.autoSaved : text.autoSaveFailed) : status || '';
+  const state = fromNotice ? (notice?.ok ? 'is-ok' : 'is-error') : '';
   const toolbar = draft && editor && !editor.isDestroyed && <DocToolbar inline={!preview} editor={editor}
     projectId={projectId} editing={writing} title="基础信息" wide={wide} onWide={() => setWide(!wide)}
     zoom={zoom} onZoom={setZoom} onSend={onSend} />;
   return <section className={preview ? 'linked-doc basic-doc basic-doc--preview' : 'linked-doc basic-doc'} aria-label="基础信息">
-    {!preview && <SaveToast notice={notice} onDismiss={() => onNoticeDismiss?.()} />}
     {!preview && <header className="doc-head">
       <div className="doc-head__lead">
         {onBack && <button type="button" className="oneprd-icon od-tooltip" aria-label="返回" title="返回"
           data-tooltip="返回" data-tooltip-placement="bottom" onClick={onBack}><Icon name="arrow-left" size={15} /></button>}
         {projectName && <span className="doc-head__crumb" title={projectName + ' · PRD 文档'}>{projectName} · PRD 文档</span>}
         <strong className="linked-title">基础信息</strong>
-        {label && <small role="status">{label}</small>}
+        {label && <small className={state ? 'doc-save-status ' + state : 'doc-save-status'}
+          role={fromNotice && !notice?.ok ? 'alert' : 'status'}>{label}</small>}
       </div>
       <div className="doc-head__tools">{toolbar}</div>
       {onReload && <button type="button" className="oneprd-icon od-tooltip" aria-label="重新加载" title="重新加载"

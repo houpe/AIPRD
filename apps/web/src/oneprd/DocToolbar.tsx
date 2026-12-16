@@ -1,6 +1,7 @@
 import { getMarkRange, type Editor } from '@tiptap/core';
 import { AlignCenter, AlignLeft, AlignRight, Bold, Code, Highlighter, ImagePlus, Italic, Link2, List, ListChecks, ListOrdered, Maximize2, MessageSquare, Minus, Quote, Redo2, Search, Sparkles, Strikethrough, Table2, Underline, Undo2, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useProjectCollabContext } from '../collab/collab-context';
 import { uploadProjectFile } from '../providers/registry';
 
@@ -18,8 +19,10 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zo
   const [panel, setPanel] = useState('');
   const [message, setMessage] = useState('');
   const [size, setSize] = useState({ rows: 3, cols: 3 });
+  const [tablePos, setTablePos] = useState<{ x: number; y: number }>();
   const media = useRef<HTMLInputElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
+  const tableBar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const update = () => refresh();
     editor.on('transaction', update);
@@ -48,6 +51,7 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zo
   const { from, to, $from } = editor.state.selection;
   const selected = editor.state.doc.textBetween(from, to, '\n');
   const table = editor.isActive('table');
+  useEffect(() => { if (!table) setTablePos(undefined); }, [table]);
   const heading = editor.getAttributes('heading').level ?? 0;
   const note = editor.getAttributes('note')['data-note'];
   const link = editor.getAttributes('link').href;
@@ -72,6 +76,34 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zo
   const canSuggest = selected && editor.state.selection.$from.sameParent(editor.state.selection.$to)
     && selected.length === to - from && !editor.isActive('codeBlock');
   const run = () => editor.chain().focus();
+  function startTableDrag(event: React.PointerEvent<HTMLSpanElement>) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const bar = tableBar.current;
+    const host = bar?.offsetParent as HTMLElement | null;
+    if (!bar || !host) return;
+    const hostBox = host.getBoundingClientRect();
+    const barBox = bar.getBoundingClientRect();
+    const start = { x: barBox.left - hostBox.left, y: barBox.top - hostBox.top, px: event.clientX, py: event.clientY };
+    const maxX = Math.max(0, host.clientWidth - bar.offsetWidth);
+    const maxY = Math.max(0, Math.min(host.clientHeight, window.innerHeight - hostBox.top) - bar.offsetHeight);
+    const move = (next: PointerEvent) => setTablePos({
+      x: Math.min(Math.max(start.x + next.clientX - start.px, 0), maxX),
+      y: Math.min(Math.max(start.y + next.clientY - start.py, 0), maxY),
+    });
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+      document.body.style.removeProperty('cursor');
+      document.body.style.removeProperty('user-select');
+    };
+    document.body.style.cursor = 'grabbing';
+    document.body.style.userSelect = 'none';
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+  }
   function tool(label: string, Icon: LucideIcon, action: () => unknown, active?: boolean, disabled = false) {
     return <button type="button" className="oneprd-icon" title={label} aria-label={label} aria-pressed={active} disabled={disabled}
       onMouseDown={event => event.preventDefault()} onClick={() => { setMessage(''); setPanel(''); action(); }}><Icon size={16} /></button>;
@@ -145,6 +177,23 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zo
     setPanel('');
   }
 
+  const tableHost = editor.view.dom.closest('.linked-body');
+  const tableBarNode = editing && table && !panel && <div ref={tableBar} className="doc-row doc-table-row doc-table-float" role="toolbar" aria-label="表格工具"
+    style={tablePos ? { left: tablePos.x, top: tablePos.y, right: 'auto' } : undefined}>
+    <span className="doc-drag-handle" title="拖动移动表格工具" onPointerDown={startTableDrag}><Table2 size={15} /></span>
+    <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addRowBefore().run()}>上方插行</button>
+    <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addRowAfter().run()}>下方插行</button>
+    <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addColumnBefore().run()}>左侧插列</button>
+    <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addColumnAfter().run()}>右侧插列</button>
+    <i />
+    <button type="button" aria-pressed={editor.isActive('tableHeader')} onMouseDown={event => event.preventDefault()} onClick={() => run().toggleHeaderRow().run()}>表头行</button>
+    <button type="button" disabled={!editor.can().mergeCells()} onMouseDown={event => event.preventDefault()} onClick={() => run().mergeCells().run()}>合并单元格</button>
+    <button type="button" disabled={!editor.can().splitCell()} onMouseDown={event => event.preventDefault()} onClick={() => run().splitCell().run()}>拆分单元格</button>
+    <i />
+    <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().deleteRow().run()}>删除行</button>
+    <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().deleteColumn().run()}>删除列</button>
+    <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().deleteTable().run()}>删除表格</button>
+  </div>;
   return <div className={inline ? 'doc-tools doc-tools--inline' : 'doc-tools'} ref={toolbar} data-expanded={panel === '更多'}>
     <div className="doc-row" role="toolbar" aria-label="文档工具">
       {editing && <>
@@ -223,21 +272,7 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zo
         .insertContent({ type: 'text', text: suggestion }).run()}>采纳</button>
       <button type="button" className="oneprd-button" onClick={() => run().setTextSelection(range).unsetMark('suggestion').run()}>拒绝</button>
     </div>}
-    {editing && table && !panel && <div className="doc-row doc-table-row doc-table-float" role="toolbar" aria-label="表格工具">
-      <Table2 size={15} />
-      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addRowBefore().run()}>上方插行</button>
-      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addRowAfter().run()}>下方插行</button>
-      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addColumnBefore().run()}>左侧插列</button>
-      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addColumnAfter().run()}>右侧插列</button>
-      <i />
-      <button type="button" aria-pressed={editor.isActive('tableHeader')} onMouseDown={event => event.preventDefault()} onClick={() => run().toggleHeaderRow().run()}>表头行</button>
-      <button type="button" disabled={!editor.can().mergeCells()} onMouseDown={event => event.preventDefault()} onClick={() => run().mergeCells().run()}>合并单元格</button>
-      <button type="button" disabled={!editor.can().splitCell()} onMouseDown={event => event.preventDefault()} onClick={() => run().splitCell().run()}>拆分单元格</button>
-      <i />
-      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().deleteRow().run()}>删除行</button>
-      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().deleteColumn().run()}>删除列</button>
-      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().deleteTable().run()}>删除表格</button>
-    </div>}
+    {tableBarNode && (tableHost ? createPortal(tableBarNode, tableHost) : tableBarNode)}
     {editing && panel === '表格' && <div className="doc-grid" role="dialog" aria-label="选择表格尺寸">
       <strong>{size.rows} 行 × {size.cols} 列</strong>
       {Array.from({ length: 80 }, (_, index) => {

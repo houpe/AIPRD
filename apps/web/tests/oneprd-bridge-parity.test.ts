@@ -107,6 +107,22 @@ describe('iframe 内桥行为', () => {
     }
   });
 
+  it('表单控件用中文类型和可读名称，不回传技术 id', () => {
+    const { win, doc, posted } = boot(
+      '<label for="industryFilter">行业筛选</label><select id="industryFilter"></select>' +
+      '<select id="plainSelect"><option>全部</option></select>',
+    );
+    for (const node of doc.querySelectorAll('select')) {
+      node.getBoundingClientRect = () => new win.DOMRect(10, 12, 120, 32);
+    }
+    send(win, { type: 'oneprd:probe', anchors: ['@#industryFilter', '@#plainSelect'] });
+    const message = readOneprdMessage(posted.find((m) => m.type === 'oneprd:rects'));
+    expect(message?.type === 'rects' && message.rects).toMatchObject([
+      { anchor: '@#industryFilter', label: '下拉框 · 行业筛选' },
+      { anchor: '@#plainSelect', label: '下拉框' },
+    ]);
+  });
+
   it.each([false, true])('标注和编辑都命中带锚点卡片里的按钮 editing=%s', (editing) => {
     const { win, doc, posted } = boot();
     send(win, { type: 'oneprd:pick', on: true, editing });

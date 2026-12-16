@@ -77,7 +77,7 @@ export function AiNote({ target, path, rect, stage, onSubmit, onStage, onClose, 
       }
     }}>
     {!target && <strong>{zh ? '问 Agent' : 'Ask Agent'} · {path}</strong>}
-    {copyOnly && <small>{zh ? '独立预览可复制意见，在工作台画布2中可直接发送。' : 'Copy instructions or open Canvas 2 in the workspace to send.'}</small>}
+    {copyOnly && <small>{zh ? '独立预览可复制意见，在工作台画布中可直接发送。' : 'Copy instructions or open Canvas in the workspace to send.'}</small>}
     <textarea autoFocus className="oneprd-input" aria-label={zh ? '修改意见' : 'Edit instructions'} rows={2}
       placeholder={zh ? '希望怎么改？' : 'Describe your edit…'}
       onKeyDown={event => {

@@ -364,13 +364,13 @@ export function PreviewCanvas({
   };
 
   return (
-    <section className={`pvc-shell${panning ? ' is-panning' : ''}`} aria-label="原型画布">
+    <section className={`pvc-shell${panning ? ' is-panning' : ''}`} aria-label="脑图">
       <header className="pvc-toolbar">
         <button type="button" className="pvc-tool-btn" onClick={onClose} aria-label="返回预览">
           <ArrowLeft size={15} />
           <span>返回预览</span>
         </button>
-        <strong className="pvc-toolbar__title" title={projectName}>{projectName} · 原型画布</strong>
+        <strong className="pvc-toolbar__title" title={projectName}>{projectName} · 脑图</strong>
         <div className="pvc-segment" role="group" aria-label="画布视图">
           <button type="button" className={mode === 'mindmap' ? 'is-active' : ''} aria-pressed={mode === 'mindmap'} onClick={() => setMode('mindmap')}>
             <Workflow size={14} />思维导图

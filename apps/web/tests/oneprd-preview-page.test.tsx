@@ -257,11 +257,13 @@ it('页面功能说明从审阅列表采纳和拒绝建议，保留邻近文字�
   expect(more.compareDocumentPosition(zoom) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-it('画布2 并排显示可独立播放的页面，保留原型画布与阅读入口', async () => {
+it('画布并排显示可独立播放的页面，保留脑图与阅读入口', async () => {
   render(<ProjectPreviewPage />);
-  fireEvent.click(await screen.findByRole('button', { name: '画布2' }));
+  const viewButtons = await screen.findAllByRole('button');
+  expect(viewButtons.filter(button => button.closest('.pv-view-switch')).map(button => button.textContent)).toEqual(['阅读', '画布', '脑图']);
+  fireEvent.click(screen.getByRole('button', { name: '画布' }));
   expect(location.search).toContain('view=canvas2');
-  const canvas = within(screen.getByRole('region', { name: '画布2' }));
+  const canvas = within(screen.getByRole('region', { name: '画布' }));
   await waitFor(() => expect(document.querySelectorAll('.live-board iframe')).toHaveLength(2));
   fireEvent.click(canvas.getByRole('button', { name: '运行第一页' }));
   expect(canvas.getByRole('button', { name: '停止第一页' })).toBeTruthy();
@@ -269,8 +271,8 @@ it('画布2 并排显示可独立播放的页面，保留原型画布与阅读�
   fireEvent.click(canvas.getByRole('button', { name: '打开第二页' }));
   expect(location.search).not.toContain('view=');
   expect(await screen.findByTitle('preview/second.html')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '原型画布' }));
-  expect(screen.getByRole('region', { name: '原型画布' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '脑图' }));
+  expect(screen.getByRole('region', { name: '脑图' })).toBeTruthy();
 });
 
 it('画布2 缩放后点选元素发送到本会话，整页提问只带文件', async () => {

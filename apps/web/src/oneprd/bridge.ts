@@ -27,8 +27,8 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
   style.textContent = '[data-oneprd-flash]{outline:2px solid #2f6feb !important;outline-offset:1px !important}' +
     'html[data-oneprd-pick],html[data-oneprd-pick] *{cursor:pointer !important}' +
     'html[data-oneprd-pick] body :is(${EDIT_ICON_SELECTOR}){pointer-events:auto !important}' +
-    'oneprd-guide{position:fixed;z-index:2147483646;pointer-events:none;box-sizing:border-box;outline:1px dashed #13864f;outline-offset:-1px}' +
-    'oneprd-guide::before,oneprd-guide::after{content:"";position:fixed;box-sizing:border-box;border:solid rgb(19 134 79 / 36%);pointer-events:none}' +
+    'oneprd-guide{position:fixed;z-index:2147483646;pointer-events:none;box-sizing:border-box;outline:1px dashed #f04142;outline-offset:-1px}' +
+    'oneprd-guide::before,oneprd-guide::after{content:"";position:fixed;box-sizing:border-box;border:solid rgb(240 65 66 / 36%);pointer-events:none}' +
     'oneprd-guide::before{left:0;right:0;top:inherit;height:inherit;border-width:1px 0}' +
     'oneprd-guide::after{top:0;bottom:0;left:inherit;width:inherit;border-width:0 1px}';
   (document.head || document.documentElement).appendChild(style);
@@ -104,17 +104,55 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
       source.indexOf('data-aiprd=\\"' + anchor + '\\"') >= 0;
   }
 
-  function elementLabel(node) {
-    var name = node.getAttribute('aria-label') || node.getAttribute('alt') || node.getAttribute('title');
-    if (!name && !node.childElementCount) name = node.textContent.trim().slice(0, 40);
+  function elementName(node) {
+    var name = node.getAttribute('aria-label') || '';
+    if (!name) {
+      var ids = (node.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
+      for (var i = 0; i < ids.length; i++) {
+        var ref = document.getElementById(ids[i]);
+        if (ref) name += ' ' + (ref.textContent || '');
+      }
+    }
+    if (!name && node.labels && node.labels.length) {
+      for (var j = 0; j < node.labels.length; j++) name += ' ' + (node.labels[j].textContent || '');
+    }
+    if (!name && node.id) {
+      var explicit = document.querySelector('label[for="' + node.id.replace(/"/g, '\\"') + '"]');
+      if (explicit) name = explicit.textContent || '';
+    }
+    if (!name) name = node.getAttribute('alt') || node.getAttribute('title') || node.getAttribute('placeholder') || '';
+    if (!name && !node.childElementCount && !/^(select|textarea|input|table)$/.test(node.localName)) {
+      name = node.textContent || '';
+    }
     if (!name && node.closest) {
       var control = node.closest('button, a, [role="button"]');
-      if (control) name = control.getAttribute('aria-label') || control.textContent.trim().replace(/\s+/g, ' ');
+      if (control) name = control.getAttribute('aria-label') || control.textContent || '';
     }
-    if (!name && node.id) name = '#' + node.id;
+    return name.replace(/\s+/g, ' ').trim().slice(0, 40);
+  }
+
+  function elementLabel(node) {
     var tag = node.localName;
-    var kind = { button: '按钮', a: '链接', svg: '图标', img: '图片', div: '容器', span: '文本', input: '输入框' }[tag] || tag;
-    return name ? kind + ' · ' + name.slice(0, 40) : kind;
+    var kinds = {
+      button: '按钮', a: '链接', svg: '图标', img: '图片', div: '容器', span: '文本',
+      input: '输入框', select: '下拉框', textarea: '多行输入框', option: '选项', label: '标签',
+      table: '表格', tr: '表格行', td: '单元格', th: '表头单元格', li: '列表项', ul: '列表',
+      ol: '列表', p: '文本', form: '表单', nav: '导航', header: '页头', footer: '页脚',
+      main: '主体', h1: '标题', h2: '标题', h3: '标题', h4: '标题', h5: '标题', h6: '标题'
+    };
+    var kind = kinds[tag] || tag;
+    if (tag === 'input') {
+      var type = (node.getAttribute('type') || '').toLowerCase();
+      var inputKinds = {
+        checkbox: '复选框', radio: '单选框', search: '搜索框', file: '文件上传',
+        date: '日期选择', 'datetime-local': '日期时间选择', month: '月份选择', week: '周选择',
+        time: '时间选择', range: '滑块', color: '颜色选择', submit: '提交按钮',
+        reset: '重置按钮', button: '按钮', hidden: '隐藏域'
+      };
+      kind = inputKinds[type] || kind;
+    }
+    var name = elementName(node);
+    return name ? kind + ' · ' + name : kind;
   }
 
   function rectOf(anchor, list, source) {

@@ -122,9 +122,9 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose }:
     return () => node.removeEventListener('wheel', wheel);
   }, [left, top, scale]);
 
-  return <section className="pvc-shell live-canvas" aria-label="画布2">
+  return <section className="pvc-shell live-canvas" aria-label="画布">
     <div className="pvc-toolbar">
-      {onClose && <button className="pvc-tool-btn pvc-icon-btn" type="button" aria-label="关闭画布2" title="关闭画布2" onClick={onClose}><X size={15} /></button>}
+      {onClose && <button className="pvc-tool-btn pvc-icon-btn" type="button" aria-label="关闭画布" title="关闭画布" onClick={onClose}><X size={15} /></button>}
       {current && <select className="pvc-tool-btn live-pages" aria-label="定位画板" title="定位画板" value={current.path} onChange={event => center(event.target.value)}>
         {pages.map(page => <option key={page.path} value={page.path}>{page.title}</option>)}
       </select>}

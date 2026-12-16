@@ -255,13 +255,15 @@ it('基础信息在一篇 TipTap 文章内直接编辑并自动保存', async ()
   editor.querySelector('p')!.textContent = '调整后范围';
   fireEvent.input(editor);
   await waitFor(() => expect(stored.html).toContain('调整后范围'), { timeout: 3000 });
-  const savedToast = await screen.findByText('已自动保存');
-  expect(savedToast.closest('.od-toast.placement-top')).toBeTruthy();
+  const savedStatus = await screen.findByText('已自动保存');
+  expect(savedStatus.closest('header.doc-head')).toBeTruthy();
+  expect(savedStatus.closest('small.doc-save-status')).toBeTruthy();
+  expect(document.querySelector('.od-toast')).toBeNull();
   expect(stored.html).toContain('<h2>背景与目标</h2>');
   expect(stored.html).toContain('<h2>本期范围</h2>');
 });
 
-it('基础信息自动保存失败时在页面顶部提示', async () => {
+it('基础信息自动保存失败时显示在文档保存状态处', async () => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.endsWith('/pages')) return Response.json({ pages: sources });
     if (url.endsWith('oneprd-project.json') && init?.method !== 'POST') {
@@ -278,8 +280,9 @@ it('基础信息自动保存失败时在页面顶部提示', async () => {
   editor.querySelector('p')!.textContent = '保存失败内容';
   fireEvent.input(editor);
   const message = await screen.findByText('自动保存失败', {}, { timeout: 3000 });
-  expect(message.closest('.od-toast.placement-top')).toBeTruthy();
-  expect(message.closest('[role="alert"]')).toBeTruthy();
+  expect(message.closest('header.doc-head')).toBeTruthy();
+  expect(message.getAttribute('role')).toBe('alert');
+  expect(document.querySelector('.od-toast')).toBeNull();
 });
 
 it('文档目录分为基础信息与页面功能说明，不再出现新建文档入口', async () => {

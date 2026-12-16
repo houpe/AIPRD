@@ -87,12 +87,12 @@ describe('FileWorkspace onePRD 草稿退出保护', () => {
     vi.mocked(fetchProjectFileText).mockResolvedValueOnce('<button>提交</button>');
     renderWorkspace(single('index.html'));
     fireEvent.click(await screen.findByRole('button', { name: /页面概览|Page overview/ }));
-    const canvas = await screen.findByRole('region', { name: '画布2' });
+    const canvas = await screen.findByRole('region', { name: '画布' });
     await waitFor(() => expect(canvas.querySelector('iframe[title="index.html"]')).toBeTruthy());
     const tab = screen.getByRole('tab', { name: /index\.html/ });
     expect(tab.getAttribute('aria-selected')).toBe('false');
     fireEvent.click(tab);
-    expect(screen.queryByRole('region', { name: '画布2' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '画布' })).toBeNull();
     expect(tab.getAttribute('aria-selected')).toBe('true');
   });
 
@@ -114,7 +114,7 @@ describe('FileWorkspace onePRD 草稿退出保护', () => {
       await waitFor(() => expect(document.querySelectorAll('.live-board iframe')).toHaveLength(1));
       expect(screen.queryByText('文档2')).toBeNull();
       fireEvent.click(screen.getByRole('tab', { name: /文档目录|PRD/ }));
-      expect(screen.queryByRole('region', { name: '画布2' })).toBeNull();
+      expect(screen.queryByRole('region', { name: '画布' })).toBeNull();
       fireEvent.click(await screen.findByRole('button', { name: 'index' }));
       expect(await screen.findByText('原型正文')).toBeTruthy();
       expect(screen.getAllByLabelText('文档正文')).toHaveLength(1);

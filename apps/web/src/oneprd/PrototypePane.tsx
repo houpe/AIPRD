@@ -14,7 +14,7 @@ import { useDesignRevision } from './design-preview';
 
 export type Target = { path: string; anchor: string; label: string };
 
-export function PrototypePane({ projectId, target, onClose, rules, selected, onSelect, onRects, query, picking, onEdit, highlight, pins }: {
+export function PrototypePane({ projectId, target, onClose, rules, selected, onSelect, onRects, query, picking, onEdit, highlight, pins, device }: {
   projectId: string;
   target: Target;
   onClose?: () => void;
@@ -27,13 +27,16 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
   onEdit?: (target: EditTarget | null) => void;
   highlight?: string;
   pins?: string[];
+  device?: 'mobile' | 'desktop';
 }) {
   const { workspaceContext } = useProjectCollabContext();
   const { locale, t } = useI18n();
   const text = oneprdEditorText(locale);
   const frame = useRef<HTMLIFrameElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const [source, setSource] = useState<string | null>();
   const [rects, setRects] = useState<OneprdRect[]>([]);
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const { path, anchor } = target;
   const revision = useDesignRevision(projectId, path);
   const rect = rects.find(item => item.anchor === anchor);
@@ -75,6 +78,19 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
     }).catch(() => { if (!signal.aborted) setSource(null); });
     return () => controller.abort();
   }, [projectId, path, workspaceContext, query, revision]);
+  useEffect(() => {
+    const node = stage.current;
+    if (!device || !node) return;
+    const measure = () => setStageSize({ width: node.clientWidth, height: node.clientHeight });
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(node);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [device, source]);
 
   useEffect(() => {
     const win = frame.current?.contentWindow;
@@ -100,15 +116,25 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
     return () => window.removeEventListener('message', receive);
   }, [source, target, rules, anchor, onRects]);
 
+  const deviceSize = device === 'desktop' ? { width: 1280, height: 800 } : { width: 390, height: 844 };
+  const scale = device && stageSize.width > 0 && stageSize.height > 0
+    ? Math.min(1, stageSize.width / deviceSize.width, stageSize.height / deviceSize.height) : 1;
+  const overlay = rules && onSelect && <AnnotationOverlay
+    badges={badgeLayout(rules, rects, { width: frame.current?.clientWidth ?? 0, height: frame.current?.clientHeight ?? 0 })}
+    missing={[]} selected={selected ?? null} onSelect={onSelect} onRebind={() => {}} />;
   return <section className="oneprd-prototype">
     {onClose && <header><strong title={path}>{target.label}</strong>
       <button type="button" className="oneprd-link" onClick={onClose}>{text.close}</button>
     </header>}
-    {source ? <div className="oneprd-prototype-stage">
-      <iframe ref={frame} sandbox="allow-scripts" title={path} srcDoc={source} />
-      {rules && onSelect && <AnnotationOverlay
-        badges={badgeLayout(rules, rects, { width: frame.current?.clientWidth ?? 0, height: frame.current?.clientHeight ?? 0 })}
-        missing={[]} selected={selected ?? null} onSelect={onSelect} onRebind={() => {}} />}
+    {source ? <div ref={stage} className="oneprd-prototype-stage">
+      {device ? <div className={'oneprd-device-frame is-' + device} style={{
+        width: deviceSize.width, height: deviceSize.height,
+        transform: 'translate(-50%, -50%) scale(' + scale + ')',
+      }}>
+        <iframe ref={frame} sandbox="allow-scripts" title={path} srcDoc={source} />
+        {overlay}
+      </div> : <iframe ref={frame} sandbox="allow-scripts" title={path} srcDoc={source} />}
+      {!device && overlay}
     </div> :
       <p>{source === null ? text.loadFailed : t('common.loading')}</p>}
     {rect && (rect.count !== 1 || !rect.visible) && <p>{rect.count > 1 ? text.duplicate : rect.deferred ? text.deferred : !rect.count ? text.missing : text.hidden}</p>}

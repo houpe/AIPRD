@@ -385,7 +385,7 @@ export function ProjectPreviewPage() {
   const flow = docId === 'prd:flow' && selected && flowPaths.has(selected.path) ? selected.prd : null;
   const design = docId === 'prd:design' && selected && designPaths.has(selected.path);
   const showPage = !projectDoc && !flow && !design;
-  const docTitle = live ? (payload?.project.name || '项目') + ' · 画布2' : canvasOpen ? (payload?.project.name || '项目') + ' · 原型画布' : design ? selected?.title + ' · 设计稿' : flow ? selected?.title + ' · 流程图' : projectDoc ? '基础信息' : selected?.title || payload?.project.name || '';
+  const docTitle = live ? (payload?.project.name || '项目') + ' · 画布' : canvasOpen ? (payload?.project.name || '项目') + ' · 脑图' : design ? selected?.title + ' · 设计稿' : flow ? selected?.title + ' · 流程图' : projectDoc ? '基础信息' : selected?.title || payload?.project.name || '';
   useEffect(() => {
     if (docTitle) document.title = docTitle;
   }, [docTitle]);
@@ -480,8 +480,8 @@ export function ProjectPreviewPage() {
           </span>
           <div className="pv-view-switch" role="group" aria-label="预览视图">
             <button type="button" className={!canvasOpen && !live ? 'is-active' : ''} aria-pressed={!canvasOpen && !live} onClick={() => setCanvasView(false)}>阅读</button>
-            <button type="button" className={canvasOpen ? 'is-active' : ''} aria-pressed={canvasOpen} onClick={() => setCanvasView('canvas')}>原型画布</button>
-            <button type="button" className={live ? 'is-active' : ''} aria-pressed={live} onClick={() => setCanvasView('canvas2')}>画布2</button>
+            <button type="button" className={live ? 'is-active' : ''} aria-pressed={live} onClick={() => setCanvasView('canvas2')}>画布</button>
+            <button type="button" className={canvasOpen ? 'is-active' : ''} aria-pressed={canvasOpen} onClick={() => setCanvasView('canvas')}>脑图</button>
           </div>
         </header>
         <ProjectFileTree

@@ -13,22 +13,16 @@ export function useAutosave<T>(path: string, draft: T, dirty: boolean, write: (v
   const request = useRef<Promise<boolean> | null>(null);
   const timer = useRef<number>();
   const noticeId = useRef(0);
-  const lastSuccess = useRef(0);
   const [notice, setNotice] = useState<AutosaveNotice>();
   useLayoutEffect(() => { latest.current = { draft, dirty, write }; });
-  const clearNotice = useCallback(() => setNotice(undefined), []);
 
   const flush = useCallback(() => {
     window.clearTimeout(timer.current);
     if (request.current) return request.current;
     if (!latest.current.dirty) return Promise.resolve(true);
+    setNotice(undefined);
     setSaving(true);
     function report(ok: boolean) {
-      if (ok) {
-        const now = Date.now();
-        if (now - lastSuccess.current < 6000) return;
-        lastSuccess.current = now;
-      }
       noticeId.current += 1;
       const next = { id: noticeId.current, ok };
       setNotice(next);
@@ -64,6 +58,7 @@ export function useAutosave<T>(path: string, draft: T, dirty: boolean, write: (v
 
   useEffect(() => {
     if (!dirty) return;
+    setNotice(undefined);
     timer.current = window.setTimeout(flush, 750);
     return () => window.clearTimeout(timer.current);
   }, [dirty, draft, flush]);
@@ -86,5 +81,5 @@ export function useAutosave<T>(path: string, draft: T, dirty: boolean, write: (v
       window.removeEventListener('beforeunload', warn);
     };
   }, [pending, path, unsaved, flush]);
-  return { flush, saving, notice, clearNotice };
+  return { flush, saving, notice };
 }

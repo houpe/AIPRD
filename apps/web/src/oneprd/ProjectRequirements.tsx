@@ -146,7 +146,7 @@ export function ProjectRequirements({ projectId, projectName, onBack, view, file
           if (!path) {
             const status = editable ? project.saving ? text.saving : project.dirty ? text.dirty : '' : '';
             return <BasicDoc key={projectId} projectId={projectId} draft={project.draft} editable={editable}
-              status={status} notice={project.notice} onNoticeDismiss={project.clearNotice}
+              status={status} notice={project.notice}
               loadStatus={project.error || '读取中…'}
               projectName={projectName} onBack={onBack} onReload={reload}
               onSend={onSend} onChange={editable ? project.setDraft : undefined} />;
