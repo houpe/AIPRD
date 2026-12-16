@@ -113,6 +113,8 @@ export function registerDingTalkAuthRoutes(app: Express, deps: DingTalkAuthDeps)
 
   app.get('/api/auth/dingtalk/status', async (req, res) => {
     if (!guardLocal(req, res)) return;
+    // 本地测试逃生口：显式设 OD_SKIP_DINGTALK_LOGIN=1 时视为已登录，不落盘任何会话。
+    if (process.env.OD_SKIP_DINGTALK_LOGIN === '1') return res.json({ loggedIn: true });
     const stored = await readStoredAuth(deps.dataDir);
     if (!stored) return res.json({ loggedIn: false });
     if (stored.expiresAt <= now()) {

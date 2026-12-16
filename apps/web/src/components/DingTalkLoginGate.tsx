@@ -11,6 +11,13 @@ const POLL_INTERVAL_MS = 1500;
 
 type GateState = 'checking' | 'login' | 'ready';
 
+/** 本地开发环境（next dev + localhost）跳过钉钉登录门槛；生产构建仍强制登录。 */
+function shouldBypassLogin(): boolean {
+  if (process.env.NODE_ENV !== 'development' || typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+}
+
 const TEXT = {
   checking: { zh: '正在检查登录状态…', en: 'Checking sign-in status…' },
   title: { zh: '登录 oneDesign', en: 'Sign in to oneDesign' },
@@ -46,7 +53,7 @@ export function DingTalkLoginGate({ children }: { children: ReactNode }) {
   const { locale } = useI18n();
   const zh = locale.startsWith('zh');
   const text = (key: keyof typeof TEXT) => TEXT[key][zh ? 'zh' : 'en'];
-  const [gate, setGate] = useState<GateState>('checking');
+  const [gate, setGate] = useState<GateState>(() => (shouldBypassLogin() ? 'ready' : 'checking'));
   const [waiting, setWaiting] = useState(false);
   const [failed, setFailed] = useState(false);
   const pollTimer = useRef<number | null>(null);
@@ -59,6 +66,7 @@ export function DingTalkLoginGate({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (shouldBypassLogin()) return;
     let cancelled = false;
     void readLoginStatus().then((loggedIn) => {
       if (cancelled) return;

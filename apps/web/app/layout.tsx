@@ -17,6 +17,7 @@ import '../src/oneprd/AnnotationOverlay.module.css';
 import '../src/oneprd/OneprdPages.css';
 import '../src/oneprd/PrdDelivery.css';
 import '../src/oneprd/FlowGraph.module.css';
+import '../src/styles/vercel.css';
 
 export const metadata: Metadata = {
   title: 'oneDesign',
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#f7f7f7',
+  themeColor: '#ffffff',
 };
 
 /**

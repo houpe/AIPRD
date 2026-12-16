@@ -1,0 +1,483 @@
+/* ============================================================
+   Vercel / Geist design system layer
+   ------------------------------------------------------------
+   Imported last in `app/layout.tsx` so it restyles every page from
+   one place: tokens remap the existing variable contract, and the
+   typography / control rules below give the whole product the
+   Geist look (Geist Sans + Geist Mono, monochrome surfaces, 1px
+   hairline borders, 6px controls, blue accent links, high-contrast
+   selection and focus rings, 150ms ease-out motion).
+   ============================================================ */
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/geist/Geist.woff2") format("woff2-variations"),
+    url("/fonts/geist/Geist.woff2") format("woff2");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 100 900;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/geist/GeistMono.woff2") format("woff2-variations"),
+    url("/fonts/geist/GeistMono.woff2") format("woff2");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 100 900;
+}
+
+:root {
+  /* Surfaces — Geist light palette */
+  --bg: #ffffff;
+  --bg-app: #ffffff;
+  --bg-panel: #fafafa;
+  --bg-subtle: #f2f2f2;
+  --bg-muted: #eaeaea;
+  --bg-fill-tertiary: rgba(0, 0, 0, 0.03);
+  --bg-fill-secondary: rgba(0, 0, 0, 0.06);
+  --bg-fill: rgba(0, 0, 0, 0.1);
+  --bg-elevated: #ffffff;
+  --glass-regular: rgba(255, 255, 255, 0.82);
+  --glass-regular-blur: 16px;
+  --glass-edge-highlight: rgba(255, 255, 255, 0.9);
+  --entry-ground: var(--bg);
+
+  /* Hairlines */
+  --border: rgba(0, 0, 0, 0.08);
+  --border-strong: rgba(0, 0, 0, 0.16);
+  --border-selected: #171717;
+  --border-soft: rgba(0, 0, 0, 0.04);
+  --outline: #808080;
+
+  /* Ink */
+  --text: #4d4d4d;
+  --text-strong: #171717;
+  --text-muted: #666666;
+  --text-soft: #666666;
+  --text-faint: #808080;
+  --select-ink: #171717;
+
+  /* Accent — monochrome ink, Vercel blue for brand/links */
+  --accent: #171717;
+  --accent-contrast: #ffffff;
+  --accent-strong: #000000;
+  --accent-soft: #f2f2f2;
+  --accent-tint: #fafafa;
+  --accent-hover: #333333;
+  --selected: #171717;
+  --selected-soft: rgba(23, 23, 23, 0.1);
+  --brand: #0070f3;
+  --brand-weak: #b3d4ff;
+  --brand-soft: #eaf3ff;
+  --brand-text: #0068d6;
+  --brand-on: #ffffff;
+  --brand-ink: #0068d6;
+  --brand-surface: #eaf3ff;
+  --send-ground: #ffffff;
+  --send-ink: #171717;
+  --upgrade-ground: #171717;
+  --upgrade-ink: #ffffff;
+
+  /* Semantic */
+  --green: #0c9d58;
+  --green-bg: #eefbf3;
+  --green-border: #b7e6c9;
+  --blue: #0070f3;
+  --blue-bg: #eaf3ff;
+  --blue-border: #b3d4ff;
+  --purple: #7a5af8;
+  --purple-bg: #f1eeff;
+  --purple-border: #d8d0ff;
+  --red: #e5484d;
+  --red-bg: #fff0f0;
+  --red-border: #ffc9c9;
+  --amber: #b25000;
+  --amber-bg: #fff5eb;
+
+  --shadow-xs: 0 0 0 1px rgba(0, 0, 0, 0.08);
+  --shadow-sm: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 2px rgba(0, 0, 0, 0.04), 0 8px 8px -8px rgba(0, 0, 0, 0.04);
+  --shadow-lg: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 4px 4px rgba(0, 0, 0, 0.04), 0 16px 32px -8px rgba(0, 0, 0, 0.08);
+
+  /* Geist geometry: 4 / 6 / 8 / 12 / 16 */
+  --radius-small: 4px;
+  --radius-medium: 6px;
+  --radius-large: 8px;
+  --radius-xlarge: 12px;
+  --radius-2xlarge: 16px;
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --duration-normal: 200ms;
+  --curve-decelerate-mid: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --dur-quick: 100ms;
+  --dur-enter: 200ms;
+  --dur-exit: 150ms;
+
+  /* Geist type */
+  --serif: "Geist", "Geist Sans", "Albert Sans", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --sans: "Geist", "Geist Sans", "Albert Sans", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --mono: "Geist Mono", "JiduMono Pro", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --code-header-bg: #fafafa;
+  --code-body-bg: #f5f5f5;
+  --scrim-tint: rgba(0, 0, 0, 0.4);
+}
+
+/* Dark theme — Geist dark palette */
+[data-theme="dark"] {
+  --bg: #000000;
+  --bg-app: #000000;
+  --bg-panel: #0a0a0a;
+  --bg-subtle: #1a1a1a;
+  --bg-muted: #262626;
+  --bg-fill-tertiary: rgba(255, 255, 255, 0.06);
+  --bg-fill-secondary: rgba(255, 255, 255, 0.1);
+  --bg-fill: rgba(255, 255, 255, 0.14);
+  --bg-elevated: #111111;
+  --glass-regular: rgba(10, 10, 10, 0.78);
+  --glass-edge-highlight: rgba(255, 255, 255, 0.12);
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.2);
+  --border-selected: #ededed;
+  --border-soft: rgba(255, 255, 255, 0.06);
+  --outline: #7d7d7d;
+  --text: #a1a1a1;
+  --text-strong: #ededed;
+  --text-muted: #a1a1a1;
+  --text-soft: #a1a1a1;
+  --text-faint: #7d7d7d;
+  --select-ink: #ededed;
+  --accent: #ededed;
+  --accent-contrast: #000000;
+  --accent-strong: #ffffff;
+  --accent-soft: #1f1f1f;
+  --accent-tint: #111111;
+  --accent-hover: #ffffff;
+  --selected: #ededed;
+  --selected-soft: rgba(237, 237, 237, 0.12);
+  --brand: #3291ff;
+  --brand-weak: #123a63;
+  --brand-soft: #0d2140;
+  --brand-text: #7cc4ff;
+  --brand-on: #001a33;
+  --brand-ink: #7cc4ff;
+  --brand-surface: #0d2140;
+  --send-ground: #000000;
+  --send-ink: #ededed;
+  --upgrade-ground: #ededed;
+  --upgrade-ink: #000000;
+  --green: #3fb950;
+  --green-bg: #0d2818;
+  --green-border: #1f6f3a;
+  --blue: #3291ff;
+  --blue-bg: #0d2140;
+  --blue-border: #1d4a80;
+  --purple: #a78bfa;
+  --purple-bg: #1e1836;
+  --purple-border: #3e3366;
+  --red: #ff6369;
+  --red-bg: #2f1215;
+  --red-border: #6b262b;
+  --amber: #f5a623;
+  --amber-bg: #2b1d0a;
+  --shadow-xs: 0 0 0 1px rgba(255, 255, 255, 0.1);
+  --shadow-sm: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 2px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 2px 2px rgba(0, 0, 0, 0.5), 0 8px 8px -8px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 4px 4px rgba(0, 0, 0, 0.5), 0 16px 32px -8px rgba(0, 0, 0, 0.7);
+  --code-header-bg: #0a0a0a;
+  --code-body-bg: #111111;
+  --scrim-tint: rgba(0, 0, 0, 0.7);
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) {
+    --bg: #000000;
+    --bg-app: #000000;
+    --bg-panel: #0a0a0a;
+    --bg-subtle: #1a1a1a;
+    --bg-muted: #262626;
+    --bg-fill-tertiary: rgba(255, 255, 255, 0.06);
+    --bg-fill-secondary: rgba(255, 255, 255, 0.1);
+    --bg-fill: rgba(255, 255, 255, 0.14);
+    --bg-elevated: #111111;
+    --glass-regular: rgba(10, 10, 10, 0.78);
+    --glass-edge-highlight: rgba(255, 255, 255, 0.12);
+    --border: rgba(255, 255, 255, 0.1);
+    --border-strong: rgba(255, 255, 255, 0.2);
+    --border-selected: #ededed;
+    --border-soft: rgba(255, 255, 255, 0.06);
+    --outline: #7d7d7d;
+    --text: #a1a1a1;
+    --text-strong: #ededed;
+    --text-muted: #a1a1a1;
+    --text-soft: #a1a1a1;
+    --text-faint: #7d7d7d;
+    --select-ink: #ededed;
+    --accent: #ededed;
+    --accent-contrast: #000000;
+    --accent-strong: #ffffff;
+    --accent-soft: #1f1f1f;
+    --accent-tint: #111111;
+    --accent-hover: #ffffff;
+    --selected: #ededed;
+    --selected-soft: rgba(237, 237, 237, 0.12);
+    --brand: #3291ff;
+    --brand-weak: #123a63;
+    --brand-soft: #0d2140;
+    --brand-text: #7cc4ff;
+    --brand-on: #001a33;
+    --brand-ink: #7cc4ff;
+    --brand-surface: #0d2140;
+    --send-ground: #000000;
+    --send-ink: #ededed;
+    --upgrade-ground: #ededed;
+    --upgrade-ink: #000000;
+    --green: #3fb950;
+    --green-bg: #0d2818;
+    --green-border: #1f6f3a;
+    --blue: #3291ff;
+    --blue-bg: #0d2140;
+    --blue-border: #1d4a80;
+    --purple: #a78bfa;
+    --purple-bg: #1e1836;
+    --purple-border: #3e3366;
+    --red: #ff6369;
+    --red-bg: #2f1215;
+    --red-border: #6b262b;
+    --amber: #f5a623;
+    --amber-bg: #2b1d0a;
+    --shadow-xs: 0 0 0 1px rgba(255, 255, 255, 0.1);
+    --shadow-sm: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 2px 2px rgba(0, 0, 0, 0.5);
+    --shadow-md: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 2px 2px rgba(0, 0, 0, 0.5), 0 8px 8px -8px rgba(0, 0, 0, 0.6);
+    --shadow-lg: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 4px 4px rgba(0, 0, 0, 0.5), 0 16px 32px -8px rgba(0, 0, 0, 0.7);
+    --code-header-bg: #0a0a0a;
+    --code-body-bg: #111111;
+    --scrim-tint: rgba(0, 0, 0, 0.7);
+  }
+}
+
+/* -------- Typography ------------------------------------------------ */
+body {
+  font-family: var(--sans);
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: -0.011em;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "liga" 1, "calt" 1;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+h1 { letter-spacing: -0.05em; }
+
+strong, b {
+  font-weight: 600;
+}
+
+::selection {
+  background: var(--text-strong);
+  color: var(--bg);
+}
+
+/* -------- Links ----------------------------------------------------- */
+a {
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+/* -------- Focus + motion -------------------------------------------- */
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+button {
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+  transition:
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out),
+    color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out),
+    transform 100ms var(--ease-out);
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  border-radius: var(--radius-sm);
+  color: var(--accent-contrast);
+}
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+/* -------- Inputs — Geist field treatment ---------------------------- */
+input, textarea, select {
+  background: var(--bg);
+  border-color: var(--border);
+  border-radius: var(--radius-sm);
+  transition:
+    border-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out),
+    background-color 150ms var(--ease-out);
+}
+input:focus, textarea:focus, select:focus,
+input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: none;
+  border-color: var(--text-strong);
+  box-shadow: 0 0 0 3px var(--selected-soft);
+}
+
+/* -------- Scrollbars ------------------------------------------------ */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+/* -------- Surface polish -------------------------------------------- */
+/* Geist keeps floating panels opaque on a hairline border; neutralize the
+   old frosted pastel wash so every page reads on the clean neutral ground. */
+body::before {
+  background: none;
+}
+
+.entry-nav-rail__panel,
+.entry-side {
+  background: var(--bg-panel);
+}
+
+/* Tighter Geist display tracking on the home hero wordmark strip. */
+.home-hero__brand-name {
+  letter-spacing: -0.02em;
+}
+
+/* -------- Home / entry surfaces ------------------------------------- */
+/* Geist hero: sans headline with tight tracking (replaces the serif title). */
+.home-hero__title {
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: clamp(28px, 4vw, 40px);
+  line-height: 1.15;
+  letter-spacing: -0.05em;
+  color: var(--text-strong);
+}
+.home-hero__subtitle {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+/* Composer — one white surface on a hairline border with a subtle lift. */
+.home-hero__composer-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 6px 6px 8px;
+  box-shadow: var(--shadow-xs);
+  transition:
+    border-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out);
+}
+.home-hero__composer-card:focus-within {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+.home-hero__input-card {
+  --composer-card-radius: 8px;
+  background: transparent;
+  border-radius: var(--composer-card-radius);
+}
+.home-hero__input-card:focus-within {
+  border-color: var(--border);
+}
+
+/* Neutralize the green→cyan orbit beam into a quiet monochrome sheen. */
+.home-hero__composer-beam[data-beam='composer'] {
+  --beam-color: var(--border-strong);
+  --beam-color-2: transparent;
+}
+
+/* Sidebar rail — flat Geist panel, hairline border, no warm tint. */
+html[data-theme='light'] .entry-nav-rail__panel,
+html:not([data-theme]) .entry-nav-rail__panel,
+html[data-theme='dark'] .entry-nav-rail__panel {
+  border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.entry-nav-rail__btn,
+.entry-nav-rail__recent-head,
+.entry-nav-rail__recent-item {
+  border-radius: 6px;
+}
+.entry-nav-rail__btn.is-active {
+  background: var(--bg-subtle);
+  box-shadow: none;
+}
+.entry-nav-rail__btn.is-active::before {
+  background: var(--text-strong);
+}
+
+/* Project cards — bordered Geist tiles with a soft hover lift. */
+.recent-projects__card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  overflow: hidden;
+  transition:
+    border-color 150ms var(--ease-out),
+    background-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out);
+}
+.recent-projects__card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+.recent-projects__card-thumb {
+  border-radius: 8px;
+}
+
+/* Workspace chrome — hairline bottom rule + flat Geist tabs. */
+.workspace-tabs-chrome.app-chrome-header {
+  border-bottom: 1px solid var(--border);
+}
+.workspace-tab {
+  height: 30px;
+  border-radius: 6px;
+}
+.workspace-tab.is-active {
+  background: var(--bg-subtle);
+  border-color: transparent;
+  border-bottom-color: transparent;
+  box-shadow: none;
+}
+
+/* Menus / popovers — opaque Geist surface on a hairline border. */
+.od-select-menu,
+[role='menu'] {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-md);
+}
+
+/* Dialogs / modals — Geist surface. */
+[role='dialog'] {
+  border-color: var(--border);
+  border-radius: var(--radius-xlarge);
+  box-shadow: var(--shadow-lg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

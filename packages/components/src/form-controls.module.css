@@ -1,7 +1,7 @@
 .control {
   font: inherit;
   color: var(--text);
-  background: var(--bg-panel);
+  background: var(--bg);
   border: var(--stroke-thin, 1px) solid var(--border);
   border-radius: var(--radius-sm);
   padding: var(--spacing-8, 8px) var(--spacing-10, 10px);
