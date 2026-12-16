@@ -914,6 +914,7 @@ import { chatArtifactCaptureResultProps } from './chat-artifacts/telemetry.js';
 import { freezeAndRenderChatArtifactCovers } from './chat-artifacts/cover.js';
 import { setMessageArtifactHtmlVersionIds } from './chat-artifacts/store.js';
 import { registerVelaRoutes } from './routes/vela.js';
+import { registerDingTalkAuthRoutes } from './routes/dingtalk-auth.js';
 import { registerFinalizeRoutes, registerImportRoutes, registerProjectExportRoutes } from './import-export-routes.js';
 import { registerHandoffRoutes } from './routes/handoff.js';
 
@@ -10010,6 +10011,12 @@ export async function startServer({
     research: researchDeps,
     authorizeProjectRequest,
     authorizeProjectToolRequest,
+  });
+
+  registerDingTalkAuthRoutes(app, {
+    dataDir: RUNTIME_DATA_DIR,
+    getResolvedPort: () => resolvedPort,
+    authServerUrl: process.env.OD_AUTH_SERVER_URL,
   });
 
   const velaRoutesLifecycle = registerVelaRoutes(app, {

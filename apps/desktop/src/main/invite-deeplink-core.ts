@@ -7,6 +7,10 @@ const INVITE_DEEPLINK_PATH = "/invite/continue";
 const WORKSPACE_OPEN_DEEPLINK_PATH = "/open";
 /** Outcome discriminator for the payload-free `workspace/open` focus hand-off. */
 export const WORKSPACE_OPEN_FOCUS_REASON = "workspace_open_focus";
+const AUTH_DEEPLINK_HOST = "auth";
+const AUTH_DEEPLINK_PATH = "/callback";
+/** Outcome discriminator for the DingTalk login callback hand-off. */
+export const DINGTALK_AUTH_COMPLETE_REASON = "dingtalk_auth_complete";
 
 interface ParsedInviteDeeplink {
   workspaceId: string;
@@ -61,6 +65,35 @@ export function isWorkspaceOpenDeeplink(url: string): boolean {
     parsed.host === INVITE_DEEPLINK_HOST &&
     parsed.pathname.replace(/\/+$/, "") === WORKSPACE_OPEN_DEEPLINK_PATH
   );
+}
+
+/** True for `opendesign://auth/callback` (the DingTalk login return). */
+function isAuthCallbackDeeplink(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  return (
+    parsed.protocol === `${INVITE_DEEPLINK_SCHEME}:` &&
+    parsed.host === AUTH_DEEPLINK_HOST &&
+    parsed.pathname.replace(/\/+$/, "") === AUTH_DEEPLINK_PATH
+  );
+}
+
+/** Parse `opendesign://auth/callback?token=&state=`, or null when either is missing. */
+function parseAuthDeeplink(url: string): { token: string; state: string } | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  const token = parsed.searchParams.get("token")?.trim() ?? "";
+  const state = parsed.searchParams.get("state")?.trim() ?? "";
+  if (!token || !state) return null;
+  return { token, state };
 }
 
 /** How this process may claim the `opendesign://` scheme with the OS, if at all. */
@@ -181,6 +214,35 @@ export async function continueInviteFromUrl(
     // can tell a payload-free focus hand-off apart from a real invite
     // continuation, which is the only other `ok: true` outcome here.
     return completeInvite(deps, { ok: true, reason: WORKSPACE_OPEN_FOCUS_REASON });
+  }
+  if (isAuthCallbackDeeplink(url)) {
+    const auth = parseAuthDeeplink(url);
+    if (!auth) return completeInvite(deps, { ok: false, reason: "invalid_auth_deeplink" });
+    let baseUrl: string;
+    try {
+      baseUrl = await deps.resolveDaemonBaseUrl();
+    } catch {
+      return completeInvite(deps, { ok: false, reason: "daemon_unavailable" });
+    }
+    const fetchImpl = deps.fetch ?? fetch;
+    try {
+      const response = await fetchImpl(new URL("/api/auth/dingtalk/complete", baseUrl), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(auth),
+      });
+      if (!response.ok) {
+        return completeInvite(deps, { ok: false, reason: "auth_complete_failed", status: response.status });
+      }
+      try {
+        deps.focus?.();
+      } catch {
+        return completeInvite(deps, { ok: false, reason: "focus_failed" });
+      }
+      return completeInvite(deps, { ok: true, reason: DINGTALK_AUTH_COMPLETE_REASON });
+    } catch {
+      return completeInvite(deps, { ok: false, reason: "unreachable" });
+    }
   }
   const parsed = parseInviteDeeplink(url);
   if (!parsed) return completeInvite(deps, { ok: false, reason: "not_an_invite_deeplink" });

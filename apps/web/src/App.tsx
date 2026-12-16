@@ -80,6 +80,7 @@ import type { ShareLoginReturn } from './components/share/share-login-return';
 import { SignedOutObservedShare } from './components/share/SignedOutObservedShare';
 import { projectsForWorkspaceChrome } from './runtime/workspace-chrome-projects';
 import { AmrArtifactUpgradeGate } from './components/AmrArtifactUpgradeGate';
+import { DingTalkLoginGate } from './components/DingTalkLoginGate';
 import { TooltipLayer } from './components/TooltipLayer';
 import { UpdateDialog } from './components/UpdateDialog';
 import { UpdaterPopup } from './components/UpdaterPopup';
@@ -6267,6 +6268,7 @@ function AppInner() {
     );
   }
   return (
+    <DingTalkLoginGate>
     <ReferralEntryProvider accountId={isAmrSessionAuthenticated(amrLoginStatus) ? amrLoginStatus?.user?.id ?? amrLoginStatus?.credentialRevision ?? null : null} profile={amrLoginStatus?.profile ?? null}>
       <div
         className={`workspace-shell workspace-shell--${clientType}`}
@@ -6483,6 +6485,7 @@ function AppInner() {
       ) : null}
       </AnimatePresence>
     </ReferralEntryProvider>
+    </DingTalkLoginGate>
   );
 }
 

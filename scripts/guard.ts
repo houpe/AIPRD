@@ -190,6 +190,8 @@ const residualAllowedPathPrefixes = [
   "mocks/lib/",
   "mocks/mock-agent.mjs",
   "mocks/scripts/",
+  // oneDesign 钉钉登录鉴权服务：单文件 Node 服务，Docker 中直接 COPY 后由 node 执行，无 TS 构建步骤。
+  "deploy/onedesign-auth/",
   // OD Clipper - a standalone Chrome MV3 extension subproject (not a pnpm
   // workspace package, no build step). It ships hand-written browser-loadable
   // JavaScript (service worker, content script, popup) the same way as the
