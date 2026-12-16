@@ -99,14 +99,39 @@ async function waitForToolbar(): Promise<void> {
 }
 
 describe('OPEND-2552 · 右上角 Share / Export 是可反复开关的入口', () => {
-  it('shows toolbar hints for both icon-only actions', async () => {
+  it('groups file actions under More and dismisses on Escape, outside press or selection', async () => {
     stubFetch();
     renderViewer();
     await waitForToolbar();
+    const trigger = screen.getByTestId('file-more-trigger');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    const group = document.getElementById(trigger.getAttribute('aria-controls')!);
+    expect(group?.querySelector('.present-trigger')).toBeTruthy();
+    expect(group?.querySelector('[data-od-version-entry]')).toBeTruthy();
+    expect(screen.queryByTestId('handoff-trigger')).toBeNull();
+    expect(screen.queryByTestId('handoff-caret')).toBeNull();
+    const editor = screen.getByRole('button', { name: 'Open with editor' });
+    expect(group).toContainElement(editor);
+    fireEvent.click(editor);
+    expect(group).toHaveAttribute('data-view', 'handoff');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(group).not.toHaveAttribute('data-view');
+    fireEvent.click(trigger);
     for (const label of ['Share', 'Export'] as const) {
-      expect(toolbarAction(label)).toHaveClass('od-tooltip');
-      expect(toolbarAction(label)).toHaveAttribute('data-tooltip', label);
+      expect(group).toContainElement(toolbarAction(label));
+      expect(toolbarAction(label)).toHaveTextContent(label);
     }
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(document.body);
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(trigger);
+    fireEvent.click(toolbarAction('Export'));
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(exportPanel()).not.toBeNull());
   });
 
   it('Share:点开 → 再点收起 → 三点再开', async () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // High-fidelity integration test for the onboarding -> home agent-selection
-// bug: the user picks (or accepts the recommended default) OpenDesign AMR
+// bug: the user picks (or accepts the recommended default) oneDesign AMR
 // during first-run onboarding, but the home agent picker comes back showing
 // Claude Code. Unlike the component-level EntryShell tests (which mock
 // `onAgentChange` so it never updates config), this mounts the REAL `App`
@@ -30,6 +30,7 @@ import {
 import { fetchAmrModels } from '../../src/providers/daemon';
 import { listProjects, listTemplates } from '../../src/state/projects';
 import { I18nProvider, useI18n } from '../../src/i18n';
+import { loadLocalizedContent } from '../../src/i18n/content';
 import { clearTestRuntimeSession, observeTestRuntimeIdentity, useTestRuntime } from '../../src/components/TestCampaignModal';
 
 const analyticsMocks = vi.hoisted(() => ({ track: vi.fn() }));
@@ -189,7 +190,8 @@ function firstRunConfig(): AppConfig {
   } as AppConfig;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await loadLocalizedContent('ja');
   cmsTestMocks.realCoordinator = false;
   clearTestRuntimeSession();
   // jsdom polyfills the full EntryView tree expects.
@@ -441,7 +443,7 @@ describe('onboarding -> home AMR selection (end to end)', () => {
     });
     fireEvent.click(runtimeContinue);
 
-    // Continue (signed in) completes onboarding directly with OpenDesign
+    // Continue (signed in) completes onboarding directly with oneDesign
     // Hosted; there is no model-source chooser, and the removed About-you,
     // Newsletter, and design-system steps must not be part of this witness.
 

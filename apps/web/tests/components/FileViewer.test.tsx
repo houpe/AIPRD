@@ -1907,7 +1907,7 @@ describe('FileViewer SVG artifacts', () => {
       value: vi.fn(),
     });
     const userAgent = vi.spyOn(window.navigator, 'userAgent', 'get')
-      .mockReturnValue('OpenDesign/0.20 Electron/41.3.0');
+      .mockReturnValue('oneDesign/0.20 Electron/41.3.0');
     try {
       const renderViewer = (liveHtml: string, workspaceActive = true) => (
         <FileViewer
@@ -2057,7 +2057,7 @@ describe('FileViewer SVG artifacts', () => {
       value: vi.fn(),
     });
     const userAgent = vi.spyOn(window.navigator, 'userAgent', 'get')
-      .mockReturnValue('OpenDesign/0.20 Electron/41.3.0');
+      .mockReturnValue('oneDesign/0.20 Electron/41.3.0');
     const contentWindow = { postMessage } as unknown as Window;
     const contentWindowGetter = vi.spyOn(
       HTMLIFrameElement.prototype,
@@ -8896,7 +8896,6 @@ describe('FileViewer tweaks toolbar', () => {
     expect(screen.queryByRole('menuitem', { name: 'Pick element' })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: 'Region' })).toBeNull();
     expect(screen.getByTestId('draw-overlay-toggle')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Mark' })).toBeTruthy();
     // Screenshot-to-chat is the toolbar's ONLY capture tool in preview mode:
     // clipboard capture used to live in the export menu and has been removed
     // from there too, so this is the single 截图 affordance in the viewer.

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
 
 export type PreviewDocItem = {
@@ -6,6 +6,7 @@ export type PreviewDocItem = {
   title: string;
   path?: string;
   actions?: ReactNode;
+  outline?: ReactNode;
   active: boolean;
   onSelect: () => void;
 };
@@ -42,7 +43,8 @@ export function PreviewDocsGroup({
             <p className="pv-count">{emptyLabel}</p>
           ) : (
             docs.map((item) => (
-              <div className="pv-doc-row" key={item.id}>
+              <Fragment key={item.id}>
+              <div className="pv-doc-row">
                 <button
                   type="button"
                   className={`pv-nav-item od-tooltip${item.active ? ' is-active' : ''}`}
@@ -57,6 +59,8 @@ export function PreviewDocsGroup({
                 </button>
                 {item.actions}
               </div>
+              {item.active && item.outline}
+              </Fragment>
             ))
           )}
           {children}

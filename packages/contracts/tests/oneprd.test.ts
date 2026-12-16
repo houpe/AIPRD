@@ -4,6 +4,7 @@ import {
   mergeProjectPrd,
   parseProjectPrd,
   prdMarkdown,
+  reviseRule,
   type ProjectPrd,
   type StudioRule,
 } from '../src/studio';
@@ -40,6 +41,29 @@ function prd(over: Partial<ProjectPrd> = {}): ProjectPrd {
 }
 
 describe('parseProjectPrd', () => {
+  it('修改规则保留原验收，待复核状态跨版本保留直到人工确认', () => {
+    const original = rule();
+    const edited = reviseRule(original, { ...original, detail: '提交前检查事由' });
+    const saved = parseProjectPrd(prd({ rules: [edited] }), HTML);
+    expect(saved.rules[0]).toMatchObject({ acceptance: original.acceptance, acceptancePending: true });
+    const merged = mergeProjectPrd(prd({ rules: [rule({ detail: edited.detail })] }), saved, HTML);
+    expect(merged.rules[0]?.acceptancePending).toBe(true);
+    const confirmed = parseProjectPrd(prd({ rules: [{ ...edited, acceptancePending: false }] }), HTML);
+    expect(confirmed.rules[0]?.acceptancePending).toBeUndefined();
+    expect(reviseRule(original, { ...original, title: '改名' }).acceptancePending).toBeUndefined();
+  });
+
+  it('Draw.io 布局和手动节点随版本保存，AI 只改文档时保留流程', () => {
+    const drawio = '<mxGraphModel><root><mxCell id="0"/></root></mxGraphModel>';
+    const nodes = [{ id: 'a', label: '申请', ruleIds: ['r1'] }];
+    const saved = parseProjectPrd(prd({ rules: [rule()], nodes, drawio }), HTML);
+    expect(saved.drawio).toBe(drawio);
+    expect(mergeProjectPrd(prd(), saved, HTML)).toMatchObject({ drawio, nodes });
+    const changed = mergeProjectPrd(prd({ nodes: [{ id: 'a', label: '提交', ruleIds: [] }] }), saved, HTML);
+    expect(changed).toMatchObject({ drawio, nodes: [{ ...nodes[0], label: '提交' }] });
+    expect(() => parseProjectPrd({ ...saved, drawio: 1 }, HTML)).toThrow(/drawio/);
+  });
+
   it('保存手动布局，拒绝非法坐标', () => {
     const node = { id: 'a', label: '申请', ruleIds: [], offset: { x: -30, y: 72 } };
     expect(parseProjectPrd(prd({ nodes: [node] }), HTML).nodes).toEqual([node]);

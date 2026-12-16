@@ -10,7 +10,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PRD_EXTRAS, type PrdBase, type PrdChapter, type PrdOptions, type PrdRun, type ProjectPrd, type StudioPresetId } from '@open-design/contracts/studio';
 import { useI18n } from '../i18n';
+import type { ChatMessage } from '../types';
 import { onePrdText, workflowText } from './locale';
+import { TemplateFields, useProjectDraft, type Chapter } from './ProjectDraft';
 
 export const ONEPRD_EVENT = {
   context: 'oneprd:context',
@@ -18,12 +20,14 @@ export const ONEPRD_EVENT = {
   proposal: 'oneprd:proposal',
   refresh: 'oneprd:refresh',
   start: 'oneprd:start',
+  suggestion: 'oneprd:suggestion',
 } as const;
 
 export type OneprdEvent = keyof typeof ONEPRD_EVENT;
 export type OneprdMode = 'off' | 'generate' | 'extract';
 
 export type OneprdDetail = {
+  chapter?: { key: Chapter; original: string; token: string; answer?: string };
   projectId: string;
   path: string;
   base?: PrdBase;
@@ -55,17 +59,34 @@ export function readOneprdDetail(value: unknown): OneprdDetail | null {
 // 编辑器可能先于输入区挂载就发事件，留最后一份基线/待回填，挂载时补读。
 const lastContext = new Map<string, OneprdDetail>();
 const pendingSync = new Map<string, OneprdDetail>();
+const suggestions = new Map<string, OneprdDetail>();
+
+export function chapterReply(projectId: string) {
+  return suggestions.get(projectId)?.chapter;
+}
+
+function finishChapter(request: OneprdDetail, response: string) {
+  const { projectId, chapter } = request;
+  if (!chapter || chapterReply(projectId)?.token !== chapter.token) return;
+  const answer = response.trim().replace(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/i, '$1').trim();
+  if (answer) dispatchOneprd('suggestion', { ...request, chapter: { ...chapter, answer } });
+}
 
 /** 测试用：清掉跨挂载的缓冲，避免上一条用例的基线串到下一条。 */
 export function resetOneprdStore(): void {
   lastContext.clear();
   pendingSync.clear();
+  suggestions.clear();
 }
 
 export function dispatchOneprd(event: OneprdEvent, detail: OneprdDetail): void {
   if (typeof window === 'undefined') return;
   if (event === 'context') lastContext.set(detail.projectId, detail);
   if (event === 'sync') pendingSync.set(detail.projectId, detail);
+  if (event === 'suggestion' || (event === 'sync' && detail.chapter)) {
+    if (detail.chapter) suggestions.set(detail.projectId, detail);
+    else suggestions.delete(detail.projectId);
+  }
   window.dispatchEvent(new CustomEvent(ONEPRD_EVENT[event], { detail }));
 }
 
@@ -100,9 +121,10 @@ function sameFile(detail: OneprdDetail, projectId: string | null, path: string |
 
 export function useOneprdComposer(options: {
   projectId: string | null;
+  messages?: ChatMessage[];
   onFillInput?: (prompt: string) => void;
 }) {
-  const { projectId, onFillInput } = options;
+  const { projectId, onFillInput, messages } = options;
   const [choice, setMode] = useState<OneprdMode | null>(null);
   const [settings, setSettings] = useState<PrdOptions>({});
   const [request, setRequest] = useState<OneprdDetail | null>(null);
@@ -136,8 +158,12 @@ export function useOneprdComposer(options: {
     const fill = (detail: OneprdDetail) => {
       if (!sameFile(detail, projectId, contextRef.current?.path ?? null)) return;
       pendingSync.delete(detail.projectId);
+      setRequest(detail.section || detail.chapter ? detail : null);
+      if (detail.chapter) {
+        fillRef.current?.(detail.prompt ?? '');
+        return;
+      }
       setMode('generate');
-      setRequest(detail.section ? detail : null);
       setSettings({ outputs: PRD_EXTRAS.filter((key) => detail.oneprd?.[key] !== undefined) });
       fillRef.current?.(detail.prompt ?? '');
     };
@@ -155,7 +181,18 @@ export function useOneprdComposer(options: {
     };
   }, [projectId]);
 
+  const marker = request?.chapter && request.prompt?.split('\n')[0];
+  useEffect(() => {
+    if (!request || !marker || !messages || request.projectId !== projectId) return;
+    const index = messages.findIndex(item => item.role === 'user' && item.content.trim().startsWith(marker));
+    if (index < 0) return;
+    const reply = messages[index + 1];
+    if (reply?.role !== 'assistant' || reply.runStatus !== 'succeeded' || !reply.content.trim()) return;
+    finishChapter(request, reply.content);
+    setRequest(null);
+  }, [messages, request, marker, projectId]);
   const buildRun = (message?: string) => {
+    if (marker && message?.startsWith(marker)) return undefined;
     const run = buildPrdRun(mode, contextRef.current, preset);
     if (run?.mode !== 'generate') return run;
     if (request?.section && request.prompt && message?.startsWith(request.prompt.split('\n')[0]!)) {
@@ -222,6 +259,7 @@ export function useOneprdComposer(options: {
 }
 
 export type OneprdToggleProps = {
+  projectId?: string;
   settings?: PrdOptions;
   onSettings?: (settings: PrdOptions) => void;
   mode: OneprdMode;
@@ -231,11 +269,13 @@ export type OneprdToggleProps = {
   disabled?: boolean;
 };
 
-export function OneprdToggle({ mode, onModeChange, hasFile, disabled, settings = {}, onSettings }: OneprdToggleProps) {
+export function OneprdToggle({ projectId, mode, onModeChange, hasFile, disabled, settings = {}, onSettings }: OneprdToggleProps) {
   const { locale } = useI18n();
   const label = onePrdText(locale);
   const copy = workflowText(locale);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [opened, setOpened] = useState(false);
+  const project = useProjectDraft(projectId ?? '', !!projectId && opened, disabled);
   const approach = settings.approach ?? 'direct';
   const outputs = settings.outputs ?? [];
   const toggle = (next: OneprdMode) => onModeChange(mode === next ? 'off' : next);
@@ -254,10 +294,11 @@ export function OneprdToggle({ mode, onModeChange, hasFile, disabled, settings =
       </button>
       {mode === 'generate' && onSettings && <>
         <button type="button" disabled={disabled} className="oneprd-toggle__btn" aria-haspopup="dialog"
-          onClick={() => dialog.current?.showModal()}>
+          onClick={() => { setOpened(true); dialog.current?.showModal(); }}>
           {copy[approach]}{outputs.length ? ' +' + outputs.length : ''} ▾
         </button>
-        <dialog ref={dialog} className="oneprd-options" aria-label={copy.settings}>
+        <dialog ref={dialog} className="oneprd-options" aria-label={copy.settings} onClose={() => setOpened(false)}
+          onCancel={event => { if (project.dirty || project.saving) event.preventDefault(); }}>
           <strong>{copy.settings}</strong>
           {(['explore', 'clarify', 'direct'] as const).map((key, index) => (
             <label key={key}>
@@ -266,6 +307,10 @@ export function OneprdToggle({ mode, onModeChange, hasFile, disabled, settings =
               <span>{copy[key]}<small>{copy.hints[index]}</small></span>
             </label>
           ))}
+          {opened && project.draft && <TemplateFields draft={project.draft} onChange={project.setDraft} />}
+          {project.error && <p role="alert">{project.error}
+            {project.dirty && <button type="button" onClick={project.discard}>{locale.startsWith('zh') ? '放弃修改' : 'Discard'}</button>}
+          </p>}
           <strong>{copy.extras}</strong>
           <div>{PRD_EXTRAS.map((key) => (
             <label key={key}>
@@ -274,7 +319,9 @@ export function OneprdToggle({ mode, onModeChange, hasFile, disabled, settings =
               })} />{copy.labels[key]}
             </label>
           ))}</div>
-          <button type="button" className="oneprd-toggle__btn is-active" onClick={() => dialog.current?.close()}>{copy.done}</button>
+          <button type="button" className="oneprd-toggle__btn is-active" onClick={async () => {
+            if (!(project.dirty || project.saving) || await project.flush()) dialog.current?.close();
+          }}>{copy.done}</button>
         </dialog>
       </>}
       {hasFile ? (

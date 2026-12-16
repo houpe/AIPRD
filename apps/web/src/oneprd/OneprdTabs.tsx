@@ -1,26 +1,30 @@
 import { useI18n } from '../i18n';
 import { oneprdEditorText } from './editor-i18n';
 
-export type OneprdTab = 'rules' | 'doc' | 'flow' | 'history';
+export type OneprdTab = 'rules' | 'doc' | 'flow' | 'history' | 'design';
 
 export function OneprdTabs({
   mode,
   active,
   view,
   count,
+  canDesign,
   onView,
 }: {
   mode: 'preview' | 'source';
   active: boolean;
   view: OneprdTab;
   count: number;
+  canDesign?: boolean;
   onView: (view: OneprdTab) => void;
 }) {
-  const text = oneprdEditorText(useI18n().locale);
+  const { locale } = useI18n();
+  const text = oneprdEditorText(locale);
   const views: Array<[OneprdTab, string]> = [
     ['rules', text.barPreview],
     ['history', text.barHistory],
   ];
+  if (canDesign) views.splice(1, 0, ['design', locale.startsWith('zh') ? '设计稿' : 'Design']);
   return (
     <div className="oneprd-tabbar" role="tablist" aria-label="View mode">
       {views.map(([id, label]) => {

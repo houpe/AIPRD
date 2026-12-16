@@ -68,7 +68,7 @@ function rules(css: string): Array<{ selector: string; body: string }> {
 }
 const RULES = rules(RECORD_CSS);
 const ruleFor = (selector: string): string | undefined =>
-  RULES.find((r) => r.selector === selector)?.body;
+  RULES.find((r) => r.selector.split(',').map((s) => s.trim()).includes(selector))?.body;
 
 // ── 事件流小工具:和陈列页夹具同一种写法,但这里只写这几条要用的 ──────────
 type TodoState = 'pending' | 'in_progress' | 'completed';

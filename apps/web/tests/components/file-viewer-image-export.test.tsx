@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectFile } from '../../src/types';
 
 const {
@@ -118,8 +118,17 @@ async function clickSave() {
 }
 
 describe('FileViewer image export', () => {
+  beforeEach(() => {
+    // OneprdEditor loads version history on mount; keep it quiet in jsdom.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ versions: [] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })));
+  });
+
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
     vi.resetAllMocks();
   });
 

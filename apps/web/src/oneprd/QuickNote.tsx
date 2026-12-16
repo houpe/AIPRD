@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronUp, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, ChevronUp, MessageSquarePlus, X } from 'lucide-react';
 import type { StudioRule } from '@open-design/contracts/studio';
 import { useI18n } from '../i18n';
 import { renderMarkdown } from '../runtime/markdown';
@@ -16,26 +16,28 @@ type NotePosition = {
   stage: { width: number; height: number } | null;
 };
 
-function notePosition({ rect, stage }: NotePosition) {
+function notePosition({ rect, stage }: NotePosition, height = 300) {
   const width = Math.min(328, (stage?.width ?? 344) - 16);
   const right = rect ? rect.x + rect.width + 42 : 8;
   const fitsRight = right + width <= (stage?.width ?? 344) - 8;
   const fitsLeft = rect && rect.x >= width + 50;
   const left = fitsRight ? right : fitsLeft ? rect.x - width - 42 : 8;
-  const bottom = (stage?.height ?? 320) - 300;
+  const bottom = (stage?.height ?? 320) - height;
   let top = rect?.y ?? 8;
   if (rect && !fitsRight && !fitsLeft) {
     top = rect.y + rect.height + 16;
-    if (top > bottom && rect.y > 300) top = rect.y - 300;
+    if (top > bottom && rect.y > height) top = rect.y - height;
   }
   return { left: Math.max(8, Math.min(left, (stage?.width ?? 344) - width - 8)), top: Math.max(8, Math.min(top, bottom)), width };
 }
 
 export type EditTarget = Extract<OneprdBridgeMessage, { type: 'edit' }>;
 
-export function AiNote({ target, path, rect, stage, onSubmit, onClose }: NotePosition & {
-  target: EditTarget;
+export function AiNote({ target, path, rect, stage, onSubmit, onStage, onClose, copyOnly }: NotePosition & {
+  target: EditTarget | null;
+  copyOnly?: boolean;
   path: string;
+  onStage: (item: { note: string; prompt: string; path: string }) => void;
   onSubmit: (prompt: string, draft: boolean) => Promise<boolean>;
   onClose: () => void;
 }) {
@@ -46,38 +48,51 @@ export function AiNote({ target, path, rect, stage, onSubmit, onClose }: NotePos
   const [failed, setFailed] = useState(false);
   const label = zh ? 'AI 编辑' : 'AI edit';
   const valid = !busy && !!note.trim();
-  async function submit(draft: boolean) {
+  async function submit(draft: boolean, stageOnly = false) {
     if (!valid) return;
-    setBusy(true);
-    setFailed(false);
     const prompt = [
       note.trim(), '',
       (zh ? '文件' : 'File') + ': ' + path,
-      'CSS: ' + target.anchor.slice(1),
+      ...(target ? ['CSS: ' + target.anchor.slice(1),
       target.truncated ? (zh ? '元素 HTML（已截断）' : 'Element HTML (truncated)') : 'HTML',
-      '```html', target.html, '```',
+      '```html', target.html, '```'] : []),
     ].join('\n');
+    if (stageOnly) return onStage({ path, note: note.trim(), prompt });
+    setBusy(true);
+    setFailed(false);
     const accepted = await onSubmit(prompt, draft).catch(() => false);
     setBusy(false);
     if (accepted) onClose();
     else setFailed(true);
   }
-  return <aside role="dialog" aria-label={label} className="oneprd-note" style={notePosition({ rect, stage })}
+  const sendLabel = copyOnly ? (zh ? '复制修改意见' : 'Copy instructions') : zh ? '发送给 AI' : 'Send to AI';
+  const closeLabel = oneprdEditorText(locale).close;
+  const height = 114 + (failed ? 34 : 0) + (copyOnly ? 50 : 0) + (target ? 0 : 28);
+  return <aside role="dialog" aria-label={label} className="oneprd-note oneprd-ai" style={notePosition({ rect, stage }, height)}
     onKeyDown={event => {
-      if (event.key === 'Escape' && !busy) onClose();
-      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') void submit(false);
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+      if (event.key === 'Escape' && !busy) {
+        event.stopPropagation();
+        onClose();
+      }
     }}>
-    <header>
-      <strong>{label} · {target.html.match(/^<[^\s>]+/)?.[0]}&gt;{target.truncated && (zh ? '（HTML 已截断）' : ' (HTML truncated)')}</strong>
-      <button type="button" className="oneprd-icon" disabled={busy} aria-label={oneprdEditorText(locale).close} onClick={onClose}><X size={14} /></button>
-    </header>
-    <textarea autoFocus className="oneprd-input" aria-label={zh ? '修改意见' : 'Edit instructions'} rows={4}
-      placeholder={zh ? '希望怎么改？例如，把这个按钮改成红色' : 'Describe your edit…'}
+    {!target && <strong>{zh ? '问 Agent' : 'Ask Agent'} · {path}</strong>}
+    {copyOnly && <small>{zh ? '独立预览可复制意见，在工作台画布2中可直接发送。' : 'Copy instructions or open Canvas 2 in the workspace to send.'}</small>}
+    <textarea autoFocus className="oneprd-input" aria-label={zh ? '修改意见' : 'Edit instructions'} rows={2}
+      placeholder={zh ? '希望怎么改？' : 'Describe your edit…'}
+      onKeyDown={event => {
+        if (event.key !== 'Enter' || (copyOnly && event.shiftKey) || event.nativeEvent.isComposing || event.keyCode === 229) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void submit(false, event.shiftKey);
+      }}
       value={note} disabled={busy} onChange={event => setNote(event.target.value)} />
     {failed && <span role="alert">{t('chat.annotationFailed')}</span>}
     <footer>
-      <button type="button" className="oneprd-link" disabled={!valid} onClick={() => void submit(true)}>{t('chat.annotationAddToInput')}</button>
-      <button type="button" className="oneprd-button oneprd-button--primary" disabled={!valid} onClick={() => void submit(false)}>{zh ? '发送给 AI' : 'Send to AI'}</button>
+      <button type="button" className="oneprd-icon" disabled={busy} aria-label={closeLabel} title={closeLabel + ' (Esc)'} onClick={onClose}><X size={15} /></button>
+      {!copyOnly && <button type="button" className="oneprd-link" disabled={!valid} onClick={() => void submit(false, true)}>{zh ? '暂存' : 'Queue'} ⇧↵</button>}
+      {!copyOnly && <button type="button" className="oneprd-icon" disabled={!valid} title={t('chat.annotationAddToInput')} aria-label={t('chat.annotationAddToInput')} onClick={() => void submit(true)}><MessageSquarePlus size={15} /></button>}
+      <button type="button" className="oneprd-button oneprd-button--primary" aria-label={sendLabel} title={sendLabel + ' (Enter)'} disabled={!valid} onClick={() => void submit(false)}>{copyOnly ? sendLabel : <ArrowUp size={15} />}</button>
     </footer>
   </aside>;
 }

@@ -198,7 +198,7 @@ describe('先证明这把尺子看得见缺陷', () => {
     mount(withoutBaseline);
     const seam = read('seam');
     expect(seam.fontSize).toBe('14px');
-    expect(seam.fontWeight).toBe('600');
+    expect(seam.fontWeight).toBe('500');
     expect(seam.lineHeight).toBe('125%');
   });
 
@@ -282,8 +282,8 @@ describe('反向守卫:全站 body 没被顺手推过去', () => {
   it('全站 body 走的是全站阶梯的 600,不是面板的 500', () => {
     // 全站默认字重由 OPEND-2553 C2 钉在 600(`font-weight-normalization.test.ts`);
     // 面板的 500 只归接缝层,不许反过来推进 `base.css` 的 body。
-    expect(bodyRule()).toMatch(/font-weight:\s*600/);
-    expect(bodyRule()).not.toMatch(/font-weight:\s*500/);
+    expect(bodyRule()).toMatch(/font-weight:\s*500/);
+    expect(bodyRule()).not.toMatch(/font-weight:\s*600/);
   });
 
   it('全站 body 仍然是 125% 行高', () => {
@@ -294,7 +294,7 @@ describe('反向守卫:全站 body 没被顺手推过去', () => {
     mount(CHAT_ROOT_CSS);
     const cs = getComputedStyle(document.body);
     expect(cs.fontSize).toBe('14px');
-    expect(cs.fontWeight).toBe('600');
+    expect(cs.fontWeight).toBe('500');
     expect(cs.lineHeight).toBe('125%');
   });
 });

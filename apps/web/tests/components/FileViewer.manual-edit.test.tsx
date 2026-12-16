@@ -193,6 +193,29 @@ describe('FileViewer manual edit regressions', () => {
     expect(screen.getByTestId('manual-edit-hover-open')).toBeTruthy();
   });
 
+  it('selects silently, opens the double-click toolbar and sends scoped fill requests', async () => {
+    const source = '<!doctype html><html><body><main data-od-id="hero">Hero</main></body></html>';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(source, { headers: { 'Content-Type': 'text/html' } })));
+    const send = vi.fn(async () => true);
+    render(<FileViewer projectId="project-1" projectKind="prototype" file={htmlPreviewFile()} liveHtml={source} onElementEdit={send} />);
+    await enterManualEditMode();
+    const frame = await previewFrame();
+    const select = (mode: string) => act(() => {
+      window.dispatchEvent(new MessageEvent('message', {
+        data: { type: 'od-edit-select', target: heroTarget(), mode }, source: frame.contentWindow,
+      }));
+    });
+    select('selected');
+    expect(screen.queryByTestId('manual-edit-toolbar')).toBeNull();
+    expect(document.querySelector('.manual-edit-right')).toBeNull();
+    select('toolbar');
+    expect(screen.getByTestId('manual-edit-toolbar')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Text fill'));
+    fireEvent.change(screen.getByPlaceholderText('Describe the text'), { target: { value: 'Short title' } });
+    fireEvent.click(screen.getByLabelText('Send to AI'));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(expect.stringMatching(/"id":"hero".*Short title/s), false));
+  });
+
   it('opens the compact page-styles card when the empty canvas is clicked', async () => {
     const source = '<!doctype html><html><body><main data-od-id="hero">Hero</main></body></html>';
     vi.stubGlobal('fetch', vi.fn(async () =>

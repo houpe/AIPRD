@@ -288,6 +288,7 @@ describe('manual edit bridge target normalization', () => {
     }, '*');
     expect(postMessage).toHaveBeenCalledWith({
       type: 'od-edit-select',
+      mode: 'selected',
       target: expect.objectContaining({ id: 'path-0-0-0', kind: 'text' }),
     }, '*');
 
@@ -343,6 +344,7 @@ describe('manual edit bridge target normalization', () => {
     }, '*');
     expect(postMessage).toHaveBeenCalledWith({
       type: 'od-edit-select',
+      mode: 'selected',
       target: expect.objectContaining({ id: 'brand-name', kind: 'text' }),
     }, '*');
 
@@ -376,6 +378,7 @@ describe('manual edit bridge target normalization', () => {
     }, '*');
     expect(postMessage).toHaveBeenCalledWith({
       type: 'od-edit-select',
+      mode: 'selected',
       target: expect.objectContaining({ id: 'brand-name', kind: 'text' }),
     }, '*');
 
@@ -957,6 +960,41 @@ describe('manual edit bridge target normalization', () => {
     expect(bridge).toContain("display.indexOf('flex') >= 0 || display.indexOf('grid') >= 0");
   });
 
+  it('selects the full multiline label immediately and cancels without flattening the title', () => {
+    const dom = new JSDOM(
+      `<main><h2 data-od-id="title">晚上好，<br>李师傅</h2></main>${buildManualEditBridge(true)}`,
+      { runScripts: 'dangerously', url: 'http://localhost' },
+    );
+    const title = dom.window.document.querySelector('h2')!;
+    title.dispatchEvent(new dom.window.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    expect(dom.window.document.activeElement).toBe(title);
+    expect(dom.window.getSelection()?.toString()).toBe('晚上好，李师傅');
+    title.textContent = '您好';
+    title.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
+    expect(title.hasAttribute('contenteditable')).toBe(true);
+    title.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(title.innerHTML).toBe('晚上好，<br>李师傅');
+    dom.window.close();
+  });
+
+  it('replaces only the text next to a button icon', () => {
+    const dom = new JSDOM(
+      `<main><button data-od-id="orders">全部 8 单 <svg><path/></svg></button></main>${buildManualEditBridge(true)}`,
+      { runScripts: 'dangerously', url: 'http://localhost' },
+    );
+    const button = dom.window.document.querySelector('button')!;
+    const icon = button.querySelector('svg');
+    button.dispatchEvent(new dom.window.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    expect(dom.window.getSelection()?.toString()).toBe('全部 8 单');
+    const editor = button.querySelector('[contenteditable]')!;
+    editor.textContent = '查看订单';
+    editor.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(button.textContent?.trim()).toBe('查看订单');
+    expect(button.querySelector('svg')).toBe(icon);
+    expect(button.querySelector('span')).toBeNull();
+    dom.window.close();
+  });
+
   it('turns text targets into inline editors and commits changed text on explicit finish', () => {
     const dom = new JSDOM(
       `<main><h1 data-od-id="title">Original title</h1></main>${buildManualEditBridge(true)}`,
@@ -965,7 +1003,10 @@ describe('manual edit bridge target normalization', () => {
     const title = dom.window.document.querySelector('[data-od-id="title"]') as HTMLElement;
     const postMessage = vi.spyOn(dom.window.parent, 'postMessage');
 
-    title.dispatchEvent(new dom.window.MouseEvent('click', {
+    title.click();
+    expect(title.hasAttribute('contenteditable')).toBe(false);
+    expect(title.hasAttribute('data-od-edit-selected')).toBe(true);
+    title.dispatchEvent(new dom.window.MouseEvent('dblclick', {
       bubbles: true,
       cancelable: true,
       clientX: 8,
@@ -975,6 +1016,7 @@ describe('manual edit bridge target normalization', () => {
     expect(title.getAttribute('data-od-editing')).toBe('true');
     expect(postMessage).toHaveBeenCalledWith({
       type: 'od-edit-select',
+      mode: 'toolbar',
       target: expect.objectContaining({
         id: 'title',
         kind: 'text',
@@ -1016,7 +1058,7 @@ describe('manual edit bridge target normalization', () => {
     const title = dom.window.document.querySelector('[data-od-id="title"]') as HTMLElement;
     const postMessage = vi.spyOn(dom.window.parent, 'postMessage');
 
-    title.dispatchEvent(new dom.window.MouseEvent('click', {
+    title.dispatchEvent(new dom.window.MouseEvent('dblclick', {
       bubbles: true,
       cancelable: true,
       clientX: 8,
@@ -1057,7 +1099,7 @@ describe('manual edit bridge target normalization', () => {
     const title = dom.window.document.querySelector('[data-od-id="title"]') as HTMLElement;
     const postMessage = vi.spyOn(dom.window.parent, 'postMessage');
 
-    title.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+    title.dispatchEvent(new dom.window.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
     title.textContent = 'Edited';
     dom.window.document.body.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
 
@@ -1085,7 +1127,7 @@ describe('manual edit bridge target normalization', () => {
     const body = dom.window.document.querySelector('[data-od-id="body"]') as HTMLElement;
     const postMessage = vi.spyOn(dom.window.parent, 'postMessage');
 
-    body.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+    body.dispatchEvent(new dom.window.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
     body.textContent = 'Draft body';
     body.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
       bubbles: true,

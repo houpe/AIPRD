@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider, useI18n } from "../../src/i18n";
+import { loadLocalizedContent } from "../../src/i18n/content";
 import {
 	TestCampaignModal, clearTestRuntimeSession, useTestRuntime,
 	type TestCampaignPlacement, type TestDecision, type TestRuntimeSession,
@@ -54,7 +55,8 @@ async function recover() {
 	await advance();
 }
 const failed = (kind: "network" | "5xx" | "timeout") => kind === "timeout" ? new Promise<Response>(() => {}) : kind === "network" ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve(new Response(null, { status: 503 }));
-beforeEach(() => {
+beforeEach(async () => {
+	await loadLocalizedContent("ja");
 	vi.useFakeTimers({ toFake: ["Date", "performance", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
 	vi.setSystemTime(epoch); latest = null; localStorage.clear();
 	vi.spyOn(document, "hidden", "get").mockReturnValue(false);

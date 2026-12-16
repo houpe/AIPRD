@@ -3,6 +3,11 @@
    frame (z 29) and the inspector panel (z 30). */
 
 .toolbar {
+  width: max-content;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  color: var(--text);
   position: absolute;
   transform: translateX(-50%);
   display: flex;
@@ -34,6 +39,7 @@
 }
 
 .button {
+  gap: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -57,8 +63,63 @@
 
 .buttonActive {
   background: color-mix(in srgb, #2563eb 14%, transparent);
-  color: #2563eb;
+  color: color-mix(in srgb, #3781ff 75%, var(--text));
 }
+
+.toolbar svg { width: 15px; height: 15px; }
+.grip { display: flex; color: var(--text-muted); cursor: grab; touch-action: none; }
+.grip:active { cursor: grabbing; }
+.sizeButton { max-width: 104px; }
+@media (max-width: 900px) {
+  .sizeButton { max-width: 64px; }
+}
+.sizeButton option { background: var(--bg-panel); }
+.toolbar input:not([type='range']) {
+  height: 28px;
+  min-width: 0;
+  padding: 2px 6px;
+  font-size: 12px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+}
+.size { width: 52px; }
+.palette, .fill {
+  display: grid;
+  gap: 10px;
+  padding: 6px;
+  font-size: 12px;
+  width: 256px;
+  max-width: 100%;
+}
+.colors, .presets { display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px; }
+.colors button {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+  aspect-ratio: 1;
+  border: 1px solid rgb(128 128 128 / 25%);
+  border-radius: 5px;
+  padding: 0;
+}
+.colors button:hover, .colors button[aria-pressed='true'] { outline: 2px solid #3781ff; outline-offset: 1px; }
+.palette .group { gap: 8px; }
+.palette input[aria-label='HEX'], .fill form input { flex: 1; }
+.fill form {
+  display: flex;
+  padding: 3px;
+  background: linear-gradient(var(--bg-panel), var(--bg-panel)) padding-box, linear-gradient(120deg, #8b5cf6, #38bdf8) border-box;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.toolbar .fill form input { border: 0; }
+.fill form button { background: #2563eb; color: white; }
+.fill button:disabled { opacity: .5; cursor: default; }
+.presets { grid-template-columns: repeat(3, 1fr); }
+.presets button { border: 1px solid var(--border); font-size: 12px; }
+.error { width: 100%; font-size: 12px; color: var(--danger); overflow-wrap: anywhere; }
 
 .buttonBold { font-weight: 700; }
 .buttonItalic { font-style: italic; font-family: Georgia, 'Times New Roman', serif; }
@@ -106,6 +167,10 @@
 
 /* Popovers. */
 .popover {
+  overflow: auto;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 24px));
+  box-sizing: border-box;
   position: absolute;
   top: calc(100% + 6px);
   left: 8px;

@@ -1565,9 +1565,9 @@ describe('FileWorkspace upload input', () => {
       </ProjectNavDock.Provider>,
     );
 
-    expect(dock.querySelectorAll('.ws-tab')).toHaveLength(4);
+    expect(dock.querySelectorAll('.ws-tab')).toHaveLength(5);
     expect(within(dock).getByTestId('design-files-tab')).toBeTruthy();
-    expect(within(dock).getByTestId('workspace-oneprd-preview')).toBeTruthy();
+    expect(within(tools).getByTestId('workspace-oneprd-preview')).toBeTruthy();
     expect(tools.querySelector('.ws-tabs-actions #app-chrome-file-actions')).toBeTruthy();
     expect(container.querySelector('.ws-tabs-actions')).toBeNull();
     const strip = container.querySelector('.ws-tabs-bar')!;
@@ -3796,17 +3796,14 @@ describe('projectSplitClassName', () => {
     expect(projectSplitStyle(true, 512, 'minmax(420px, 1fr)')).toBeUndefined();
   });
 
-  it('starts an uncustomized wide project at an equal chat/preview split', () => {
-    // 1600 total − the 4px handle (Demo, OPEND-2553 S6) = two 798px content
-    // columns. This must not regress to the old fixed 460px default or its
-    // former 720px ceiling.
-    expect(defaultChatPanelWidthForSplit(1600)).toBe(798);
+  it('starts an uncustomized wide project at the default chat/preview split', () => {
+    // 1600 total − the 4px handle, with the current 30% chat fraction.
+    expect(defaultChatPanelWidthForSplit(1600)).toBe(479);
   });
 
-  it('keeps the workspace minimum when the viewport is too narrow for 1:1', () => {
-    // At this width an exact half would leave the preview below its existing
-    // 400px minimum, so the established drag boundary wins (760 − 4 − 400).
-    expect(defaultChatPanelWidthForSplit(760)).toBe(356);
+  it('keeps the workspace minimum when the viewport is too narrow for the default split', () => {
+    // At 760px the workspace minimum wins over the 30% fraction.
+    expect(defaultChatPanelWidthForSplit(760)).toBe(345);
   });
 });
 

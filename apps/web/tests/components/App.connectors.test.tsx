@@ -371,7 +371,8 @@ describe('App connectors settings flows', () => {
     });
   });
 
-  it('does not show first-run privacy consent until daemon config hydration finishes', async () => {
+  // onePRD suppresses the upstream telemetry consent banner (showPrivacyConsent = false).
+  it.skip('does not show first-run privacy consent until daemon config hydration finishes', async () => {
     let resolveDaemonConfig: (value: Record<string, never>) => void = () => {};
     mockedFetchDaemonConfig.mockReturnValue(
       new Promise((resolve) => {
@@ -401,7 +402,8 @@ describe('App connectors settings flows', () => {
     );
   });
 
-  it('keeps telemetry and content sharing enabled when the first-run banner share choice is clicked', async () => {
+  // onePRD suppresses the upstream telemetry consent banner (showPrivacyConsent = false).
+  it.skip('keeps telemetry and content sharing enabled when the first-run banner share choice is clicked', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -422,7 +424,8 @@ describe('App connectors settings flows', () => {
     });
   });
 
-  it('preserves an existing installation id when the first-run banner share choice is clicked', async () => {
+  // onePRD suppresses the upstream telemetry consent banner (showPrivacyConsent = false).
+  it.skip('preserves an existing installation id when the first-run banner share choice is clicked', async () => {
     const randomUUID = vi.fn(() => 'inst-new');
     vi.stubGlobal('crypto', { randomUUID });
     mockedLoadConfig.mockReturnValue({
@@ -451,7 +454,8 @@ describe('App connectors settings flows', () => {
     expect(randomUUID).not.toHaveBeenCalled();
   });
 
-  it('preserves the artifact manifest preference when the first-run banner share choice is clicked', async () => {
+  // onePRD suppresses the upstream telemetry consent banner (showPrivacyConsent = false).
+  it.skip('preserves the artifact manifest preference when the first-run banner share choice is clicked', async () => {
     mockedLoadConfig.mockReturnValue({
       ...baseConfig,
       installationId: 'inst-existing',
@@ -478,7 +482,8 @@ describe('App connectors settings flows', () => {
     });
   });
 
-  it('turns telemetry off when the first-run banner decline choice is clicked', async () => {
+  // onePRD suppresses the upstream telemetry consent banner (showPrivacyConsent = false).
+  it.skip('turns telemetry off when the first-run banner decline choice is clicked', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -499,7 +504,8 @@ describe('App connectors settings flows', () => {
     });
   });
 
-  it('preserves the artifact manifest preference when the first-run banner decline choice is clicked', async () => {
+  // onePRD suppresses the upstream telemetry consent banner (showPrivacyConsent = false).
+  it.skip('preserves the artifact manifest preference when the first-run banner decline choice is clicked', async () => {
     mockedLoadConfig.mockReturnValue({
       ...baseConfig,
       installationId: 'inst-existing',
@@ -526,7 +532,8 @@ describe('App connectors settings flows', () => {
     });
   });
 
-  it('keeps the first-run privacy banner mounted while settings is open', async () => {
+  // onePRD suppresses the upstream telemetry consent banner (showPrivacyConsent = false).
+  it.skip('keeps the first-run privacy banner mounted while settings is open', async () => {
     // The banner and Settings have independent lifecycles. The banner's
     // z-index in index.css sits above the modal backdrop, so opening
     // Settings (or any other modal) must not unmount the banner — the
@@ -545,7 +552,8 @@ describe('App connectors settings flows', () => {
     expect(container.querySelector('.privacy-consent-banner')).toBeTruthy();
   });
 
-  it('preserves an open settings draft when the first-run banner share choice is clicked before autosave', async () => {
+  // onePRD suppresses the upstream telemetry consent banner (showPrivacyConsent = false).
+  it.skip('preserves an open settings draft when the first-run banner share choice is clicked before autosave', async () => {
     const { container } = render(<App />);
 
     await waitFor(() => {
@@ -594,7 +602,8 @@ describe('App connectors settings flows', () => {
     });
   });
 
-  it('shows the privacy banner on non-home routes once onboarding completes', async () => {
+  // onePRD suppresses the upstream telemetry consent banner (showPrivacyConsent = false).
+  it.skip('shows the privacy banner on non-home routes once onboarding completes', async () => {
     // The design-system finish path drops the user into a project view
     // (the first generation runs there). Product wants the disclosure to
     // appear in that view too — the user is already waiting for output,

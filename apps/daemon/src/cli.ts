@@ -266,6 +266,7 @@ const PROJECT_STRING_FLAGS = new Set([
 ]);
 const PROJECT_RESOURCE_STRING_FLAGS = new Set([
   ...PROJECT_STRING_FLAGS,
+  'oneprd-file',
   'workspace',
   'workspace-member',
 ]);
@@ -9213,6 +9214,7 @@ Common options:
   --workspace <id>     Exact Workspace for bound project requests.
   --workspace-member <id>
                        Exact caller membership for bound project requests.
+  --oneprd-file <path|->  version-create: JSON with oneprd (including drawio) and prdBase.
   --prompt-file <path|->  Read a version prompt from file/stdin where supported.
   --source <ai|manual|restore>
                        Version provenance where supported.
@@ -9430,6 +9432,12 @@ Common options:
       const source = parseProjectFileVersionSourceFlag(flags.source);
       const prompt = await readPromptFromFlags(flags);
       const body = {};
+      if (flags['oneprd-file']) {
+        const data = JSON.parse(await readFileFlagOrStdin(flags['oneprd-file']));
+        if (!data?.oneprd || !data.prdBase) throw new Error('--oneprd-file requires oneprd and prdBase');
+        body.oneprd = data.oneprd;
+        body.prdBase = data.prdBase;
+      }
       if (prompt !== null) body.prompt = prompt;
       if (typeof flags.label === 'string' && flags.label.length > 0) body.label = flags.label;
       if (source) body.source = source;

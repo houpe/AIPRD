@@ -3,7 +3,7 @@ import { workspaceContextFixture } from '../helpers/workspace-context';
 // @vitest-environment jsdom
 
 import { StrictMode, useState } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -541,7 +541,7 @@ describe('EntryShell project reopen request priority', () => {
       ),
     ).toHaveLength(0);
 
-    fireEvent.click(screen.getByRole('button', { name: /Reopen project/ }));
+    fireEvent.click(within(document.querySelector('main') as HTMLElement).getByRole('button', { name: /Reopen project/ }));
 
     expect(onOpenProject).toHaveBeenCalledTimes(1);
     expect(homeSignal?.aborted).toBe(true);
@@ -752,7 +752,7 @@ describe('EntryShell Home submit handoff', () => {
   });
 });
 
-describe('EntryShell onboarding OpenDesign AMR runtime', () => {
+describe('EntryShell onboarding oneDesign AMR runtime', () => {
   it.each(['header', 'banner'] as const)('opens the client welcome screen and starts one browser sign-in from the signed-out %s invitation', async (entry) => {
     const fetchMock = vi.fn(async (input, init) => {
       const url = String(input);
@@ -769,7 +769,7 @@ describe('EntryShell onboarding OpenDesign AMR runtime', () => {
     const entries = await screen.findAllByRole('button', { name: /^Invite$/ });
     expect(entries).toHaveLength(2);
     fireEvent.click(entries[entry === 'header' ? 0 : 1]!);
-    expect(await screen.findByRole('heading', { name: 'Welcome to OpenDesign' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Welcome to oneDesign' })).toBeTruthy();
     expect(window.location.pathname).toBe('/onboarding');
     await waitFor(() => expect(fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith('/api/integrations/vela/login') && init?.method === 'POST')).toHaveLength(1));
     expect(screen.getByRole('button', { name: /Cancel sign-in/i })).toBeTruthy();
@@ -789,7 +789,7 @@ describe('EntryShell onboarding OpenDesign AMR runtime', () => {
     const props = renderHome({ config, amrLoggedIn: false });
 
     expect(
-      await screen.findByRole('heading', { name: 'Welcome to OpenDesign' }),
+      await screen.findByRole('heading', { name: 'Welcome to oneDesign' }),
     ).toBeTruthy();
     expect(await screen.findByText('Free Credits')).toBeTruthy();
     expect(screen.getByLabelText('New users get free starter credits to try DeepSeek V4.1 Flash.')).toBeTruthy();
@@ -816,7 +816,7 @@ describe('EntryShell onboarding OpenDesign AMR runtime', () => {
     expect(await screen.findByTestId('home-hero-input')).toBeTruthy();
     expect(window.location.pathname).toBe('/');
     expect(
-      screen.queryByRole('heading', { name: 'Welcome to OpenDesign' }),
+      screen.queryByRole('heading', { name: 'Welcome to oneDesign' }),
     ).toBeNull();
   });
 
@@ -1475,7 +1475,7 @@ describe('EntryShell onboarding OpenDesign AMR runtime', () => {
     ).toBe('true');
   });
 
-  it('does not auto-select OpenDesign AMR when the AMR runtime is unavailable', async () => {
+  it('does not auto-select oneDesign AMR when the AMR runtime is unavailable', async () => {
     globalThis.fetch = vi.fn(async () =>
       jsonResponse({ loggedIn: false, profile: 'prod', user: null, configPath: '/x' }),
     ) as typeof fetch;
@@ -1484,9 +1484,9 @@ describe('EntryShell onboarding OpenDesign AMR runtime', () => {
       onRefreshAgents: vi.fn(() => [cliAgent()]),
     });
 
-    expect(await screen.findByRole('heading', { name: 'Welcome to OpenDesign' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Welcome to oneDesign' })).toBeTruthy();
     expect(await findCloudSignInButton()).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /OpenDesign AMR/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /oneDesign AMR/i })).toBeNull();
 
     await waitFor(() => {
       expect(props.onAgentChange).not.toHaveBeenCalledWith('amr');
@@ -1500,16 +1500,16 @@ describe('EntryShell onboarding OpenDesign AMR runtime', () => {
     expect(screen.queryByText('Sign in to continue')).toBeNull();
   });
 
-  it('shows OpenDesign Cloud as the default connect surface when AMR is available', async () => {
+  it('shows oneDesign Cloud as the default connect surface when AMR is available', async () => {
     globalThis.fetch = vi.fn(async () =>
       jsonResponse({ loggedIn: false, profile: 'prod', user: null, configPath: '/x' }),
     ) as typeof fetch;
     renderOnboarding();
 
-    expect(screen.getByRole('heading', { name: 'Welcome to OpenDesign' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Welcome to oneDesign' })).toBeTruthy();
     expect(await findCloudSignInButton()).toBeTruthy();
     // No runtime card, no AMR version text, no "Sign in to continue" CTA.
-    expect(screen.queryByRole('button', { name: /OpenDesign AMR/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /oneDesign AMR/i })).toBeNull();
     expect(screen.queryByText('AMR v0.1.0')).toBeNull();
     expect(screen.queryByRole('button', { name: /Sign in to continue/i })).toBeNull();
     expect(screen.queryByRole('link', { name: /Authorize AMR/i })).toBeNull();
@@ -1520,7 +1520,7 @@ describe('EntryShell onboarding OpenDesign AMR runtime', () => {
     expect(
       (screen.getByRole('button', { name: /API Key/i }) as HTMLButtonElement).disabled,
     ).toBe(false);
-    expect(screen.queryByRole('button', { name: /OpenDesign AMR/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /oneDesign AMR/i })).toBeNull();
     expect(screen.queryByRole('link', { name: /Authorize AMR/i })).toBeNull();
     expect(screen.queryByText('Not signed in')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Sign in$/i })).toBeNull();
@@ -2135,7 +2135,7 @@ describe('EntryShell onboarding OpenDesign AMR runtime', () => {
     // (the two other places a sign-in completes), which fire all three
     // workspace-refresh notifications. That gap left workspaceContext stale
     // until finishOnboarding fired it later, so Home's rail briefly rendered
-    // in its signed-out shape (still showing "Sign in to use OpenDesign
+    // in its signed-out shape (still showing "Sign in to use oneDesign
     // Cloud") right after a successful onboarding sign-in.
     const { WORKSPACE_CONTEXT_REFRESH_EVENT, WORKSPACE_BILLING_REFRESH_EVENT, TEAM_PROJECTS_CHANGED_EVENT } =
       await import('../../src/collab/useWorkspaceContext');
@@ -2232,7 +2232,7 @@ describe('EntryShell onboarding OpenDesign AMR runtime', () => {
     });
   });
 
-  it('continues normally when OpenDesign AMR is signed in', async () => {
+  it('continues normally when oneDesign AMR is signed in', async () => {
     globalThis.fetch = vi.fn(async () =>
       jsonResponse({
         loggedIn: true,
@@ -2584,13 +2584,13 @@ describe('EntryShell onboarding OpenDesign AMR runtime', () => {
       onRefreshAgents: vi.fn(() => [cliAgent()]),
     });
 
-    expect(screen.getByRole('heading', { name: 'Welcome to OpenDesign' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Welcome to oneDesign' })).toBeTruthy();
     const primary = screen.getByRole('button', { name: /Loading/i });
     expect(primary).toBeTruthy();
     expect(primary.getAttribute('aria-busy')).toBe('true');
     expect((primary as HTMLButtonElement).disabled).toBe(true);
     expect(document.querySelector('.onboarding-view__card--skeleton')).toBeNull();
-    expect(screen.queryByRole('button', { name: /OpenDesign AMR/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /oneDesign AMR/i })).toBeNull();
     expect(
       (screen.getByRole('button', { name: /Local AI/i }) as HTMLButtonElement).disabled,
     ).toBe(false);
@@ -2606,7 +2606,7 @@ describe('EntryShell onboarding OpenDesign AMR runtime', () => {
     renderOnboarding({ agentsLoading: false });
 
     expect(await findCloudSignInButton()).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /OpenDesign AMR/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /oneDesign AMR/i })).toBeNull();
     expect(document.querySelector('.onboarding-view__card--skeleton')).toBeNull();
   });
 
@@ -2623,7 +2623,7 @@ describe('EntryShell onboarding OpenDesign AMR runtime', () => {
     expect(
       await screen.findByRole('button', { name: /Sign up \/ Log in/i }),
     ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /OpenDesign AMR/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /oneDesign AMR/i })).toBeNull();
     expect(document.querySelector('.onboarding-view__card--skeleton')).toBeNull();
   });
 

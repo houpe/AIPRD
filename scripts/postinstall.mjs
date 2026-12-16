@@ -461,6 +461,11 @@ const materializeEnabled = externalEntry?.materializeDomToPptx ?? phase !== "bui
 const nativeProbeEnabled = externalEntry?.probeNativeDependencies ?? phase !== "build";
 const buildEnabled = externalEntry != null ? externalEntry.resolvedTargets.length > 0 : phase !== "dependencies";
 if (materializeEnabled) materializeDomToPptxBundle();
+if (materializeEnabled && existsSync(resolve(scriptDir, 'drawio.ts'))) {
+  await import('./drawio.ts').catch(error => {
+    console.warn('Draw.io unavailable. Retry with node scripts/drawio.ts or set DRAWIO_WAR to a local archive.', error.message);
+  });
+}
 try {
   if (buildEnabled) await runBuildTargets();
 } catch (error) {

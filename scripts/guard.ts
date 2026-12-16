@@ -216,6 +216,8 @@ const residualAllowedPathPrefixes = [
   "docs/design/chat-mirror/",
   "test-results/",
   "vendor/",
+  // Pinned upstream client extracted by scripts/drawio.ts during postinstall.
+  "apps/web/public/drawio/",
 ];
 
 const residualAllowedPathPatterns: RegExp[] = [

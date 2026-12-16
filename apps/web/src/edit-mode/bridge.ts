@@ -1,5 +1,8 @@
+import { inlineLabel } from './inline-label';
+
+export const EDIT_ICON_SELECTOR = 'svg, img, i, [role="img"], [data-icon], .icon, .iconfont, [class^="icon-"], [class*=" icon-"]';
 export const MANUAL_EDIT_DISCOVERY_SELECTOR =
-  'main, nav, section, article, aside, header, footer, div, h1, h2, h3, h4, h5, h6, p, a, button, img, ul, ol, li, dl, dt, dd, table, thead, tbody, tfoot, tr, td, th, caption, blockquote, figure, figcaption, label, summary, pre, code, strong, em, b, i, small, mark, span';
+  'main, nav, section, article, aside, header, footer, div, h1, h2, h3, h4, h5, h6, p, a, button, ul, ol, li, dl, dt, dd, table, thead, tbody, tfoot, tr, td, th, caption, blockquote, figure, figcaption, label, summary, pre, code, strong, em, b, small, mark, span, ' + EDIT_ICON_SELECTOR;
 export const MANUAL_EDIT_SOURCE_PATH_ATTR = 'data-od-source-path';
 export const MANUAL_EDIT_HOST_NODE_SELECTOR = [
   '[data-od-sandbox-shim]',
@@ -47,26 +50,8 @@ export function isSourceMappableManualEditElement(el: Element): boolean {
   return el.hasAttribute('data-od-id') || el.hasAttribute(MANUAL_EDIT_SOURCE_PATH_ATTR);
 }
 
-/**
- * A "text leaf" carries visible text and has NO element children, so a click
- * can drop a caret and the committed text round-trips through the source
- * patcher. This — not the tag name — is what makes a bare `<div>Title</div>`,
- * an `<li>`, a `<td>`, or an `<h4>` editable, exactly like a `<p>`.
- *
- * Elements with element children (even inline ones like `<strong>`/`<a>`) are
- * deliberately NOT text leaves. `applyManualEditPatch` can persist a flat
- * text edit through nested markup when exactly one descendant text node
- * carries the visible text (an icon `<span>` beside a label being the common
- * case), but it still refuses whenever that target is ambiguous — so
- * classifying every container as a text leaf would let the user type over
- * genuinely mixed inline content (e.g. `<p><strong>Nested</strong> copy</p>`)
- * and then fail to persist. Those stay containers (style-only) until caret
- * availability itself is worth broadening beyond this per-kind allowlist.
- */
 export function manualEditElementIsTextLeaf(el: Element): boolean {
-  const text = (el.textContent || '').trim();
-  if (!text) return false;
-  return el.children.length === 0;
+  return Boolean(inlineLabel(el));
 }
 
 /**
@@ -171,29 +156,32 @@ export function buildManualEditKeyboardGuard(): string {
 export function buildManualEditBridge(enabled: boolean): string {
   return `<script data-od-edit-bridge>(function(){
   var enabled = ${JSON.stringify(enabled)};
+  var inlineLabel = ${inlineLabel.toString()};
   var discoverySelector = ${JSON.stringify(MANUAL_EDIT_DISCOVERY_SELECTOR)};
+  var iconSelector = ${JSON.stringify(EDIT_ICON_SELECTOR)};
   var hostNodeSelector = ${JSON.stringify(MANUAL_EDIT_HOST_NODE_SELECTOR)};
   var sourcePathAttr = ${JSON.stringify(MANUAL_EDIT_SOURCE_PATH_ATTR)};
-  var styleProps = ['fontFamily','fontSize','fontWeight','color','textAlign','lineHeight','letterSpacing','width','height','minHeight','gap','flexDirection','justifyContent','alignItems','backgroundColor','opacity','padding','paddingTop','paddingRight','paddingBottom','paddingLeft','margin','marginTop','marginRight','marginBottom','marginLeft','border','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','borderStyle','borderColor','borderRadius','transform','display'];
+  var styleProps = ['fontFamily','fontSize','fontWeight','fontStyle','textDecorationLine','color','textAlign','lineHeight','letterSpacing','width','height','minHeight','gap','flexDirection','justifyContent','alignItems','backgroundColor','opacity','padding','paddingTop','paddingRight','paddingBottom','paddingLeft','margin','marginTop','marginRight','marginBottom','marginLeft','border','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','borderStyle','borderColor','borderRadius','transform','display'];
   function isHostNode(el){
     return !!(el && el.matches && el.matches(hostNodeSelector));
   }
-  function domPath(el){
+  function runtimeId(el){
+    var prefix = el.matches(iconSelector) ? 'icon:' : 'live:';
     var parts = [];
-    var node = el;
-    while (node && node !== document.body) {
-      var parent = node.parentElement;
-      if (!parent) break;
-      var children = Array.prototype.slice.call(parent.children).filter(function(child){ return !isHostNode(child); });
-      parts.unshift(children.indexOf(node));
-      node = parent;
+    while (el && el !== document.body) {
+      var index = 1;
+      for (var prev = el.previousElementSibling; prev; prev = prev.previousElementSibling) {
+        if (prev.localName === el.localName) index++;
+      }
+      parts.unshift(el.localName + ':nth-of-type(' + index + ')');
+      el = el.parentElement;
     }
-    return parts.length ? 'path-' + parts.join('-') : '';
+    return prefix + 'body>' + parts.join('>');
   }
   function stableId(el){
     var explicit = el.getAttribute('data-od-id');
     if (explicit) return explicit;
-    var generated = el.getAttribute(sourcePathAttr) || el.getAttribute('data-od-runtime-id') || domPath(el);
+    var generated = el.getAttribute(sourcePathAttr) || el.getAttribute('data-od-runtime-id') || runtimeId(el);
     if (generated) el.setAttribute('data-od-runtime-id', generated);
     return generated || 'unknown';
   }
@@ -271,11 +259,10 @@ export function buildManualEditBridge(enabled: boolean): string {
     return !!(el && el.matches && el.matches(discoverySelector));
   }
   function isTextLeaf(el){
-    var text = (el.textContent || '').trim();
-    if (!text) return false;
-    return el.children.length === 0;
+    return !!inlineLabel(el);
   }
   function inferKind(el){
+    if (!isSourceMappable(el)) return isTextLeaf(el) && runtimeId(el).startsWith('live:') ? 'text' : 'container';
     var explicit = el.getAttribute('data-od-edit');
     if (explicit) return explicit;
     var tag = el.tagName ? el.tagName.toLowerCase() : '';
@@ -451,13 +438,13 @@ export function buildManualEditBridge(enabled: boolean): string {
     var hidden = isHiddenTarget(el, rect);
     var fields = {};
     if (kind === 'link') {
-      fields.text = (el.textContent || '').trim();
+      fields.text = inlineLabel(el) ?? (el.textContent || '').trim();
       fields.href = el.getAttribute('href') || '';
     } else if (kind === 'image') {
       fields.src = el.getAttribute('src') || '';
       fields.alt = el.getAttribute('alt') || '';
     } else {
-      fields.text = (el.textContent || '').trim();
+      fields.text = inlineLabel(el) ?? (el.textContent || '').trim();
     }
     return {
       id: id,
@@ -754,45 +741,23 @@ export function buildManualEditBridge(enabled: boolean): string {
   function closestTarget(event){
     annotateBrandKitRuntimeTargets();
     var el = event.target;
-    while (el && el !== document.documentElement) {
-      if (el !== document.body && el !== document.documentElement && isSourceMappable(el) && isDiscoveryTarget(el)) {
-        return el;
+    var svg = el && el.closest && el.closest('svg');
+    if (svg && document.body.contains(svg)) return svg;
+    var leaf = null;
+    while (el && el !== document.body && el !== document.documentElement) {
+      if (isDiscoveryTarget(el)) {
+        if (el.matches(iconSelector)) return el;
+        if (isSourceMappable(el)) {
+          var id = el.getAttribute('data-od-id');
+          return id && id !== el.getAttribute(sourcePathAttr) ? el : leaf || el;
+        }
+        if (!leaf) leaf = el;
       }
       el = el.parentElement;
     }
     return null;
   }
   window.__odEditTarget = closestTarget;
-  function caretRangeFromClick(clickEvent){
-    try {
-      if (document.caretPositionFromPoint) {
-        var position = document.caretPositionFromPoint(clickEvent.clientX, clickEvent.clientY);
-        if (!position) return null;
-        var positionRange = document.createRange();
-        positionRange.setStart(position.offsetNode, position.offset);
-        positionRange.collapse(true);
-        return positionRange;
-      }
-      if (document.caretRangeFromPoint) {
-        return document.caretRangeFromPoint(clickEvent.clientX, clickEvent.clientY);
-      }
-    } catch (e) {}
-    return null;
-  }
-  function placeCaretFromClick(clickEvent, el){
-    var range = caretRangeFromClick(clickEvent);
-    if (!range) {
-      range = document.createRange();
-      range.selectNodeContents(el);
-      range.collapse(false);
-    }
-    try {
-      var sel = window.getSelection();
-      if (!sel) return;
-      sel.removeAllRanges();
-      sel.addRange(range);
-    } catch (e) {}
-  }
   var guard = window.__odEditGuard || null;
   // A single in-flight inline text edit. The session is deliberately NOT tied
   // to iframe blur: moving the pointer to the host's floating inspector blurs
@@ -814,40 +779,46 @@ export function buildManualEditBridge(enabled: boolean): string {
     var session = activeTextEdit;
     activeTextEdit = null;
     var el = session.el;
-    el.removeAttribute('contenteditable');
+    var editor = session.editor;
+    var value = (editor.innerText ?? inlineLabel(editor) ?? '').trim();
+    editor.removeAttribute('contenteditable');
     el.removeAttribute('data-od-editing');
-    el.removeEventListener('keydown', session.onKey);
+    editor.removeEventListener('keydown', session.onKey);
     if (guard) guard.editingEl = null;
-    var value = (el.textContent || '').trim();
-    var changed = value !== session.originalText.trim();
+    if (editor !== el) editor.replaceWith(session.label);
+    var changed = value !== session.originalText;
+    if (changed || editor === el) inlineLabel(el, commit ? value : session.originalText);
     if (commit && changed) {
       window.parent.postMessage({
         type: 'od-edit-text-commit',
         id: stableId(el),
         value: value
       }, '*');
-    } else if (!commit) {
-      el.textContent = session.originalText;
     }
     postTextSession(el, false, { committed: !!commit, changed: changed });
     return true;
   }
-  function makeEditable(el, clickEvent){
-    if (!el) return;
-    if (activeTextEdit && activeTextEdit.el === el) {
-      placeCaretFromClick(clickEvent, el);
-      return;
-    }
+  function makeEditable(el){
+    if (activeTextEdit && activeTextEdit.el === el) return;
     if (activeTextEdit) finishActiveTextEdit(true);
     if (el.getAttribute('contenteditable') === 'true') return;
-    var originalText = el.textContent || '';
-    clearSelectedTarget();
-    el.setAttribute('contenteditable', 'plaintext-only');
+    var originalText = inlineLabel(el);
+    if (originalText === null) return;
+    var editor = el;
+    var label = null;
+    if (Array.from(el.children).some(function(child){ return child.localName !== 'br'; })) {
+      label = Array.from(el.childNodes).find(function(node){ return node.nodeType === 3 && node.textContent.trim(); });
+      editor = document.createElement('span');
+      editor.textContent = originalText;
+      label.replaceWith(editor);
+    }
+    editor.setAttribute('contenteditable', 'plaintext-only');
     el.setAttribute('data-od-editing', 'true');
-    if (guard) guard.editingEl = el;
-    try { el.focus(); } catch (e) {}
-    placeCaretFromClick(clickEvent, el);
+    if (guard) guard.editingEl = editor;
+    editor.focus({ preventScroll: true });
+    window.getSelection()?.selectAllChildren(editor);
     function onKey(ev){
+      if (ev.isComposing || ev.keyCode === 229) return;
       if (ev.key === 'Enter' && !ev.shiftKey) {
         ev.preventDefault();
         finishActiveTextEdit(true);
@@ -857,8 +828,8 @@ export function buildManualEditBridge(enabled: boolean): string {
         finishActiveTextEdit(false);
       }
     }
-    activeTextEdit = { el: el, originalText: originalText, onKey: onKey };
-    el.addEventListener('keydown', onKey);
+    activeTextEdit = { el: el, editor: editor, label: label, originalText: originalText, onKey: onKey };
+    editor.addEventListener('keydown', onKey);
     postTextSession(el, true);
   }
   function camelToKebab(name){ return String(name).replace(/[A-Z]/g, function(m){ return '-' + m.toLowerCase(); }); }
@@ -897,7 +868,7 @@ export function buildManualEditBridge(enabled: boolean): string {
         var value = styles[key];
         var cssName = camelToKebab(key);
         if (typeof value !== 'string' || value.trim() === '') el.style.removeProperty(cssName);
-        else el.style.setProperty(cssName, value.trim());
+        else el.style.setProperty(cssName, value.trim(), /^(live|icon):/.test(id) ? 'important' : '');
       }
       window.parent.postMessage({ type: 'od-edit-preview-style-applied', id: id, version: Number(version) || 0, ok: true }, '*');
     } catch (e) {
@@ -990,18 +961,10 @@ export function buildManualEditBridge(enabled: boolean): string {
       return;
     }
     if (ev.data.type === 'od-edit-preview-text') {
-      // Live text preview from the host panel's 文本 textarea — the counterpart
-      // to od-edit-preview-style. Setting textContent on the (blurred, the host
-      // textarea holds focus) element mirrors exactly what the set-text patch
-      // will persist, so a newline typed in the panel shows immediately instead
-      // of only after Save. Guarded to text leaves (no element children) so it
-      // can never clobber nested markup — set-text rejects those anyway. When an
-      // inline session is live on the same element, updating its textContent is
-      // safe: the session commits the current textContent on save and restores
-      // its own originalText on cancel, so both paths still reconcile.
       var ptEl = findById(ev.data.id || '');
-      if (ptEl && ptEl !== document.body && ptEl.children.length === 0) {
-        ptEl.textContent = String(ev.data.value == null ? '' : ev.data.value);
+      if (ptEl && ptEl !== document.body) {
+        var editor = activeTextEdit && activeTextEdit.el === ptEl ? activeTextEdit.editor : ptEl;
+        inlineLabel(editor, String(ev.data.value == null ? '' : ev.data.value));
       }
       return;
     }
@@ -1044,7 +1007,7 @@ export function buildManualEditBridge(enabled: boolean): string {
     if (drag.bumpedDisplay) msg.display = 'inline-block';
     window.parent.postMessage(msg, '*');
   }, true);
-  document.addEventListener('click', function(ev){
+  function selectElement(ev){
     if (!enabled) return;
     if (justDragged) { justDragged = false; ev.preventDefault(); ev.stopPropagation(); return; }
     if (ev.target && ev.target.closest && ev.target.closest('[data-od-editing="true"]')) return;
@@ -1067,12 +1030,19 @@ export function buildManualEditBridge(enabled: boolean): string {
     var selectedTarget = targetFrom(el, true);
     setSelectedTarget(selectedTarget.id);
     renderSelectedChromeForCurrent();
-    window.parent.postMessage({ type: 'od-edit-select', target: selectedTarget }, '*');
+    var open = ev.type === 'dblclick';
+    window.parent.postMessage({ type: 'od-edit-select', mode: open ? 'toolbar' : 'selected', target: selectedTarget }, '*');
     window.parent.postMessage({ type: 'od-edit-inspect-select', target: selectedTarget }, '*');
-    if (kind === 'text' || kind === 'link') {
-      makeEditable(el, ev);
-      return;
+    if (open && (kind === 'text' || kind === 'link')) {
+      makeEditable(el);
     }
+  }
+  document.addEventListener('click', selectElement, true);
+  document.addEventListener('dblclick', selectElement, true);
+  document.documentElement.addEventListener('keydown', function(ev){
+    if (!enabled || ev.isComposing || ev.key !== 'Escape' || !selectedTargetId) return;
+    finishActiveTextEdit(false);
+    window.parent.postMessage({ type: 'od-edit-dismiss' }, '*');
   }, true);
   function previewHtmlFileForLink(link){
     if (!link || link.hasAttribute('download')) return null;
@@ -1230,6 +1200,11 @@ export function buildManualEditBridge(enabled: boolean): string {
     hoverGuidesScrollScheduled = true;
     scheduleGuideFrame(function(){
       hoverGuidesScrollScheduled = false;
+      var selected = selectedTargetId && findById(selectedTargetId);
+      if (selected) {
+        renderSelectedChromeForCurrent();
+        window.parent.postMessage({ type: 'od-edit-rect', id: selectedTargetId, rect: rectFor(selected) }, '*');
+      }
       if (!lastHoverEl) return;
       if (!lastHoverEl.isConnected) {
         lastHoverEl = null;
@@ -1298,12 +1273,22 @@ export function buildManualEditBridge(enabled: boolean): string {
 export function buildManualEditBridgeStyle(): string {
   return `<style data-od-edit-bridge-style>
 html[data-od-edit-mode] body * { cursor: pointer !important; }
+html[data-od-edit-mode] body :is(${EDIT_ICON_SELECTOR}) { pointer-events: auto !important; }
 html[data-od-edit-mode] [data-od-edit-selected] {
   outline: none !important;
 }
-html[data-od-edit-mode] [data-od-editing="true"] {
+html[data-od-edit-mode] [data-od-editing="true"],
+html[data-od-edit-mode] [data-od-editing="true"] [contenteditable] {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  caret-color: currentColor !important;
   outline: none !important;
   cursor: text !important;
+}
+html[data-od-edit-mode] [data-od-editing="true"]::selection,
+html[data-od-edit-mode] [data-od-editing="true"] [contenteditable]::selection {
+  background: #2563eb;
+  color: white;
 }
 [data-od-edit-guides-layer] {
   position: fixed;

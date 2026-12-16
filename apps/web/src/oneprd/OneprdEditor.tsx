@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, LoaderCircle, MessageSquarePlus, MousePointer2, MousePointerBan, Undo2, X } from 'lucide-react';
 import type { ProjectFileVersion, WorkspaceCollabContext } from '@open-design/contracts';
-import { PRD_CHAPTERS, PRD_EXTRAS, prdMarkdown, type PrdBase, type PrdChapter, type ProjectPrd, type StudioRule } from '@open-design/contracts/studio';
+import { PRD_CHAPTERS, PRD_EXTRAS, prdMarkdown, reviseRule, type PrdBase, type PrdChapter, type ProjectPrd, type StudioRule } from '@open-design/contracts/studio';
 import { prdWordFilename, prdWordHtml } from './prd-export';
 import { workspaceProjectHeaders, workspaceResourceUrl } from '../collab/workspace-identity';
 import { useAutosave } from './useAutosave';
@@ -38,12 +38,14 @@ import {
 import { oneprdEditorText } from './editor-i18n';
 import { buildSyncPrompt, changedRuleIds, ruleLinks } from './flow-model';
 import { workflowText } from './locale';
-import { FlowEditor } from './FlowEditor';
+import { DrawioEditor } from './DrawioEditor';
 import { AnnotationOverlay, RuleDock } from './AnnotationOverlay';
+import { EditQueue, useEditQueue } from './EditQueue';
 import { AiNote, QuickNote, categories, categoryNames, type EditTarget } from './QuickNote';
 import type { OneprdTab } from './OneprdTabs';
 import { PrdDelivery } from './PrdDelivery';
 import { VersionChanges } from './VersionChanges';
+import { MarkdownToolbar } from './MarkdownToolbar';
 import './editor.css';
 
 export interface OneprdEditorProps {
@@ -54,6 +56,7 @@ export interface OneprdEditorProps {
   host: HTMLElement | null;
   pickHost?: HTMLElement | null;
   actionsHost?: HTMLElement | null;
+  flowTools?: HTMLElement | null;
   /** srcDoc 世代标识：换了文档就把旧位置作废。 */
   reloadKey: number;
   /** 面板可见性由宿主工具条控制；关掉只隐藏，草稿留在原处。 */
@@ -67,14 +70,36 @@ export interface OneprdEditorProps {
   /** 宿主已解析好的工作区身份：自己再挂一个 useWorkspaceContext 会多一条轮询。 */
   workspaceContext?: WorkspaceCollabContext | null;
   onClose: () => void;
+  /** 流程图顶部内嵌模式：自动保存已接管，不显示手动同步/保存/关闭与已保存提示。 */
+  flowHeaderMode?: boolean;
   onFileSaved?: () => Promise<void> | void;
   /** 草稿有未保存修改时上抛，宿主据此在关标签/离开项目/刷新时拦截。 */
   onDirtyChange?: (dirty: boolean) => void;
+  onQuickEdit?: OneprdEditorProps['onElementEdit'];
   onElementEdit?: (prompt: string, draft: boolean) => Promise<boolean>;
 }
 
 type Tab = OneprdTab;
 type DraftMessage = { tone: 'info' | 'error'; text: string; retryDelay?: number };
+
+function DocChapterField({ label, value, placeholder, autoFocus, active, onChange, onFocus, onBlur }: {
+  label: string;
+  value: string;
+  placeholder: string;
+  autoFocus: boolean;
+  active: boolean;
+  onChange: (next: string) => void;
+  onFocus: () => void;
+  onBlur: () => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  return <>
+    {active && <MarkdownToolbar textareaRef={ref} value={value} onChange={onChange} />}
+    <textarea ref={ref} className="oneprd-doc__text" rows={1} aria-label={label} value={value}
+      placeholder={placeholder} autoFocus={autoFocus} onFocus={onFocus} onBlur={onBlur}
+      onChange={event => onChange(event.target.value)} />
+  </>;
+}
 
 function versionsUrl(projectId: string, filePath: string): string {
   const safe = filePath.split('/').map(encodeURIComponent).join('/');
@@ -101,6 +126,7 @@ export function OneprdEditor({
   host,
   pickHost,
   actionsHost = null,
+  flowTools,
   reloadKey,
   active = true,
   view,
@@ -110,9 +136,11 @@ export function OneprdEditor({
   onAnnotating,
   workspaceContext = null,
   onClose,
+  flowHeaderMode = false,
   onFileSaved,
   onDirtyChange,
   onElementEdit,
+  onQuickEdit,
 }: OneprdEditorProps) {
   const { locale } = useI18n();
   const text = oneprdEditorText(locale);
@@ -121,6 +149,7 @@ export function OneprdEditor({
   const [base, setBase] = useState<PrdBase | null>(null);
   const [saved, setSaved] = useState<ProjectPrd | null>(null);
   const [draft, setDraft] = useState<ProjectPrd | null>(null);
+  const blankFlow = useMemo(() => emptyPrd(stemOf(path)), [path]);
   const [versions, setVersions] = useState<ProjectFileVersion[]>([]);
   const [historyView, setHistoryView] = useState<{ version: ProjectFileVersion; oneprd: ProjectPrd | null } | null>(null);
   const [rects, setRects] = useState<OneprdRect[] | null>(null);
@@ -130,15 +159,19 @@ export function OneprdEditor({
   const [conflict, setConflict] = useState(false);
   const [restoring, setBusy] = useState(false);
   const [focusRule, setFocusRule] = useState<string | null>(null);
+  const [writing, setWriting] = useState<PrdChapter>();
   const [overlaySelected, setOverlaySelected] = useState<string | null>(null);
   const [quick, setQuick] = useState<StudioRule | null>(null);
   const [element, setElement] = useState<EditTarget | null>(null);
+  const queue = useEditQueue();
   const editing = !!onElementEdit;
   const picking = editing ? !element : active && tab === 'rules' && pickTarget !== null;
-  const selected = editing ? element?.anchor : active && tab === 'rules' ? quick?.anchor : undefined;
+  const selected = element?.anchor ?? (active && tab === 'rules' ? quick?.anchor : undefined);
   const annotating = active && tab === 'rules' && (pickTarget !== null || !!quick);
   useEffect(() => { onAnnotating?.(annotating); }, [annotating, onAnnotating]);
-  useEffect(() => { if (!editing) setElement(null); }, [editing]);
+  const allowQuick = !!onQuickEdit && active && tab === 'rules' && !annotating && !editing;
+  const shortcut = allowQuick && !element;
+  useEffect(() => { setElement(null); }, [queue.scope, path, editing, allowQuick]);
   const [filter, setFilter] = useState<StudioRule['category']>();
   const zh = locale.startsWith('zh');
   const [stage, setStage] = useState<{ width: number; height: number } | null>(null);
@@ -317,6 +350,7 @@ export function OneprdEditor({
     });
     const offRefresh = subscribeOneprd(ONEPRD_EVENT.refresh, (detail) => {
       if (detail.projectId !== projectId || detail.path !== path) return;
+      if (detail.base?.versionId && detail.base.versionId === baseRef.current?.versionId && !detail.runId && !detail.section) return;
       setRunning(undefined);
       if (prdDirty(draftRef.current, savedRef.current)) {
         // 脏草稿不覆盖，明确提示，等用户保存或丢弃后再刷新。
@@ -390,11 +424,11 @@ export function OneprdEditor({
       if (incoming.type === 'ready') {
         // 文档重载后新的脚本进程还没收到父侧的 probe/pick，这里补发一次。
         probeOneprd(frame.contentWindow, anchors);
-        setOneprdPicking(frame.contentWindow, picking, anchors, selected, editing);
+        setOneprdPicking(frame.contentWindow, picking, anchors, selected, editing, shortcut);
         return;
       }
       if (incoming.type === 'edit') {
-        if (editing && picking) setElement(incoming);
+        if ((editing && picking) || shortcut) setElement(incoming);
         return;
       }
       if (incoming.type === 'cancel') {
@@ -406,7 +440,7 @@ export function OneprdEditor({
     };
     window.addEventListener('message', listener);
     return () => window.removeEventListener('message', listener);
-  }, [activeFrame, handlePicked, anchors, picking, selected, editing, onClose]);
+  }, [activeFrame, handlePicked, anchors, picking, selected, editing, shortcut, onClose]);
 
   useEffect(() => {
     probeOneprd(activeFrame()?.contentWindow, anchors);
@@ -414,8 +448,8 @@ export function OneprdEditor({
   }, [active, activeFrame, anchorKey, host, reloadKey]);
 
   useEffect(() => {
-    setOneprdPicking(activeFrame()?.contentWindow, picking, anchors, selected, editing);
-  }, [activeFrame, picking, anchorKey, selected, editing, reloadKey]);
+    setOneprdPicking(activeFrame()?.contentWindow, picking, anchors, selected, editing, shortcut);
+  }, [activeFrame, picking, anchorKey, selected, editing, shortcut, reloadKey]);
 
   // 宿主量到的舞台尺寸给角标避边用；没量到（jsdom/首帧）按 Infinity，避免把角标算丢。
   useEffect(() => {
@@ -488,6 +522,8 @@ export function OneprdEditor({
       setVersions(list => [version, ...list.filter(item => item.id !== version.id).map(item => ({ ...item, current: false }))]);
       setMessage({ tone: 'info', text: text.saved + ' v' + version.version });
       dispatchOneprd('context', { projectId, path, base: nextBase, oneprd: created.oneprd ?? value });
+      // 项目流程图与后台保留的 HTML 页共用版本，切回标注时要接着新版本写。
+      if (view === 'flow' && !host) dispatchOneprd('refresh', { projectId, path, base: nextBase });
       return true;
     } catch {
       const transient = !status || status === 408 || status >= 500;
@@ -569,7 +605,8 @@ export function OneprdEditor({
       return;
     }
     const title = note.title || note.detail.trim().split('\n')[0]!.replace(/^[#> -]+|[*_`]/g, '').slice(0, 32);
-    rules.push({ ...note, title });
+    const previous = current.rules.find(item => item.id === note.id);
+    rules.push(reviseRule(previous ?? note, { ...note, title }));
     setDraft({ ...current, rules: rules.sort((left, right) => left.number - right.number) });
   };
 
@@ -617,7 +654,7 @@ export function OneprdEditor({
     if (!draft) return;
     setDraft({
       ...draft,
-      rules: draft.rules.map((rule) => (rule.id === ruleId ? { ...rule, ...patch } : rule)),
+      rules: draft.rules.map((rule) => (rule.id === ruleId ? reviseRule(rule, { ...rule, ...patch }) : rule)),
     });
   };
 
@@ -640,7 +677,7 @@ export function OneprdEditor({
       ...(adopt
         ? {
             rules: draft.rules.map((rule) =>
-              rule.id === ruleId ? { ...suggestion, anchor: rule.anchor } : rule,
+              rule.id === ruleId ? reviseRule(rule, { ...suggestion, anchor: rule.anchor }) : rule,
             ),
           }
         : {}),
@@ -701,13 +738,6 @@ export function OneprdEditor({
     return '';
   };
 
-  const patchDoc = (
-    patch: Partial<Pick<ProjectPrd, 'background' | 'goal' | 'ideal' | 'testCases' | 'risks'>>,
-  ) => {
-    if (!draft) return;
-    setDraft({ ...draft, ...patch });
-  };
-
   const openDocPreview = async () => {
     if ((dirty || saving) && !await flush()) return;
     const base = oneprdPreviewUrl({
@@ -747,8 +777,11 @@ export function OneprdEditor({
     }
   };
 
-  const scrollToDoc = (id: string) => {
-    panelRef.current?.querySelector(`#${id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  const scrollToDoc = (key: PrdChapter | 'rules') => {
+    const section = panelRef.current?.querySelector<HTMLElement>('#oneprd-doc-' + key.toLowerCase());
+    if (key !== 'rules') setWriting(key);
+    section?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    section?.querySelector('textarea')?.focus({ preventScroll: true });
   };
 
   const ruleList = draft ? (
@@ -858,14 +891,14 @@ export function OneprdEditor({
     </>
   ) : null;
 
-  const docNav = [
-    ['oneprd-doc-background', text.background],
-    ['oneprd-doc-goal', text.goal],
-    ['oneprd-doc-rules', text.docRules],
-    ['oneprd-doc-ideal', text.docIdeal],
-    ['oneprd-doc-testcases', text.docTestCases],
-    ['oneprd-doc-risks', text.docRisks],
-  ] as const;
+  const docNav: [PrdChapter | 'rules', string][] = [
+    ['background', text.background], ['goal', text.goal], ['rules', text.docRules],
+    ['ideal', text.docIdeal], ['testCases', text.docTestCases], ['risks', text.docRisks],
+  ];
+  for (const key of PRD_EXTRAS) {
+    if (draft?.[key] !== undefined) docNav.push([key, copy.labels[key]]);
+  }
+  const blank = !draft?.rules.length && !chapters.some(key => draft?.[key]?.trim());
 
   const docPanel = draft ? (
     <div className="oneprd-doc">
@@ -885,9 +918,10 @@ export function OneprdEditor({
               key={id}
               type="button"
               className="oneprd-doc__nav-btn"
+              title={id !== 'rules' && !draft[id]?.trim() ? (zh ? '添加章节 · ' : 'Add chapter · ') + label : label}
               onClick={() => scrollToDoc(id)}
             >
-              {label}
+              {id !== 'rules' && !draft[id]?.trim() && <span aria-hidden="true">＋</span>}{label}
             </button>
           ))}
         </nav>
@@ -967,77 +1001,25 @@ export function OneprdEditor({
           ))}
         </details>}
       </div>
-      <section className="oneprd-doc__prose">
-        <label id="oneprd-doc-background" className="oneprd-doc__block">
-          <span className="oneprd-doc__label">{text.background}</span>
-          <textarea
-            className="oneprd-doc__text"
-            aria-label={text.background}
-            placeholder={text.background}
-            rows={2}
-            value={draft.background}
-            onChange={(event) => patchDoc({ background: event.target.value })}
-          />
-        </label>
-        <label id="oneprd-doc-goal" className="oneprd-doc__block">
-          <span className="oneprd-doc__label">{text.goal}</span>
-          <textarea
-            className="oneprd-doc__text"
-            aria-label={text.goal}
-            placeholder={text.goal}
-            rows={2}
-            value={draft.goal}
-            onChange={(event) => patchDoc({ goal: event.target.value })}
-          />
-        </label>
-      </section>
-      <section id="oneprd-doc-rules" className="oneprd-doc__chapter">
-        <div className="oneprd-doc__heading">
-          <h2>{text.docRules}</h2>
-          <span className="oneprd-chip">{draft.rules.length}</span>
-        </div>
-        {ruleList}
-      </section>
-      <section id="oneprd-doc-ideal" className="oneprd-doc__chapter">
-        <h2>{text.docIdeal}</h2>
-        <textarea
-          className="oneprd-doc__text"
-          aria-label={text.docIdeal}
-          placeholder={text.docIdeal}
-          rows={3}
-          value={draft.ideal ?? ''}
-          onChange={(event) => patchDoc({ ideal: event.target.value })}
-        />
-      </section>
-      <section id="oneprd-doc-testcases" className="oneprd-doc__chapter">
-        <h2>{text.docTestCases}</h2>
-        <textarea
-          className="oneprd-doc__text"
-          aria-label={text.docTestCases}
-          placeholder={text.docTestCases}
-          rows={3}
-          value={draft.testCases ?? ''}
-          onChange={(event) => patchDoc({ testCases: event.target.value })}
-        />
-      </section>
-      <section id="oneprd-doc-risks" className="oneprd-doc__chapter">
-        <h2>{text.docRisks}</h2>
-        <textarea
-          className="oneprd-doc__text"
-          aria-label={text.docRisks}
-          placeholder={text.docRisks}
-          rows={3}
-          value={draft.risks ?? ''}
-          onChange={(event) => patchDoc({ risks: event.target.value })}
-        />
-      </section>
-      {PRD_EXTRAS.map((key) => draft[key] !== undefined && (
-        <section key={key} className="oneprd-doc__chapter">
-          <h2>{copy.labels[key]}</h2>
-          <textarea className="oneprd-doc__text" aria-label={copy.labels[key]} rows={5}
-            value={draft[key]} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />
-        </section>
-      ))}
+      {docNav.map(([key, label]) => {
+        if (key === 'rules') return <section key={key} id="oneprd-doc-rules" className="oneprd-doc__chapter">
+          <div className="oneprd-doc__heading">
+            <h2>{label}</h2>
+            <span className="oneprd-chip">{draft.rules.length}</span>
+          </div>
+          {ruleList}
+        </section>;
+        const start = blank && !writing && key === 'background';
+        if (!draft[key]?.trim() && writing !== key && !start) return null;
+        return <section key={key} id={'oneprd-doc-' + key.toLowerCase()} className="oneprd-doc__chapter">
+          <h2>{label}</h2>
+          <DocChapterField label={label} value={draft[key] ?? ''}
+            placeholder={zh ? '从这里开始写…' : 'Start writing…'} autoFocus={writing === key}
+            active={writing === key}
+            onFocus={() => setWriting(key)} onBlur={() => setWriting(undefined)}
+            onChange={next => setDraft({ ...draft, [key]: next })} />
+        </section>;
+      })}
     </div>
   ) : null;
 
@@ -1151,31 +1133,40 @@ export function OneprdEditor({
   );
 
   const body =
-    tab === 'history' ? historyPanel : draft === null ? (
+    tab === 'history' ? historyPanel : tab === 'flow' && base ? (
+      <DrawioEditor key={path} toolsHost={flowTools} initialNode={flowNode} draft={draft ?? blankFlow} focusRule={focusRule} onChange={setDraft} onRule={(id) => {
+        setTab('doc');
+        setFocusRule(id);
+      }} />
+    ) : draft === null ? (
       <div className="oneprd-empty">
         <p>{text.empty}</p>
         <p className="oneprd-hint">{text.emptyHint}</p>
       </div>
     ) : tab === 'doc' ? (
       docPanel
-    ) : tab === 'flow' ? (
-      <FlowEditor initialNode={flowNode} draft={draft} focusRule={focusRule} onChange={setDraft} onRule={(id) => {
-        setTab('doc');
-        setFocusRule(id);
-      }} />
     ) : (
       ruleList
     );
 
-  if (onElementEdit) {
+  const sendEdit = onElementEdit ?? (allowQuick ? onQuickEdit : undefined);
+  const pending = sendEdit && !element && host && queue.items.length > 0 &&
+    createPortal(<EditQueue key={queue.scope} queue={queue} send={sendEdit} />, host);
+  if (sendEdit && (editing || element)) {
     const hint = <button type="button" className="oneprd-button oneprd-button--pick od-tooltip" onClick={onClose}
       data-tooltip={zh ? '退出 AI 编辑' : 'Exit AI edit'} data-tooltip-placement="bottom">
       <X size={14} />{element ? (zh ? '退出 AI 编辑' : 'Exit AI edit') : (zh ? '点击要修改的元素' : 'Pick an element')}
     </button>;
     return <>
-      {actionsHost ? createPortal(hint, actionsHost) : hint}
+      {editing && (actionsHost ? createPortal(hint, actionsHost) : hint)}
+      {pending}
       {element && host && createPortal(<AiNote target={element} path={path} stage={stage}
-        rect={rects?.find(item => item.anchor === element.anchor)} onSubmit={onElementEdit} onClose={onClose} />, host)}
+        rect={rects?.find(item => item.anchor === element.anchor)} onSubmit={sendEdit}
+        onStage={item => {
+          queue.update(current => ({ ...current, items: [...current.items, item] }));
+          setElement(null);
+        }}
+        onClose={() => { setElement(null); if (editing) onClose(); }} />, host)}
     </>;
   }
   if (!active) return null;
@@ -1196,7 +1187,7 @@ export function OneprdEditor({
           </button>
         </p>
       ) : null}
-      {message && !(quick && host && tab === 'rules' && message.tone === 'error') && !(dirty && message.text.startsWith(text.saved)) ? (
+      {message && !(quick && host && tab === 'rules' && message.tone === 'error') && !(dirty && message.text.startsWith(text.saved)) && !(flowHeaderMode && message.text.startsWith(text.saved)) ? (
         <p className={`oneprd-message oneprd-message--${message.tone}`} role={message.tone === 'error' ? 'alert' : 'status'}>
           {notice}
         </p>
@@ -1235,7 +1226,10 @@ export function OneprdEditor({
   );
   const actionBar = (
     <>
-      {pickHost ? createPortal(pickButton, pickHost) : pickButton}
+      {tab !== 'flow' && (host || view !== 'flow') && (pickHost ? createPortal(pickButton, pickHost) : pickButton)}
+      {!host && tab !== 'flow' && view === 'flow' && (
+        <button type="button" className="oneprd-button" onClick={() => setTab('flow')}>{text.tabFlow}</button>
+      )}
       {tab === 'rules' && !!draft?.rules.length && <select className="oneprd-button od-tooltip" aria-label={zh ? '筛选标注' : 'Filter notes'} value={filter ?? ''}
           data-tooltip={zh ? '按分类筛选标注' : 'Filter notes by category'} data-tooltip-placement="bottom"
           onChange={(event) => { setFilter((event.target.value || undefined) as StudioRule['category']); setOverlaySelected(null); }}>
@@ -1257,7 +1251,7 @@ export function OneprdEditor({
         </button>
       ) : null}
       {messages}
-      {tab !== 'rules' && <>
+      {tab !== 'rules' && !flowHeaderMode && <>
         <button
           type="button"
           className="oneprd-button"
@@ -1315,6 +1309,7 @@ export function OneprdEditor({
       {tab === 'rules' ? (
         <>
           {inlineBar}
+          {pending}
           {quick && host && createPortal(<QuickNote rule={quick} rect={rects?.find(item => item.anchor === quick.anchor)}
             stage={stage} busy={busy} onClose={() => void applyNote()} onChange={updateNote}
             onSync={() => applyNote(true)} error={conflict ? text.conflict : message?.tone === 'error' ? notice : undefined} />, host)}

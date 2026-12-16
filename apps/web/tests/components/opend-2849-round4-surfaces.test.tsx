@@ -99,7 +99,7 @@ describe('S04 / S06 发送前弹窗', () => {
     expect(within(dialog).getByRole('heading', { level: 2 }).textContent).toBe('可用额度不足');
     expect(within(dialog).getByText('当前额度不足，请充值或升级套餐后再试。')).toBeTruthy();
     expect(dialog.textContent).not.toContain('$0.00');
-    expect(within(dialog).getByText('OpenDesign Cloud 为你提供')).toBeTruthy();
+    expect(within(dialog).getByText('oneDesign Cloud 为你提供')).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: '暂不需要' })).toBeTruthy();
   });
 

@@ -430,7 +430,7 @@ describe('EntryShell team project content readiness', () => {
       onTeamProjectContentReady,
     });
 
-    const readyProjectCard = await screen.findByRole('button', {
+    const readyProjectCard = await within(document.querySelector('main') as HTMLElement).findByRole('button', {
       name: /Ready shared project/,
     });
     fireEvent.click(readyProjectCard);

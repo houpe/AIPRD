@@ -1685,7 +1685,7 @@ const EDGE: Cell[] = [
     node: () => errCard('本地环境跑不动这一步', '当前运行在 CLI / BYOK 环境,这一步需要云端算力。切到 Cloud 可以接着跑,已完成的部分会带过去。', [['导出日志','secondary'],['切换到 Cloud','primary']]),
     notes: [
       '同一张卡的另一档:两颗动作,主动作是「切换到 Cloud」',
-      '**已合并**(OPEND-2772):产品原来在报错卡下面另起一张 `AmrGuidance`,两张卡同时出现;那张卡已删掉,〔切换到 OpenDesign Cloud 并重试〕收进报错卡的主按钮位。文案仍是产品自己那句 `chat.amrCard.switchCta`,没有换成稿子的「切换到 Cloud」'
+      '**已合并**(OPEND-2772):产品原来在报错卡下面另起一张 `AmrGuidance`,两张卡同时出现;那张卡已删掉,〔切换到 oneDesign Cloud 并重试〕收进报错卡的主按钮位。文案仍是产品自己那句 `chat.amrCard.switchCta`,没有换成稿子的「切换到 Cloud」'
     ],
   },
   {
@@ -2620,14 +2620,28 @@ const AUDIT_IGNORE = new Set(['.app']);
  *
  * 只收**顶层**规则:`@media` 里的暗色 / 打印分支这一页用不上,收进来只会刷噪音。
  */
+function splitSelectorList(selector: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < selector.length; i += 1) {
+    const ch = selector[i];
+    if (ch === '(' || ch === '[') depth += 1;
+    else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
+    else if (ch === ',' && depth === 0) {
+      out.push(selector.slice(start, i));
+      start = i + 1;
+    }
+  }
+  out.push(selector.slice(start));
+  return out.map((one) => one.trim().replace(/\s+/g, ' ')).filter(Boolean);
+}
+
 function topLevelSelectors(css: string): string[] {
   const out: string[] = [];
   for (const node of splitRules(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
     if (node.kind !== 'rule') continue;
-    for (const one of node.selector.split(',')) {
-      const sel = one.trim().replace(/\s+/g, ' ');
-      if (sel) out.push(sel);
-    }
+    for (const sel of splitSelectorList(node.selector)) out.push(sel);
   }
   return out;
 }

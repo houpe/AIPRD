@@ -57,6 +57,9 @@ import { STAGE_ATTACHMENT_EVENT, type StageAttachmentEventDetail } from './ChatC
 import { setPendingDesignSystemCreateEntry } from '../analytics/ds-create-entry';
 import { navigate, registerNavigationGuard } from '../router';
 import { PendingSaves } from '../oneprd/useAutosave';
+import { EditProvider } from '../oneprd/EditQueue';
+import { LiveCanvas } from '../oneprd/LiveCanvas';
+import { LinkedDoc } from '../oneprd/LinkedDoc';
 import { oneprdEditorText } from '../oneprd/editor-i18n';
 import { oneprdPreviewUrl } from '../oneprd/preview-url';
 import { projectFileLabel } from '../oneprd/page-library';
@@ -1371,6 +1374,7 @@ interface WorkspaceActionToast {
 
 export function FileWorkspace({
   projectId,
+  activeConversationId,
   projectKind,
   projectName,
   rootDirName,
@@ -1669,6 +1673,8 @@ export function FileWorkspace({
     else manualEditExitHandlersRef.current.delete(fileName);
   }, []);
   const pendingSaves = useRef(new Map<string, () => Promise<boolean>>());
+  const [extraView, setExtraView] = useState<'canvas' | 'doc' | null>(null);
+  useEffect(() => { setExtraView(null); }, [projectId, activeConversationId]);
   const [oneprdDirtyFiles, setOneprdDirtyFiles] = useState<Set<string>>(() => new Set());
   const handleOneprdDirtyChange = useCallback((fileName: string, dirty: boolean) => {
     setOneprdDirtyFiles((current) => {
@@ -1767,7 +1773,7 @@ export function FileWorkspace({
   }, [liveBrowserTabIds, pinnedBrowserTabId, browserTabs]);
 
   const visibleFiles = useMemo(
-    () => files.filter((file) => !isLiveArtifactImplementationPath(file.name)),
+    () => files.filter((file) => !isLiveArtifactImplementationPath(file.name) && !['oneprd-doc2.json', 'oneprd-canvas.json'].includes(file.name)),
     [files],
   );
 
@@ -1979,8 +1985,10 @@ export function FileWorkspace({
 
   function setPersistedActive(name: string | null) {
     const nextActive = name ?? defaultRootTab;
-    if (nextActive === activeTab) return;
+    if (!extraView && nextActive === activeTab) return;
     afterActiveManualEditSettles(() => {
+      setExtraView(null);
+      if (nextActive === activeTab) return;
       setActiveTab(nextActive);
       commitTabsState(workspaceTabsState(persistedTabs, name));
     });
@@ -2269,8 +2277,10 @@ export function FileWorkspace({
   }, [slideNavRequest]);
 
   function openFile(name: string, options?: { forcePersist?: boolean }) {
-    if (name === activeTab) return;
+    if (!extraView && name === activeTab) return;
     afterActiveManualEditSettles(() => {
+      setExtraView(null);
+      if (name === activeTab) return;
       setUploadError(null);
       // Read from the ref after the async edit flush so a concurrent tab update
       // cannot be overwritten by the activation that was waiting on it.
@@ -3262,6 +3272,10 @@ export function FileWorkspace({
       ? activeFile
       : null;
   const activeHtmlViewerFile = activeViewerFile?.kind === 'html' ? activeViewerFile : null;
+  useEffect(() => {
+    if (activeHtmlViewerFile?.name && window.innerWidth <= 720) onFocusModeChange?.(true);
+  }, [activeHtmlViewerFile?.name, onFocusModeChange]);
+
   const observedActiveFileRef = useRef<string | null>(null);
   useEffect(() => {
     const identity = activeViewerFile ? `${projectId}:${activeViewerFile.name}` : null;
@@ -4195,73 +4209,6 @@ export function FileWorkspace({
       {!initialMaterializationPending && headerActions ? (
         <div className="ws-tabs-project-actions">{headerActions}</div>
       ) : null}
-      {/* Pure portal host. Whatever file is open owns these actions and
-          portals them in; with no file open there is nothing to act on, so
-          the slot stays empty rather than rendering a permanently-disabled
-          "Version history" and a project-level Share that duplicates the
-          one on the project card. */}
-      <div
-        id={APP_CHROME_FILE_ACTIONS_ID}
-        className="ws-tabs-file-actions"
-        data-app-chrome-file-actions="true"
-        hidden={!viewerFileActive}
-      />
-    </div>
-  );
-
-  const projectTabs = (
-    <>
-      {!initialMaterializationPending && designSystemProject ? (
-        <button
-          type="button"
-          className={`ws-tab design-system-tab od-tooltip ${activeTab === DESIGN_SYSTEM_TAB ? 'active' : ''}`}
-          data-tooltip={t('dsManager.tabDesignSystem')}
-          data-tooltip-placement="bottom"
-          role="tab"
-          aria-selected={activeTab === DESIGN_SYSTEM_TAB}
-          tabIndex={0}
-          data-testid="design-system-project-tab"
-          onClick={() => setPersistedActive(DESIGN_SYSTEM_TAB)}
-          title={t('dsManager.tabDesignSystem')}
-        >
-          <span className="tab-icon" aria-hidden>
-            <Icon name="blocks" size={13} />
-          </span>
-          <span className="ws-tab-label">{t('dsManager.tabDesignSystem')}</span>
-        </button>
-      ) : null}
-      <button
-        type="button"
-        className={`ws-tab design-files-tab od-tooltip ${initialMaterializationPending || designFilesTabActive ? 'active' : ''}`}
-        data-tooltip={designFilesTabTitle}
-        data-tooltip-placement="bottom"
-        role="tab"
-        aria-selected={initialMaterializationPending || designFilesTabActive}
-        aria-label={designFilesTabTitle}
-        tabIndex={0}
-        data-testid="design-files-tab"
-        onClick={() => setPersistedActive(DESIGN_FILES_TAB)}
-        title={designFilesTabTitle}
-      >
-        <span className="tab-icon" aria-hidden>
-          {fileSyncBadge ? (
-            <FileSyncBadge state={fileSyncBadge} size={14} />
-          ) : (
-            <Icon name="grid" size={14} />
-          )}
-        </span>
-        <span className="ws-tab-label">{designFilesTabLabel}</span>
-      </button>
-      {!initialMaterializationPending && projectViews.map(({ id, label, icon: TabIcon }) => (
-        <button key={id} type="button" role="tab" aria-selected={activeTab === id}
-          className={activeTab === id ? 'ws-tab od-tooltip active' : 'ws-tab od-tooltip'}
-          data-tooltip={oneprdEditorText(locale)[label]}
-          data-tooltip-placement="bottom"
-          onClick={() => focusWorkspaceTab(id)}>
-          <span className="tab-icon" aria-hidden><TabIcon size={14} /></span>
-          <span className="ws-tab-label">{oneprdEditorText(locale)[label]}</span>
-        </button>
-      ))}
       {!initialMaterializationPending ? (
         <button
           type="button"
@@ -4289,6 +4236,83 @@ export function FileWorkspace({
           <span className="ws-tab-label">{oneprdEditorText(locale).docPreview}</span>
         </button>
       ) : null}
+      {/* Pure portal host. Whatever file is open owns these actions and
+          portals them in; with no file open there is nothing to act on, so
+          the slot stays empty rather than rendering a permanently-disabled
+          "Version history" and a project-level Share that duplicates the
+          one on the project card. */}
+      <div
+        id={APP_CHROME_FILE_ACTIONS_ID}
+        className="ws-tabs-file-actions"
+        data-app-chrome-file-actions="true"
+        hidden={!viewerFileActive}
+      />
+    </div>
+  );
+
+  const selectedTab = extraView ? null : activeTab;
+  const filesSelected = initialMaterializationPending || (!extraView && designFilesTabActive);
+  const projectTabs = (
+    <>
+      {!initialMaterializationPending && designSystemProject ? (
+        <button
+          type="button"
+          className={`ws-tab design-system-tab od-tooltip ${selectedTab === DESIGN_SYSTEM_TAB ? 'active' : ''}`}
+          data-tooltip={t('dsManager.tabDesignSystem')}
+          data-tooltip-placement="bottom"
+          role="tab"
+          aria-selected={selectedTab === DESIGN_SYSTEM_TAB}
+          tabIndex={0}
+          data-testid="design-system-project-tab"
+          onClick={() => setPersistedActive(DESIGN_SYSTEM_TAB)}
+          title={t('dsManager.tabDesignSystem')}
+        >
+          <span className="tab-icon" aria-hidden>
+            <Icon name="blocks" size={13} />
+          </span>
+          <span className="ws-tab-label">{t('dsManager.tabDesignSystem')}</span>
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className={`ws-tab design-files-tab od-tooltip ${filesSelected ? 'active' : ''}`}
+        data-tooltip={designFilesTabTitle}
+        data-tooltip-placement="bottom"
+        role="tab"
+        aria-selected={filesSelected}
+        aria-label={designFilesTabTitle}
+        tabIndex={0}
+        data-testid="design-files-tab"
+        onClick={() => setPersistedActive(DESIGN_FILES_TAB)}
+        title={designFilesTabTitle}
+      >
+        <span className="tab-icon" aria-hidden>
+          {fileSyncBadge ? (
+            <FileSyncBadge state={fileSyncBadge} size={14} />
+          ) : (
+            <Icon name="grid" size={14} />
+          )}
+        </span>
+        <span className="ws-tab-label">{designFilesTabLabel}</span>
+      </button>
+      {!initialMaterializationPending && projectViews.map(({ id, label, icon: TabIcon }) => (
+        <button key={id} type="button" role="tab" aria-selected={selectedTab === id}
+          className={selectedTab === id ? 'ws-tab od-tooltip active' : 'ws-tab od-tooltip'}
+          data-tooltip={oneprdEditorText(locale)[label]}
+          data-tooltip-placement="bottom"
+          onClick={() => focusWorkspaceTab(id)}>
+          <span className="tab-icon" aria-hidden><TabIcon size={14} /></span>
+          <span className="ws-tab-label">{oneprdEditorText(locale)[label]}</span>
+        </button>
+      ))}
+      {!initialMaterializationPending && (['canvas', 'doc'] as const).map(view => (
+        <button key={view} type="button" className={'ws-tab od-tooltip' + (extraView === view ? ' active' : '')}
+          aria-pressed={extraView === view} data-tooltip={view === 'canvas' ? '并排预览页面，连线或交给 AI 编辑' : '自由编写需求，插入可定位的原型控件'}
+          data-tooltip-placement="bottom" onClick={() => afterActiveManualEditSettles(() => setExtraView(extraView === view ? null : view))}>
+          <span className="tab-icon" aria-hidden>{view === 'canvas' ? <Icon name="grid" size={14} /> : <FileText size={14} />}</span>
+          <span className="ws-tab-label">{view === 'canvas' ? '画布2' : '文档2'}</span>
+        </button>
+      ))}
     </>
   );
 
@@ -4378,7 +4402,7 @@ export function FileWorkspace({
                   key={browserTab.id}
                   label={browserTitle}
                   title={browserUrl ? `${browserTitle}\n${browserUrl}` : browserTitle}
-                  active={activeTab === browserTab.id}
+                  active={selectedTab === browserTab.id}
                   onActivate={browserHandlers.onActivate}
                   onClose={browserHandlers.onClose}
                   kind="browser"
@@ -4434,7 +4458,7 @@ export function FileWorkspace({
                 title={!isTerminal && !isSideChat && !liveArtifact ? name + dirtyMark : undefined}
                 iconNameOverride={iconNameOverride}
                 syncBadge={tabSyncBadge}
-                active={activeTab === name}
+                active={selectedTab === name}
                 onActivate={handlers.onActivate}
                 onClose={handlers.onClose}
                 kind={kind}
@@ -4544,8 +4568,17 @@ export function FileWorkspace({
           <span>{readonlyNotice}</span>
         </div>
       ) : null}
+      <EditProvider scope={JSON.stringify([projectId, activeConversationId])}>
       <PendingSaves.Provider value={pendingSaves.current}>
       <div className="ws-body">
+        {extraView === 'doc' && <LinkedDoc key={'doc2:' + projectId} projectId={projectId} readOnly={viewerOnly}
+          onSend={onElementEdit}
+          pages={files.map(file => file.name).filter(name => /.html?$/i.test(name))} />}
+        {extraView === 'canvas' && <LiveCanvas key={'canvas2:' + projectId} projectId={projectId} query="" onSend={viewerOnly ? undefined : onElementEdit}
+          pages={files.filter(file => /\.html?$/i.test(file.name)).map(file => ({
+            path: file.name, title: file.name.replace(/\.html?$/i, ''), version: file.mtime,
+          }))}
+          onClose={() => setExtraView(null)} onOpen={openFile} />}
         {/* Banner moved into DesignFilesPanel for the Design Files tab so
             single-click preview (which keeps activeTab on DESIGN_FILES_TAB)
             no longer leaves a stale banner mounted above the preview.
@@ -4626,6 +4659,8 @@ export function FileWorkspace({
           />
         ) : projectView ? (
           <ProjectRequirements key={projectId} refreshKey={filesRefreshKey} flushPending={flushPending} projectId={projectId} projectName={projectName}
+            initialPage={liveHtmlViewerFileNames[0]}
+            onFlow={() => focusWorkspaceTab('__oneprd_flow__')}
             view={projectView.view} files={visibleFiles} dirty={oneprdDirtyFiles} viewerOnly={viewerOnly}
             onOpen={(path, view, nodeId) => {
               if (view) setEditRequest({ path, view, nodeId });
@@ -4937,6 +4972,7 @@ export function FileWorkspace({
         ) : null}
       </div>
       </PendingSaves.Provider>
+      </EditProvider>
       {!initialMaterializationPending ? <PageCreatorDialog
         open={pageCreatorOpen}
         t={t}

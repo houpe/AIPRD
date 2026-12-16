@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { Fragment, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
 import {
   addFolder,
@@ -171,6 +171,7 @@ export function ProjectFileTree({
   selectedPath = null,
   onMetaChange,
   onSelectFile,
+  renderChild,
   leading,
   embedded = false,
 }: {
@@ -180,6 +181,7 @@ export function ProjectFileTree({
   selectedPath?: string | null;
   onMetaChange?: (meta: PageMeta) => void;
   onSelectFile?: (file: ProjectTreeFile) => void;
+  renderChild?: (file: ProjectTreeFile) => ReactNode;
   leading?: ReactNode;
   embedded?: boolean;
 }) {
@@ -297,7 +299,7 @@ export function ProjectFileTree({
     setFolderDraft('');
   };
 
-  const fileItem = (file: ProjectTreeFile) => (
+  const fileButton = (file: ProjectTreeFile) => (
     <button
       key={file.path}
       type="button"
@@ -320,6 +322,17 @@ export function ProjectFileTree({
       </span>
     </button>
   );
+
+  const fileItem = (file: ProjectTreeFile) => {
+    const child = renderChild?.(file);
+    if (!child) return fileButton(file);
+    return (
+      <Fragment key={file.path}>
+        {fileButton(file)}
+        <div className="pv-folder__children" role="group" aria-label={file.title}>{child}</div>
+      </Fragment>
+    );
+  };
 
   const folderItem = (folder: ProjectTreeFolder) => {
     const key = `folder:${folder.id}`;

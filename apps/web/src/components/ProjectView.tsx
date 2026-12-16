@@ -13507,7 +13507,11 @@ export function ProjectView({
   // 只读，当前没有能力查询接口，先把提取入口关掉（见 task-4 报告）。
   const oneprdComposer = useOneprdComposer({
     projectId: project.id,
-    onFillInput: (text) => setComposerDraftSignal({ text, nonce: Date.now() }),
+    messages,
+    onFillInput: (text) => {
+      setWorkspaceFocused(false);
+      setComposerDraftSignal({ text, nonce: Date.now() });
+    },
   });
   const oneprdComposerRef = useRef(oneprdComposer);
   oneprdComposerRef.current = oneprdComposer;
@@ -15250,6 +15254,8 @@ export function ProjectView({
               designSystemPicker={(
                 <span className="project-oneprd-controls">
                   <OneprdToggle
+                    key={project.id}
+                    projectId={project.id}
                     mode={oneprdComposer.mode}
                     settings={oneprdComposer.settings}
                     onSettings={oneprdComposer.setSettings}

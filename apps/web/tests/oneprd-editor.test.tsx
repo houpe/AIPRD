@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrdBase, ProjectPrd } from '@open-design/contracts/studio';
 import { I18nProvider } from '../src/i18n';
 import { ONEPRD_EVENT } from '../src/oneprd/composer';
+import { buildDrawing, readDrawing } from '../src/oneprd/drawio-model';
+import { prdDirty } from '../src/oneprd/editor-model';
 import { OneprdEditor } from '../src/oneprd/OneprdEditor';
 import { OneprdTabs, type OneprdTab } from '../src/oneprd/OneprdTabs';
 
@@ -396,6 +398,7 @@ describe('oneprd editor', () => {
     fireEvent.click(within(first).getByText('删除'));
     expect(screen.getByText('已解除 1 个流程节点引用')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '编辑流程' }));
+    fireEvent.load(screen.getByTitle('Draw.io'));
     fireEvent.click(screen.getByRole('button', { name: /开始/ }));
     expect(screen.queryByRole('button', { name: /加一/ })).toBeNull();
     expect(screen.getByDisplayValue('开始')).toBeTruthy();
@@ -683,6 +686,57 @@ describe('oneprd editor', () => {
     expect(String(exported?.init?.body)).toContain('"versionId":"v1"');
   });
 
+  it('Draw.io 往返保留样式、规则、分支条件和其它画布，AI 增改沿用手动位置', () => {
+    const original = prd({ nodes: [
+      { id: '0', label: '开始 <申请>', ruleIds: ['r1'], offset: { x: 20, y: 10 } },
+      { id: '1', label: '结束', ruleIds: [] },
+    ], edges: [{ from: '0', to: '1', label: '金额 < 500' }] });
+    const xml = '<mxfile><diagram>' + buildDrawing(original) + '</diagram><diagram name="附图"/></mxfile>';
+    const saved = readDrawing(original, xml);
+    expect(saved.nodes[0]).toEqual({ id: '0', label: '开始 <申请>', ruleIds: ['r1'] });
+    expect(saved.edges).toEqual(original.edges);
+    const styled = readDrawing(saved, xml.replace('rounded=1', 'fillColor=red'));
+    expect(prdDirty(styled, saved)).toBe(true);
+    const updated = buildDrawing({ ...styled, nodes: [
+      { ...styled.nodes[0]!, label: '提交' }, styled.nodes[1]!, { id: 'new', label: '复核', ruleIds: [] },
+    ] });
+    for (const value of ['提交', '复核', 'fillColor=red', 'x="44"', '附图']) expect(updated).toContain(value);
+    expect(readDrawing(styled, updated).edges).toEqual(original.edges);
+  });
+
+  it('Draw.io 移动后自动保存，忽略其他窗口，切回保留图稿和关联', async () => {
+    mount();
+    openDoc();
+    await screen.findByDisplayValue('加一');
+    fireEvent.click(screen.getByRole('button', { name: '编辑流程' }));
+    const frame = screen.getByTitle('Draw.io') as HTMLIFrameElement;
+    const child = frame.contentWindow!;
+    const send = vi.spyOn(child, 'postMessage');
+    const emit = (event: string, xml?: string, origin = location.origin) => {
+      fireEvent(window, new MessageEvent('message', { source: child, origin, data: JSON.stringify({ event, xml }) }));
+    };
+    emit('init', '', 'https://other.invalid');
+    expect(send).not.toHaveBeenCalled();
+    emit('init');
+    const load = JSON.parse(send.mock.calls[0]![0] as string);
+    expect(load).toMatchObject({ action: 'load', autosave: 1 });
+    expect(load.xml).toContain('开始');
+    emit('load');
+    const xml = load.xml.replace('x="24"', 'x="119"');
+    emit('autosave', xml);
+    await waitFor(() => expect(calls.some(call => call.init?.method === 'POST')).toBe(true), { timeout: 2000 });
+    const saved = JSON.parse(String(calls.find(call => call.init?.method === 'POST')?.init?.body)).oneprd;
+    expect(saved.drawio).toContain('x="119"');
+    expect(saved.nodes[0].ruleIds).toEqual(['r1']);
+    expect(send).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '编辑章节' }));
+    fireEvent.click(screen.getByRole('button', { name: '编辑流程' }));
+    const reopened = (screen.getByTitle('Draw.io') as HTMLIFrameElement).contentWindow!;
+    const reload = vi.spyOn(reopened, 'postMessage');
+    fireEvent(window, new MessageEvent('message', { source: reopened, origin: location.origin, data: '{"event":"init"}' }));
+    expect(JSON.parse(reload.mock.calls[0]![0] as string).xml).toContain('x="119"');
+  });
+
   it('删除流程节点会连带清掉与它相连的连线', async () => {
     respond = (url, init) => {
       if (url.endsWith('/versions')) {
@@ -707,6 +761,7 @@ describe('oneprd editor', () => {
     openDoc();
     await screen.findByDisplayValue('加一');
     fireEvent.click(screen.getByRole('button', { name: '编辑流程' }));
+    fireEvent.load(screen.getByTitle('Draw.io'));
     fireEvent.click(screen.getByRole('button', { name: /开始/ }));
     expect(screen.getByDisplayValue('开始')).toBeTruthy();
     expect(screen.getByText('下一步')).toBeTruthy();
@@ -976,6 +1031,7 @@ describe('oneprd editor', () => {
     await screen.findByDisplayValue('加一');
     const row = screen.getByDisplayValue('加一').closest('li') as HTMLElement;
     fireEvent.click(within(row).getByText('流程'));
+    fireEvent.load(screen.getByTitle('Draw.io'));
     expect(screen.getByRole('button', { name: '编辑流程' }).getAttribute('aria-pressed')).toBe('true');
     expect(await screen.findByDisplayValue('开始')).toBeTruthy();
   });
@@ -1094,6 +1150,7 @@ describe('流程图与标注增强', () => {
     openDoc();
     await screen.findByDisplayValue('加一');
     fireEvent.click(screen.getByRole('button', { name: '编辑流程' }));
+    fireEvent.load(screen.getByTitle('Draw.io'));
   };
 
   it('选中分支插入一步，保留原条件，撤销、重做整次操作', async () => {
@@ -1121,6 +1178,7 @@ describe('流程图与标注增强', () => {
     fireEvent.pointerUp(window, { clientX: 110, clientY: 10 });
     fireEvent.click(screen.getByRole('button', { name: '编辑章节' }));
     fireEvent.click(screen.getByRole('button', { name: '编辑流程' }));
+    fireEvent.load(screen.getByTitle('Draw.io'));
     expect(parseFloat(document.querySelector<HTMLElement>('[data-node="n5"]')!.style.left)).toBeGreaterThan(left + 50);
   });
 
@@ -1237,6 +1295,21 @@ describe('PRD 文档章节与工具条', () => {
       const body = JSON.parse(String(post!.init!.body)) as { oneprd: ProjectPrd };
       expect(body.oneprd.risks).toBe('新增风险');
     });
+  });
+
+  it('单页文档收起空章节，点击目录后可以直接写作', async () => {
+    respond = (url, init) => url.includes('/versions/v1')
+      ? ok({ version: version('v1', 1), oneprd: prd({ risks: '' }) }) : defaultRespond(url, init);
+    mount();
+    openDoc();
+    await screen.findByDisplayValue('加一');
+    expect(screen.queryByRole('textbox', { name: '风险' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '风险' }));
+    const input = screen.getByRole('textbox', { name: '风险' });
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: '重复提交' } });
+    fireEvent.blur(input);
+    expect(screen.getByDisplayValue('重复提交')).toBeTruthy();
   });
 
   it('文档工具条的预览按钮在新标签打开项目预览页', async () => {

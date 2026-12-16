@@ -22,7 +22,6 @@ import { ShareFeedbackToast } from './share/ShareFeedbackToast';
 import { TopStackedToast } from './share/TopStackedToast';
 import { SharePanelHeader } from './share/SharePanelHeader';
 import { ShareMoreMenu } from './share/ShareMoreMenu';
-import shareEntryStyles from './share/ShareEntry.module.css';
 import { AnchoredMenuShell } from './chat/AnchoredMenuShell';
 import { createPortal, flushSync } from 'react-dom';
 import { Button, Input, Select } from '@open-design/components';
@@ -296,6 +295,10 @@ import { HandoffButton } from './HandoffButton';
 import { SocialShareGrid } from './SocialShareGrid';
 import { Toast } from './Toast';
 import { OneprdEditor } from '../oneprd/OneprdEditor';
+import { DesignEditor } from '../oneprd/DesignEditor';
+import { designScope, freezeDesign, type Design } from '../oneprd/design-store';
+import { designSource, type DesignEdit } from '../oneprd/design-source';
+import { dispatchOneprd } from '../oneprd/composer';
 import { Sparkles } from 'lucide-react';
 import { OneprdTabs, type OneprdTab } from '../oneprd/OneprdTabs';
 import { prdDeliveryText } from '../oneprd/PrdDelivery.i18n';
@@ -350,9 +353,11 @@ import type {
   PreviewCommentTarget,
 } from '../types';
 import { ManualEditPanel, emptyManualEditDraft, type ManualEditDraft } from './ManualEditPanel';
+import { ManualEditTextToolbar } from './ManualEditTextToolbar';
 import {
   applyManualEditPatch,
   isManualEditFullHtmlDocument,
+  isRuntimeTarget,
   readManualEditAttributes,
   readManualEditFields,
   readManualEditOuterHtml,
@@ -1570,7 +1575,7 @@ function manualEditHoverIconStyle(
   const targetRight = (target.rect.x + target.rect.width) * scale;
   const left = Math.max(
     inset,
-    Math.min(targetRight - iconSize - inset, canvasWidth - iconSize - inset),
+    Math.min(targetRight + inset, canvasWidth - iconSize - inset),
   );
   const top = Math.max(
     inset,
@@ -8782,6 +8787,7 @@ function HtmlViewer({
   const [manualEditMode, setManualEditModeRaw] = useState(false);
   const oneprdOpen = mode === 'preview' && !viewerOnly && !boardMode && !inspectMode && !drawOverlayOpen && !manualEditMode;
   const editingAi = oneprdOpen && aiEdit;
+  const designing = oneprdOpen && !editingAi && oneprdView === 'design';
   const manualEditLiveStylesRef = useRef<Map<string, {
     styles: Partial<ManualEditStyles>;
     version: number;
@@ -9424,6 +9430,8 @@ function HtmlViewer({
   }, []);
   const [manualEditTargets, setManualEditTargets] = useState<ManualEditTarget[]>([]);
   const [selectedManualEditTarget, setSelectedManualEditTarget] = useState<ManualEditTarget | null>(null);
+  const [manualSurface, setManualSurface] = useState<'selected' | 'toolbar' | 'panel'>('selected');
+  const styleWrite = useRef<Promise<boolean> | null>(null);
   const [manualEditHoverTarget, setManualEditHoverTarget] = useState<ManualEditTarget | null>(null);
   const [manualEditPageStylesOpen, setManualEditPageStylesOpen] = useState(false);
   const [manualEditPanelPosition, setManualEditPanelPosition] = useState<{ left: number; top: number } | null>(null);
@@ -10014,6 +10022,8 @@ function HtmlViewer({
    */
   const [menuAnchorId, setMenuAnchorId] = useState<string | null>(null);
   const toolbarMenuAnchorId = useId();
+  const [fileMenu, setFileMenu] = useState<'more' | 'handoff' | null>(null);
+  useDismissOnOutsideInteraction(fileMenu !== null, shareRef, () => setFileMenu(null));
   const [menuOrigin, setMenuOrigin] = useState<'toolbar' | 'artifact-card'>('toolbar');
   /*
    * 稳定身份 —— 这个回调会进 `AnchoredMenuShell` 里那条 effect 的依赖数组。
@@ -10061,6 +10071,7 @@ function HtmlViewer({
     setShareAccessMenuOpen(false);
     setShareAccessConfirm(null);
     setToolbarMoreOpen(false);
+    setFileMenu(null);
     setVersionModalOpen(false);
     setExportReadyNudge(false);
     setTemplateModalOpen(false);
@@ -10765,7 +10776,8 @@ function HtmlViewer({
   // 退出 AI 点选时只关闭交互，复用当前文档，避免发送后切回尚未加载的 URL。
   // 文件更新或手动刷新后重新选择预览方式。需要独立源的页面仍回到 powered 预览。
   const keepAiPreview = !needsPowered && aiRevision === nextPreviewContentWidthCacheKey;
-  const oneprdBridge = oneprdOpen && (editingAi || keepAiPreview || annotating || oneprdCount > 0);
+  const quickEdit = !needsPowered && !effectiveDeck && !passiveLargeHtmlPreview && onElementEdit;
+  const oneprdBridge = oneprdOpen && (!!quickEdit || editingAi || keepAiPreview || annotating || oneprdCount > 0);
   const previewBridgeQuery = useMemo(() => {
     const query = [BASE_PREVIEW_BRIDGE_QUERY];
     // Preserve the old URL-load behavior for ordinary passive documents. Only
@@ -13370,7 +13382,15 @@ function HtmlViewer({
       }
       if (data.type === 'od-edit-select') {
         setManualEditHoverTarget(null);
-        void selectManualEditTarget(data.target);
+        void selectManualEditTarget(data.target, data.mode);
+        return;
+      }
+      if (data.type === 'od-edit-rect') {
+        setSelectedManualEditTarget(current => current?.id === data.id ? { ...current, rect: data.rect } : current);
+        return;
+      }
+      if (data.type === 'od-edit-dismiss' || (data.type === 'od-edit-background' && manualSurface === 'toolbar' && selectedManualEditTargetIdRef.current)) {
+        void dismissManualEditPanel();
         return;
       }
       if (data.type === 'od-edit-hover') {
@@ -13476,7 +13496,7 @@ function HtmlViewer({
     }
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [isRetainedPreviewIframeSource, manualEditMode, source, workspaceActive]);
+  }, [isRetainedPreviewIframeSource, manualEditMode, manualSurface, source, workspaceActive]);
 
   function nextManualEditPreviewVersion(): number {
     manualEditPreviewVersionRef.current += 1;
@@ -13493,7 +13513,7 @@ function HtmlViewer({
     savedStyles: Partial<ManualEditStyles>,
     savedSource: string,
   ) {
-    if (id !== '__body__' && !readManualEditOuterHtml(savedSource, id)) {
+    if (id !== '__body__' && !isRuntimeTarget(id) && !readManualEditOuterHtml(savedSource, id)) {
       setManualEditError('The selected target no longer exists in the saved source. Refreshing the preview.');
       setSelectedManualEditTarget(null);
       setManualEditFrozenSource(null);
@@ -13554,14 +13574,27 @@ function HtmlViewer({
     previewStyleToIframe(id, styles, version);
   }
 
+  function changeToolbarStyle(styles: Partial<ManualEditStyles>) {
+    if (!selectedManualEditTarget) return;
+    setManualEditDraft(current => ({ ...current, styles: { ...current.styles, ...styles } }));
+    void handleManualEditStyleChange(selectedManualEditTarget.id, styles, manualLabel);
+    clearManualEditStyleTimer();
+    manualEditStyleTimerRef.current = setTimeout(() => void flushManualEditStyleSave(), 300);
+  }
+
   async function flushManualEditStyleSave(): Promise<boolean> {
+    clearManualEditStyleTimer();
+    if (styleWrite.current && !(await styleWrite.current)) return false;
+    if (manualEditTextCommitInFlightRef.current && !(await manualEditTextCommitInFlightRef.current)) return false;
     const pending = manualEditPendingStyleRef.current;
     if (!pending) return true;
     if (manualEditSavingRef.current) return false;
-    const ok = await applyManualEdit(
+    styleWrite.current = applyManualEdit(
       { id: pending.id, kind: 'set-style', styles: pending.styles },
       pending.label,
     );
+    const ok = await styleWrite.current;
+    styleWrite.current = null;
     // Keep the exact failed snapshot for retry. If another style change landed
     // while this save was in flight, it has already replaced/extended the ref
     // and must likewise remain pending.
@@ -13821,7 +13854,12 @@ function HtmlViewer({
     if (win) win.postMessage({ type: 'od-edit-hover-reset' }, '*');
   }
 
-  async function selectManualEditTarget(target: ManualEditTarget) {
+  async function selectManualEditTarget(target: ManualEditTarget, surface: typeof manualSurface = 'panel') {
+    if (manualSurface === 'toolbar' && selectedManualEditTargetIdRef.current) {
+      if (manualEditTextCommitInFlightRef.current && !(await manualEditTextCommitInFlightRef.current)) return;
+      if (manualEditPendingStyleRef.current && !(await flushManualEditStyleSave())) return;
+    }
+    setManualSurface(surface);
     setManualEditPageStylesOpen(false);
     if (manualEditPendingStyleRef.current?.id !== target.id) cancelManualEditStyleDraft();
     const base = sourceRef.current ?? '';
@@ -13871,10 +13909,10 @@ function HtmlViewer({
   // only collapse the panel and keep the user in edit mode — exiting edit is
   // the toolbar toggle's job. Dismiss flushes any in-flight tweak first so
   // nothing is lost; cancel reverts the in-flight unsaved tweak instead.
-  async function dismissManualEditPanel() {
+  async function dismissManualEditPanel(cancelText = false) {
     // Closing the panel must not swallow a failed text commit: keep it open
     // with the error if the pending edit could not be saved.
-    if (!(await settlePendingManualEditCommit())) {
+    if (!(await settlePendingManualEditCommit(!cancelText))) {
       return;
     }
     const ok = await flushManualEditStyleSave();
@@ -13953,7 +13991,7 @@ function HtmlViewer({
       liveDocumentMatchesSavedSource = savedText !== undefined
         && previewTextToIframe(patch.id, savedText);
     } else if (patch.kind === 'set-style') {
-      const targetStillExists = patch.id === '__body__'
+      const targetStillExists = patch.id === '__body__' || isRuntimeTarget(patch.id)
         || Boolean(readManualEditOuterHtml(savedSource, patch.id));
       const livePreview = manualEditLiveStylesRef.current.get(patch.id);
       liveDocumentMatchesSavedSource = targetStillExists
@@ -14040,6 +14078,12 @@ function HtmlViewer({
   }
 
   async function applyManualEdit(patch: ManualEditPatch, label: string): Promise<boolean> {
+    if (patch.kind === 'set-text') {
+      if (styleWrite.current && !(await styleWrite.current)) return false;
+      if (patch.id.startsWith('live:') && manualEditSelectionDraftRef.current?.id === patch.id) {
+        patch = { ...patch, original: manualEditSelectionDraftRef.current.draft.text };
+      }
+    }
     const startedAt = performance.now();
     let resultTracked = false;
     const finish = (
@@ -14119,6 +14163,9 @@ function HtmlViewer({
       setManualEditUndone([]);
       setManualEditDraft((current) => ({ ...current, fullSource: result.source }));
       if (patch.kind === 'set-text') {
+        if (patch.id.startsWith('live:') && manualEditSelectionDraftRef.current?.id === patch.id) {
+          manualEditSelectionDraftRef.current.draft = { ...manualEditSelectionDraftRef.current.draft, text: patch.value };
+        }
         setSelectedManualEditTarget((current) => current?.id === patch.id
           ? { ...current, text: patch.value, fields: { ...current.fields, text: patch.value } }
           : current);
@@ -14176,6 +14223,34 @@ function HtmlViewer({
       manualEditSavingRef.current = false;
       setManualEditSaving(false);
     }
+  }
+
+  async function syncDesign(draft: Design, edits: DesignEdit[]) {
+    if (viewerOnly || !manualEditEntryAllowed || liveHtml !== undefined) throw new Error('unavailable');
+    if (!draft.base) throw new Error('source-changed');
+    const next = designSource(draft.base, edits);
+    const parentVersionId = await resolveManualEditParentVersionId(sourceRef.current ?? '');
+    const current = await fetchProjectFileText(projectId, file.name, {
+      cache: 'no-store', cacheBustKey: Date.now(), workspaceContext,
+    });
+    if (current === null) throw new Error('read-failed');
+    if (current !== next) {
+      if (previewSourceFingerprint(current) !== draft.source) throw new Error('source-changed');
+      const saved = await writeProjectTextFileDetailed(projectId, file.name, next, {
+        artifactManifest: file.artifactManifest,
+        versionSource: 'manual',
+        versionLabel: locale.startsWith('zh') ? '设计稿修改' : 'Design edit',
+        parentVersionId,
+      }, workspaceContext);
+      if (!saved.ok) throw new Error(saved.message);
+    }
+    sourceRef.current = next;
+    setSource(next);
+    setInlinedSource(null);
+    setReloadKey(key => key + 1);
+    dispatchOneprd('refresh', { projectId, path: file.name });
+    void onFileSaved?.();
+    return previewSourceFingerprint(next);
   }
 
   async function confirmManualEditHistorySource(expectedSource: string, message: string): Promise<boolean> {
@@ -16116,6 +16191,7 @@ function HtmlViewer({
     tab: 'share' | 'export',
     sourceLabel: 'share_dropdown' | 'download_dropdown',
   ) => {
+    setFileMenu(null);
     fireArtifactHeaderClick(sourceLabel);
     setExportReadyNudge(false);
     markExportReadyNudgeSeen(projectId, file.name);
@@ -16934,7 +17010,39 @@ function HtmlViewer({
   const manualEditPageCardActive =
     manualEditMode && !selectedManualEditTarget && manualEditPageStylesOpen;
   const manualEditPanelActive =
-    manualEditMode && (!!selectedManualEditTarget || manualEditPageCardActive);
+    manualEditMode && ((!!selectedManualEditTarget && manualSurface === 'panel') || manualEditPageCardActive);
+  const manualToolbar = manualEditMode && selectedManualEditTarget && manualSurface === 'toolbar' ? (
+    <ManualEditTextToolbar
+      key={selectedManualEditTarget.id}
+      target={selectedManualEditTarget}
+      styles={manualEditDraft.styles}
+      scale={overlayPreviewScale}
+      busy={manualEditSaving}
+      error={manualEditError}
+      onStyle={changeToolbarStyle}
+      onFill={async value => {
+        if (!(await settlePendingManualEditCommit(false)) || !(await flushManualEditStyleSave())) return;
+        await applyManualEdit({ kind: 'set-text', id: selectedManualEditTarget.id, value }, t('manualEdit.applyContent'));
+      }}
+      onAI={onElementEdit && !viewerOnly ? async request => {
+        if (!(await settlePendingManualEditCommit()) || !(await flushManualEditStyleSave())) return false;
+        const { id, tagName, text } = selectedManualEditTarget;
+        const current = readManualEditFields(sourceRef.current ?? '', id).text ?? text;
+        const prompt = [
+          locale.startsWith('zh') ? '只替换指定元素的文字，保留布局、样式和交互。' : 'Replace only this element’s text. Preserve layout, styles and behavior.',
+          JSON.stringify({ file: file.name, id, tagName, text: current }), request,
+        ].join('\n');
+        const sent = await onElementEdit(prompt, false);
+        if (!sent) setManualEditError(locale.startsWith('zh') ? '发送失败，请稍后重试' : 'Could not send. Try again.');
+        else await dismissManualEditPanel();
+        return sent;
+      } : undefined}
+      onMore={async () => {
+        if (await settlePendingManualEditCommit() && await flushManualEditStyleSave()) setManualSurface('panel');
+      }}
+      onClose={cancelText => void dismissManualEditPanel(cancelText)}
+    />
+  ) : null;
   const manualEditResetAvailable = selectedManualEditTarget ? manualEditDraftDirty : false;
   const manualEditPanel = manualEditPanelActive ? (
     <ManualEditPanel
@@ -17415,43 +17523,21 @@ function HtmlViewer({
               <Icon name="panel-left" size={15} />
             </button>
           ) : null}
-          <button
-            type="button"
-            className="icon-only od-tooltip"
-            onClick={reloadHtmlPreview}
-            title={
-              t('common.close') === '閉じる'
-                ? 'プレビューを再読み込み'
-                : `${t('fileViewer.reload')} ${t('fileViewer.preview')}`
-            }
-            data-tooltip={
-              t('common.close') === '閉じる'
-                ? 'プレビューを再読み込み'
-                : `${t('fileViewer.reload')} ${t('fileViewer.preview')}`
-            }
-            data-tooltip-placement="bottom"
-            aria-label={
-              t('common.close') === '閉じる'
-                ? 'プレビューを再読み込み'
-                : `${t('fileViewer.reloadAria')} ${t('fileViewer.preview')}`
-            }
-          >
-            <Icon name="reload" size={14} />
-          </button>
           <OneprdTabs
             mode={mode}
             active={oneprdOpen && !editingAi}
             view={oneprdView}
             count={oneprdCount}
+            canDesign={!viewerOnly && !effectiveDeck}
             onView={activateOneprdTool}
           />
-          {showPreviewToolbarControls ? (
+          {showPreviewToolbarControls && !designing ? (
             <div className="viewer-toolbar-oneprd-slot" data-testid="oneprd-actions-slot">
               <div className="oneprd-actions oneprd-actions--toolbar" data-testid="oneprd-actions">
                 <div className="oneprd-action-host" ref={setPickHost} />
                 <button
                   className="oneprd-button oneprd-edit od-tooltip"
-                  data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : locale.startsWith('zh') ? '选中元素，直接修改文字和样式' : 'Select an element to edit its text and style'}
+                  data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : locale.startsWith('zh') ? '单击选中，双击编辑文字和样式' : 'Click to select, double-click to edit text and styles'}
                   data-tooltip-placement="bottom"
                   type="button"
                   data-testid="manual-edit-mode-toggle"
@@ -17465,7 +17551,9 @@ function HtmlViewer({
                 </button>
                 {onElementEdit && (
                   <button type="button" className="oneprd-button oneprd-edit od-tooltip" title={aiLabel}
-                    data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : locale.startsWith('zh') ? '选中元素，把修改要求发给 AI' : 'Select an element and send your changes to AI'}
+                    data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : quickEdit
+                      ? (locale.startsWith('zh') ? '也可在预览中按住 ⌘ / Ctrl 点击元素' : 'Or ⌘ / Ctrl + click in preview')
+                      : (locale.startsWith('zh') ? '选中元素，把修改要求发给 AI' : 'Select an element and send your changes to AI')}
                     data-tooltip-placement="bottom"
                     aria-label={aiLabel} aria-pressed={editingAi} disabled={viewerOnly} onClick={() => activateOneprdTool('ai')}>
                     <Sparkles size={14} aria-hidden /><span>{aiLabel}</span>
@@ -17517,6 +17605,29 @@ function HtmlViewer({
           ) : null}
         </div>
         <div className="viewer-toolbar-actions">
+          <button
+            type="button"
+            className="icon-only od-tooltip"
+            onClick={reloadHtmlPreview}
+            title={
+              t('common.close') === '閉じる'
+                ? 'プレビューを再読み込み'
+                : `${t('fileViewer.reload')} ${t('fileViewer.preview')}`
+            }
+            data-tooltip={
+              t('common.close') === '閉じる'
+                ? 'プレビューを再読み込み'
+                : `${t('fileViewer.reload')} ${t('fileViewer.preview')}`
+            }
+            data-tooltip-placement="bottom"
+            aria-label={
+              t('common.close') === '閉じる'
+                ? 'プレビューを再読み込み'
+                : `${t('fileViewer.reloadAria')} ${t('fileViewer.preview')}`
+            }
+          >
+            <Icon name="reload" size={14} />
+          </button>
           {showPreviewToolbarControls ? (
             <div className="viewer-toolbar-inline-actions">
               <button
@@ -17608,13 +17719,13 @@ function HtmlViewer({
             </button>
             {toolbarMoreOpen ? (
               <div className="viewer-toolbar-more-menu" role="menu">
-                {versioningAvailable ? (
+                {versioningAvailable && !rawCanShare && !rawCanDownload ? (
                   <button
                     type="button"
                     data-od-version-entry="true"
                     className="viewer-toolbar-more-item"
                     role="menuitem"
-                    disabled={source === null}
+                    disabled={source === null || viewerOnly}
                     onClick={() => {
                       fireArtifactToolbarClick('versions', 'more_menu');
                       setVersionModalOpen('more_menu');
@@ -17794,124 +17905,135 @@ function HtmlViewer({
             ? filePrimaryActions
             : null
       ))(<>
-          {showPresent ? (
-            <div className="present-wrap chrome-present-wrap">
-              <button
-                className="chrome-action chrome-action-secondary chrome-action-icon present-trigger od-tooltip"
-                aria-haspopup="menu"
-                aria-expanded={presentMenuOpen}
-                aria-label={t('fileViewer.present')}
-                data-tooltip={t('fileViewer.present')}
-                data-tooltip-placement="bottom"
-                title={t('fileViewer.present')}
-                onClick={() => {
-                  fireArtifactHeaderClick('present_dropdown');
-                  setPresentMenuOpen((v) => !v);
-                }}
-              >
-                <RemixIcon name="slideshow-3-line" size={15} />
-              </button>
-              {presentMenuOpen ? (
-                <div className="present-menu" role="menu">
-                  <button role="menuitem" onClick={() => { firePresentPopoverClick('in_this_tab'); presentInThisTab(); }}>
-                    <span className="present-icon"><RemixIcon name="eye-line" size={14} /></span>{' '}
-                    <span className="present-menu-copy">
-                      <span>{t('fileViewer.presentInTab')}</span>
-                      {effectiveDeck ? <small>{t('fileViewer.presentInTabDeckHint')}</small> : null}
-                    </span>
-                  </button>
-                  <button role="menuitem" onClick={() => { firePresentPopoverClick('fullscreen'); presentFullscreen(); }}>
-                    <span className="present-icon"><RemixIcon name="play-line" size={14} /></span>{' '}
-                    {t('fileViewer.presentFullscreen')}
-                  </button>
-                  <button role="menuitem" onClick={() => { firePresentPopoverClick('new_tab'); presentNewTab(); }}>
-                    <span className="present-icon"><RemixIcon name="share-forward-line" size={14} /></span>{' '}
-                    {t('fileViewer.presentNewTab')}
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-          {versioningAvailable && (rawCanShare || rawCanDownload) ? (
-            <button
-              type="button"
-              data-od-version-entry="true"
-              className={`chrome-action chrome-action-secondary chrome-action-icon od-tooltip${versionModalOpen ? ' is-active' : ''}`}
-              // Same disabled contract as the Share button directly below:
-              // `viewerOnly` + `viewerOnlyDisabledTitle`. A readonly shared
-              // project has no history to show a member in the first place —
-              // `.file-versions` is excluded from member mirrors, so the
-              // owner's real history never arrives — so an openable entry only
-              // ever led to an empty panel. This supersedes recvq56vFjQKfT,
-              // which had un-gated the entry on the reasoning that browsing
-              // history is a read action.
-              disabled={source === null || viewerOnly}
-              aria-label={t('fileViewer.versions.entry')}
-              aria-expanded={Boolean(versionModalOpen)}
-              data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.versions.entryFull')}
-              data-tooltip-placement="bottom"
-              title={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.versions.entryFull')}
-              onClick={() => {
-                // The version history is a floating panel now, not a modal, so
-                // the toolbar icon is a toggle: a second click dismisses it.
-                if (versionModalOpen) {
-                  setVersionModalOpen(false);
-                  return;
-                }
-                fireArtifactToolbarClick('versions', 'toolbar');
-                setVersionModalOpen('toolbar');
-              }}
-            >
-              <RemixIcon name="history-line" size={15} />
-            </button>
-          ) : null}
             <div className="chrome-file-action-menus">
-              {/* Outside-click dismissal is scoped to the Share/Export pair —
-                  the handoff split button next door must count as "outside" so
-                  opening it closes this popover (and vice versa via the
-                  handoff button's own dismiss listener). */}
-              <div className="share-menu chrome-share-menu chrome-share-menu--unified" ref={shareRef}>
-                {/* Share and Export are separate header intents again (the
-                    0.18.0 unified tabs buried Export one level deep and export
-                    reach halved); they still share one popover shell so
-                    switching between them keeps the menu anchored in place.
-                    Export keeps the leading slot; Owner C0 gives Share the
-                    dark primary treatment and Export the quiet secondary one. */}
-                {rawCanDownload ? (
+              <div className="share-menu chrome-share-menu chrome-share-menu--unified present-wrap chrome-present-wrap" ref={shareRef}>
+                <button
+                  type="button"
+                  className="chrome-action chrome-action-secondary chrome-action-icon od-tooltip"
+                  data-testid="file-more-trigger"
+                  data-artifact-anchor={toolbarMenuAnchorId}
+                  aria-label={t('nextStep.more')}
+                  aria-controls={toolbarMenuAnchorId}
+                  aria-expanded={fileMenu !== null}
+                  data-tooltip={t('nextStep.more')}
+                  data-tooltip-placement="bottom"
+                  title={t('nextStep.more')}
+                  onClick={() => {
+                    setPresentMenuOpen(false);
+                    setDeployMenuOpen(false);
+                    setFileMenu(current => current ? null : 'more');
+                  }}
+                >
+                  <RemixIcon name="more-2-line" size={16} />
+                </button>
+                <div id={toolbarMenuAnchorId} className="viewer-toolbar-more-menu chrome-file-more" role="group" aria-label={t('nextStep.more')} data-view={fileMenu}>
+                  {showPresent ? (
+                    <button
+                      type="button"
+                      className="viewer-toolbar-more-item present-trigger"
+                      aria-haspopup="menu"
+                      aria-expanded={presentMenuOpen}
+                      onClick={() => {
+                        fireArtifactHeaderClick('present_dropdown');
+                        setFileMenu(null);
+                        setPresentMenuOpen(true);
+                      }}
+                    >
+                      <RemixIcon name="slideshow-3-line" size={15} />
+                      <span>{t('fileViewer.present')}</span>
+                    </button>
+                  ) : null}
+                  {versioningAvailable && (rawCanShare || rawCanDownload) ? (
+                    <button
+                      type="button"
+                      data-od-version-entry="true"
+                      className="viewer-toolbar-more-item"
+                      disabled={source === null || viewerOnly}
+                      aria-label={t('fileViewer.versions.entry')}
+                      aria-expanded={Boolean(versionModalOpen)}
+                      title={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.versions.entryFull')}
+                      onClick={() => {
+                        setFileMenu(null);
+                        if (!versionModalOpen) fireArtifactToolbarClick('versions', 'more_menu');
+                        setVersionModalOpen(versionModalOpen ? false : 'more_menu');
+                      }}
+                    >
+                      <RemixIcon name="history-line" size={15} />
+                      <span>{t('fileViewer.versions.entryFull')}</span>
+                    </button>
+                  ) : null}
+                  {rawCanDownload ? (
+                    <button
+                      type="button"
+                      className={`viewer-toolbar-more-item chrome-action-unified od-tooltip ${exportReadyNudge ? 'export-ready-nudge' : ''}`}
+                      aria-haspopup="menu"
+                      aria-expanded={deployMenuOpen && unifiedActionTab === 'export'}
+                      aria-label={t('fileViewer.unifiedExportTab')}
+                      data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.unifiedExportTab')}
+                      disabled={viewerOnly}
+                      title={viewerOnly ? viewerOnlyDisabledTitle : undefined}
+                      onClick={openDownloadMenu}
+                    >
+                      <RemixIcon name="download-line" size={15} />
+                      <span>{t('fileViewer.unifiedExportTab')}</span>
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    className={
-                      `chrome-action chrome-action-secondary chrome-action-icon chrome-action-unified od-tooltip ${shareEntryStyles.toolbarSecondary}` +
-                      (exportReadyNudge ? ' export-ready-nudge' : '')
-                    }
-                    aria-haspopup="menu"
-                    aria-expanded={deployMenuOpen && unifiedActionTab === 'export'}
-                    aria-label={t('fileViewer.unifiedExportTab')}
-                    data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.unifiedExportTab')}
-                    data-tooltip-placement="bottom"
-                    disabled={viewerOnly}
-                    title={viewerOnly ? viewerOnlyDisabledTitle : undefined}
-                    onClick={openDownloadMenu}
-                  >
-                    <RemixIcon name="download-line" size={15} />
-                  </button>
-                ) : null}
-                  <button
-                    type="button"
-                    className={`chrome-action chrome-action-secondary chrome-action-icon chrome-action-unified od-tooltip ${shareEntryStyles.toolbar}`}
+                    className="viewer-toolbar-more-item chrome-action-unified od-tooltip"
                     aria-haspopup="menu"
                     aria-expanded={deployMenuOpen && unifiedActionTab === 'share'}
-                    data-artifact-anchor={toolbarMenuAnchorId}
                     aria-label={shareMenuLabel}
                     data-tooltip={shareHint ?? shareMenuLabel}
-                    data-tooltip-placement="bottom"
                     disabled={viewerOnly || !rawCanShare}
                     title={shareHint}
                     onClick={openShareMenu}
                   >
-                    {/* Owner C0: share the artifact card's forward-arrow glyph. */}
                     <RemixIcon name="share-forward-line" size={15} />
+                    <span>{shareMenuLabel}</span>
                   </button>
+                  {!viewerOnly && (rawCanShare || rawCanDownload) && (
+                    fileMenu === 'handoff' ? (
+                      <HandoffButton
+                        embedded
+                        onLaunched={() => setFileMenu(null)}
+                        projectId={projectId}
+                        projectKind={projectKind}
+                        projectName={projectName}
+                        projectDir={projectDir}
+                        agents={agents}
+                        artifactId={artifactId}
+                        artifactKind={handoffArtifactKind}
+                        metricsConsent={metricsConsent}
+                        installationId={installationId}
+                      />
+                    ) : (
+                      <button type="button" className="viewer-toolbar-more-item" aria-haspopup="dialog" onClick={() => setFileMenu('handoff')}>
+                        <RemixIcon name="external-link-line" size={15} />
+                        <span>{t('handoff.editorSection')}</span>
+                      </button>
+                    )
+                  )}
+                </div>
+                {presentMenuOpen ? (
+                  <div className="present-menu" role="menu">
+                    <button role="menuitem" onClick={() => { firePresentPopoverClick('in_this_tab'); presentInThisTab(); }}>
+                      <span className="present-icon"><RemixIcon name="eye-line" size={14} /></span>{' '}
+                      <span className="present-menu-copy">
+                        <span>{t('fileViewer.presentInTab')}</span>
+                        {effectiveDeck ? <small>{t('fileViewer.presentInTabDeckHint')}</small> : null}
+                      </span>
+                    </button>
+                    <button role="menuitem" onClick={() => { firePresentPopoverClick('fullscreen'); presentFullscreen(); }}>
+                      <span className="present-icon"><RemixIcon name="play-line" size={14} /></span>{' '}
+                      {t('fileViewer.presentFullscreen')}
+                    </button>
+                    <button role="menuitem" onClick={() => { firePresentPopoverClick('new_tab'); presentNewTab(); }}>
+                      <span className="present-icon"><RemixIcon name="share-forward-line" size={14} /></span>{' '}
+                      {t('fileViewer.presentNewTab')}
+                    </button>
+                  </div>
+                ) : null}
                   {afterExportGuide.noticeId !== null ? (
                     <AfterExportShareGuide
                       key={afterExportGuide.noticeId}
@@ -18167,19 +18289,6 @@ function HtmlViewer({
                   </AnchoredMenuShell>
                 ) : null}
               </div>
-              {viewerOnly || !(rawCanShare || rawCanDownload) ? null : (
-                <HandoffButton
-                  projectId={projectId}
-                  projectKind={projectKind}
-                  projectName={projectName}
-                  projectDir={projectDir}
-                  agents={agents}
-                  artifactId={artifactId}
-                  artifactKind={handoffArtifactKind}
-                  metricsConsent={metricsConsent}
-                  installationId={installationId}
-                />
-              )}
             </div>
       </>)}
       <div className="viewer-body" ref={previewBodyRef}>
@@ -18205,6 +18314,7 @@ function HtmlViewer({
             onMouseLeave={manualEditMode ? clearManualEditHover : undefined}
           >
             {manualEditPanel}
+            {manualToolbar}
             {manualEditHoverAffordance}
             {showDeckThumbnailRail && !deckThumbnailsCollapsed ? (
               <DeckThumbnailRail
@@ -18479,6 +18589,27 @@ function HtmlViewer({
                   ) : null}
                 </div>
               </div>
+              {designing && <DesignEditor
+                key={JSON.stringify([sourceAuthorizationScopeKey, projectId, file.name])}
+                scope={designScope(projectId, workspaceContext)} path={file.name}
+                source={routingHtmlSource ? previewSourceFingerprint(routingHtmlSource) : undefined}
+                original={routingHtmlSource ?? undefined} onApply={syncDesign}
+                pages={Array.from(projectFilePathSet ?? []).filter(name => /\.html?$/i.test(name))}
+                onPage={onOpenFileReplacing && (name => onOpenFileReplacing(name, file.name))}
+                onPreview={showPreview}
+                onPrompt={onElementEdit}
+                capture={async () => {
+                  const frame = iframeRef.current;
+                  const html = previewSource ?? routingHtmlSource;
+                  const state = await capturePreviewRuntimeState(frame);
+                  if (!frame || frame !== iframeRef.current || !html || !state) throw new Error('Preview unavailable');
+                  return {
+                    html: freezeDesign(html, state, srcDocBaseHref || frame.src || document.baseURI),
+                    width: frame.clientWidth, height: frame.clientHeight,
+                    source: previewSourceFingerprint(routingHtmlSource ?? html), created: Date.now(), revision: 0, changes: {},
+                  };
+                }}
+              />}
               {/* 常挂：关掉只隐藏，草稿不丢；打开文件时就能算出顶栏角标数。 */}
               <OneprdEditor
                 key={`${projectId}:${file.name}`}
@@ -18490,8 +18621,9 @@ function HtmlViewer({
                 actionsHost={oneprdActionsHost}
                 pickHost={pickHost}
                 reloadKey={reloadKey}
-                active={oneprdOpen && !editingAi}
+                active={oneprdOpen && !editingAi && !designing}
                 onElementEdit={editingAi && !viewerOnly && workspaceActive ? onElementEdit : undefined}
+                onQuickEdit={oneprdOpen && workspaceActive && oneprdView === 'rules' && quickEdit ? quickEdit : undefined}
                 view={oneprdView}
                 flowNode={oneprdRequest?.nodeId}
                 onView={setOneprdView}

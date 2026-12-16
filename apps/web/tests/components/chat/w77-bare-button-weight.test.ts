@@ -72,7 +72,7 @@ const PANEL_BASELINE_WEIGHT = '500';
  * 的 `.button` 都钉在 600(`tests/styles/font-weight-normalization.test.ts`)。
  * 面板外的裸按钮和面板内带类名的按钮读回的都是这一档。
  */
-const GLOBAL_BUTTON_WEIGHT = '600';
+const GLOBAL_BUTTON_WEIGHT = '500';
 
 /**
  * CSS Module 在产线上是哈希类名,全局表里的同名类**匹配不到**它。

@@ -119,11 +119,47 @@ describe('iframe 内桥行为', () => {
     expect(doc.querySelector('#card')!.getAttribute('data-aiprd')).toBe('hero');
   });
 
-  it.each([false, true])('图标路径与手动编辑一样选中按钮 editing=%s', (editing) => {
+  it.each([false, true])('点到图标路径时选中完整图标 editing=%s', (editing) => {
     const { win, posted } = boot('<section data-aiprd="card"><button id="buy"><svg><path /></svg></button></section>');
     send(win, { type: 'oneprd:pick', on: true, editing });
     click(win, 'path');
-    expect(posted).toContainEqual(expect.objectContaining({ anchor: '@#buy' }));
+    expect(posted).toContainEqual(expect.objectContaining({ anchor: '@#buy>svg' }));
+  });
+
+  it.each(['manual', 'ai', 'note'])('运行时图标不会退回整页 %s', mode => {
+    const { win, doc, posted } = boot('<main data-od-id="page"></main>');
+    win.eval(buildManualEditBridge(mode === 'manual').replace(/^<script[^>]*>/, '').replace(/<\/script>\s*$/, ''));
+    doc.querySelector('main')!.innerHTML = '<button><svg></svg><svg><path /></svg></button>';
+    const icon = doc.querySelector('svg:last-child')!;
+    icon.getBoundingClientRect = () => new win.DOMRect(24, 32, 12, 12);
+    if (mode !== 'manual') send(win, { type: 'oneprd:pick', on: true, editing: mode === 'ai' });
+    doc.querySelector('path')!.dispatchEvent(new win.MouseEvent(mode === 'manual' ? 'pointerover' : 'mouseover', { bubbles: true }));
+    click(win, 'path');
+    if (mode === 'manual') {
+      for (const type of ['od-edit-hover', 'od-edit-select']) {
+        expect(posted.find(message => message.type === type)?.target).toMatchObject({ tagName: 'svg', rect: { width: 12 } });
+      }
+      expect(icon.hasAttribute('data-od-edit-selected')).toBe(true);
+    } else {
+      const result = posted.find(message => message.type === (mode === 'ai' ? 'oneprd:edit' : 'oneprd:picked'))!;
+      expect(doc.querySelector(String(result.anchor).slice(1))).toBe(icon);
+      if (mode === 'ai') expect(result.html).toMatch(/^<svg/);
+    }
+    win.close();
+  });
+
+  it.each(['manual', 'ai', 'note'])('动态视图里的文字不应选中整页 %s', mode => {
+    const { win, doc, posted } = boot('<div id="view" data-od-id="path-0" data-od-runtime-id="path-0" data-od-source-path="path-0"></div>');
+    win.eval(buildManualEditBridge(mode === 'manual').replace(/^<script[^>]*>/, '').replace(/<\/script>\s*$/, ''));
+    doc.querySelector('#view')!.innerHTML = '<button><span>电话</span></button>';
+    if (mode !== 'manual') send(win, { type: 'oneprd:pick', on: true, editing: mode === 'ai' });
+    click(win, 'span');
+    if (mode === 'manual') {
+      expect(posted.find(item => item.type === 'od-edit-select')?.target).toMatchObject({ tagName: 'span', id: expect.stringMatching(/^live:/) });
+    } else {
+      expect(posted).toContainEqual(expect.objectContaining({ anchor: '@#view>button>span' }));
+    }
+    win.close();
   });
 
   it.each([false, true])('动态商品名与手动编辑共用最近的可编辑卡片 editing=%s', (editing) => {
@@ -171,6 +207,22 @@ describe('iframe 内桥行为', () => {
     expect(guide()).toBeNull();
   });
 
+  it.each(['metaKey', 'ctrlKey'])('预览快捷选取 %s 不触发原型点击，松开恢复交互', modifier => {
+    const { win, doc, posted } = boot();
+    const button = doc.querySelector('#btn')!;
+    const options = { bubbles: true, cancelable: true, [modifier]: true };
+    expect(button.dispatchEvent(new win.MouseEvent('click', options))).toBe(true);
+    send(win, { type: 'oneprd:pick', on: false, shortcut: true });
+    button.dispatchEvent(new win.MouseEvent('mousemove', options));
+    expect(button.hasAttribute('data-oneprd-hover')).toBe(true);
+    win.dispatchEvent(new win.KeyboardEvent('keyup', { key: modifier === 'metaKey' ? 'Meta' : 'Control' }));
+    expect(button.hasAttribute('data-oneprd-hover')).toBe(false);
+    expect(button.dispatchEvent(new win.MouseEvent('click', options))).toBe(false);
+    expect(posted).toContainEqual(expect.objectContaining({ type: 'oneprd:edit', anchor: '@#btn' }));
+    expect(button.hasAttribute('data-aiprd')).toBe(false);
+    expect(button.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }))).toBe(true);
+  });
+
   it('AI 编辑精确选择子元素，移除预览参数和敏感字段，不写入需求锚点', () => {
     const { win, doc, posted } = boot();
     const button = doc.querySelector('#btn')!;
@@ -178,7 +230,7 @@ describe('iframe 内桥行为', () => {
     send(win, { type: 'oneprd:pick', on: true, editing: true });
     click(win, '#btn');
     const result = readOneprdMessage(posted.find(message => message.type === 'oneprd:edit'));
-    expect(result).toEqual({ type: 'edit', anchor: '@#btn', truncated: false,
+    expect(result).toEqual({ type: 'edit', anchor: '@#btn', truncated: false, rect: expect.objectContaining({ anchor: '@#btn' }),
       html: '<button id="btn"><img src="icon.svg"><input type="password">Go</button>' });
     expect(button.hasAttribute('data-aiprd')).toBe(false);
     expect(button.innerHTML).toContain('workspaceMemberId');
@@ -258,14 +310,15 @@ describe('iframe 内桥行为', () => {
     expect(byAnchor.get('@#loose')?.deferred).toBeFalsy();
   });
 
-  it('focus 滚动到锚点', () => {
+  it.each(['start', 'center'])('定位超高要素时保留顶部，普通要素居中 %s', block => {
     const { win, doc } = boot();
-    let scrolled = false;
-    (doc.querySelector('#card') as any).scrollIntoView = () => {
-      scrolled = true;
-    };
+    const card = doc.querySelector('#card')!;
+    card.getBoundingClientRect = () => new win.DOMRect(0, 0, 200, block === 'start' ? win.innerHeight + 100 : 40);
+    let position: ScrollLogicalPosition | undefined;
+    card.scrollIntoView = options => { if (typeof options === 'object') position = options.block; };
     send(win, { type: 'oneprd:focus', anchor: 'hero' });
-    expect(scrolled).toBe(true);
+    expect(position).toBe(block);
+    win.close();
   });
 });
 

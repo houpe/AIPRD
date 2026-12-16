@@ -48,6 +48,8 @@ export interface ManualEditStyles {
   fontFamily: string;
   fontSize: string;
   fontWeight: string;
+  fontStyle: string;
+  textDecorationLine: string;
   color: string;
   textAlign: string;
   lineHeight: string;
@@ -108,7 +110,7 @@ export interface ManualEditTarget {
 }
 
 export type ManualEditPatch =
-  | { id: string; kind: 'set-text'; value: string }
+  | { id: string; kind: 'set-text'; value: string; original?: string }
   | { id: string; kind: 'set-link'; text: string; href: string }
   | { id: string; kind: 'set-image'; src: string; alt: string }
   | { id: string; kind: 'remove-element' }
@@ -134,6 +136,7 @@ export interface ManualEditTargetMessage {
 
 export interface ManualEditSelectMessage {
   type: 'od-edit-select';
+  mode?: 'selected' | 'toolbar';
   target: ManualEditTarget;
 }
 
@@ -190,6 +193,8 @@ export interface ManualEditDragCommitMessage {
 }
 
 export type ManualEditBridgeMessage =
+  | { type: 'od-edit-rect'; id: string; rect: ManualEditRect }
+  | { type: 'od-edit-dismiss' }
   | ManualEditTargetMessage
   | ManualEditSelectMessage
   | ManualEditHoverMessage
@@ -202,7 +207,7 @@ export type ManualEditBridgeMessage =
   | ManualEditDragCommitMessage;
 
 export const MANUAL_EDIT_STYLE_PROPS: readonly (keyof ManualEditStyles)[] = [
-  'fontFamily', 'fontSize', 'fontWeight', 'color', 'textAlign', 'lineHeight', 'letterSpacing',
+  'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'textDecorationLine', 'color', 'textAlign', 'lineHeight', 'letterSpacing',
   'width', 'height', 'minHeight',
   'gap', 'flexDirection', 'justifyContent', 'alignItems',
   'backgroundColor', 'opacity',

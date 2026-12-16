@@ -122,6 +122,7 @@ interface Props {
   metricsConsent?: boolean;
   installationId?: string | null;
   embedded?: boolean;
+  onLaunched?: () => void;
   // Optional fallback "always open in OS file manager" — falls back to the
   // existing shell.openPath bridge in case the daemon catalogue is empty
   // (highly unlikely on macOS / Win / Linux but harmless to support).
@@ -341,6 +342,7 @@ export function HandoffButton({
   artifactId,
   artifactKind,
   embedded = false,
+  onLaunched,
   onRequestRevealInFinder,
 }: Props) {
   const t = useT();
@@ -464,6 +466,7 @@ export function HandoffButton({
     try {
       await openProjectInEditor(projectId, editor.id, workspaceContext);
       setOpen(false);
+      onLaunched?.();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg);
@@ -578,7 +581,7 @@ export function HandoffButton({
   }
 
   if (!loaded) {
-    return null;
+    return embedded ? <span className="viewer-toolbar-more-item" role="status">{t('common.loading')}</span> : null;
   }
 
   // No available editors — render a Finder/Explorer/File-Manager single-button
@@ -616,6 +619,7 @@ export function HandoffButton({
             setError(null);
             setBusy(fallbackId);
             void openProjectInEditor(projectId, fallbackId, workspaceContext)
+              .then(() => onLaunched?.())
               .catch((err) => {
                 setError(err instanceof Error ? err.message : String(err));
                 onRequestRevealInFinder?.();

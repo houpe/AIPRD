@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FileWorkspace } from '../../src/components/FileWorkspace';
-import { writeProjectTextFile } from '../../src/providers/registry';
+import { fetchProjectFileText, writeProjectTextFile } from '../../src/providers/registry';
 import { navigate } from '../../src/router';
 import type { OpenTabsState, ProjectFile } from '../../src/types';
 
@@ -83,17 +83,50 @@ afterEach(() => {
 });
 
 describe('FileWorkspace onePRD 草稿退出保护', () => {
+  it('从工作台进入画布2，点击原标签可以返回页面', async () => {
+    vi.mocked(fetchProjectFileText).mockResolvedValueOnce('<button>提交</button>');
+    renderWorkspace(single('index.html'));
+    fireEvent.click(await screen.findByRole('button', { name: '画布2' }));
+    const canvas = await screen.findByRole('region', { name: '画布2' });
+    await waitFor(() => expect(canvas.querySelector('iframe[title="index.html"]')).toBeTruthy());
+    const tab = screen.getByRole('tab', { name: /index\.html/ });
+    expect(tab.getAttribute('aria-selected')).toBe('false');
+    fireEvent.click(tab);
+    expect(screen.queryByRole('region', { name: '画布2' })).toBeNull();
+    expect(tab.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('从 PRD 和流程图打开画布2、文档2 时只挂载一个视图', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/pages') ? Response.json({ pages: [] }) : new Response(null, { status: 404 })));
+    vi.mocked(fetchProjectFileText).mockResolvedValue('<button>提交</button>');
+    const errors = vi.spyOn(console, 'error');
+    try {
+      renderWorkspace(single('index.html'));
+      for (const name of [/PRD/, /流程图|Flow/]) {
+        fireEvent.click(await screen.findByRole('tab', { name }));
+        fireEvent.click(screen.getByRole('button', { name: '画布2' }));
+        await waitFor(() => expect(document.querySelectorAll('.live-board iframe')).toHaveLength(1));
+        fireEvent.click(screen.getByRole('button', { name: '文档2' }));
+        expect(screen.queryByRole('region', { name: '画布2' })).toBeNull();
+        expect(screen.getAllByRole('region', { name: '文档2' })).toHaveLength(1);
+      }
+      expect(errors.mock.calls.some(call => String(call[0]).includes('same key'))).toBe(false);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it('无标题文档切到流程图前自动保存正文', async () => {
     const confirm = vi.fn(() => false);
     vi.stubGlobal('confirm', confirm);
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.endsWith('/pages') ? { pages: [] } : [])));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/pages') ? Response.json({ pages: [] }) : new Response(null, { status: 404 })));
     vi.mocked(writeProjectTextFile).mockResolvedValueOnce(file('oneprd-documents.json'));
     renderWorkspace(single('index.html'));
     fireEvent.click(await screen.findByRole('tab', { name: /PRD/ }));
     const create = await screen.findByRole('button', { name: /新建文档|New document/ });
     await waitFor(() => expect(create.hasAttribute('disabled')).toBe(false));
     fireEvent.click(create);
-    fireEvent.change(screen.getByPlaceholderText('Markdown'), { target: { value: '待保存内容' } });
+    fireEvent.change(await screen.findByPlaceholderText('Markdown'), { target: { value: '待保存内容' } });
     const flow = screen.getByRole('tab', { name: /流程图|Flow/ });
     fireEvent.click(flow);
     await waitFor(() => expect(screen.queryByPlaceholderText('Markdown')).toBeNull());

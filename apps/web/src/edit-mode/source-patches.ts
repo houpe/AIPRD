@@ -1,9 +1,11 @@
+import { inlineLabel } from './inline-label';
 import { emptyManualEditStyles, MANUAL_EDIT_STYLE_PROPS, type ManualEditFields, type ManualEditPatch, type ManualEditStyles } from './types';
 
 const MANUAL_EDIT_RUNTIME_OVERRIDES_ID = 'od-manual-edit-runtime-overrides';
 const MANUAL_EDIT_RUNTIME_APPLY_ID = 'od-manual-edit-runtime-apply';
 const RUNTIME_OVERRIDE_APPLIER_SOURCE = `
 (function () {
+  var inlineLabel = ${inlineLabel.toString()};
   function readOverrides() {
     var node = document.getElementById('od-manual-edit-runtime-overrides');
     if (!node) return {};
@@ -26,6 +28,12 @@ const RUNTIME_OVERRIDE_APPLIER_SOURCE = `
   }
   function applyAll() {
     var data = readOverrides();
+    Object.keys(data.live || {}).forEach(function (id) {
+      var el = document.querySelector(id.slice(5));
+      var entry = data.live[id];
+      if (!el || el.isContentEditable || el.hasAttribute('data-od-editing') || inlineLabel(el) !== entry.original) return;
+      if (entry.original !== entry.value) inlineLabel(el, entry.value);
+    });
     Object.keys(data.text || {}).forEach(function (id) {
       var el = byId(id);
       var value = textValue(data.text[id]);
@@ -91,6 +99,7 @@ const RUNTIME_OVERRIDE_APPLIER_SOURCE = `
   }
 })();`;
 interface RuntimeContentOverrides {
+  live?: Record<string, { original: string; value: string }>;
   text?: Record<string, string>;
   links?: Record<string, { text: string; href: string }>;
   images?: Record<string, { src: string; alt: string }>;
@@ -119,6 +128,26 @@ export function applyManualEditPatch(source: string, patch: ManualEditPatch): Ma
       : { ok: false, source, error: `Token not found: ${patch.token}` };
   }
 
+  if (patch.kind === 'set-text' && isRuntimeTarget(patch.id) && patch.id.startsWith('live:') && patch.original != null) {
+    const overrides = readRuntimeContentOverrides(doc);
+    const live = overrides.live ??= {};
+    const previous = live[patch.id];
+    if (previous && previous.value !== patch.original) return { ok: false, source, error: 'Target text changed.' };
+    live[patch.id] = { original: previous?.original ?? patch.original, value: patch.value };
+    writeRuntimeContentOverrides(doc, overrides);
+    return { ok: true, source: serializeSource(doc, source) };
+  }
+  if (isRuntimeTarget(patch.id) && (patch.kind === 'set-style' || patch.kind === 'remove-element')) {
+    const rule = runtimeRule(doc, patch.id);
+    const styles = patch.kind === 'set-style' ? patch.styles : { display: 'none' };
+    for (const key of MANUAL_EDIT_STYLE_PROPS) {
+      const value = styles[key];
+      if (typeof value === 'string') rule.style.setProperty(camelToKebab(key), value.trim(), 'important');
+    }
+    rule.node.textContent = patch.id.slice(5) + ' { ' + rule.style.cssText.replaceAll('<', '\\3c ') + ' }';
+    doc.head.appendChild(rule.node);
+    return { ok: true, source: serializeSource(doc, source) };
+  }
   const el = findEditableElement(doc, patch.id);
   if (!el) {
     const dynamic = applyDynamicBrandKitPatch(doc, patch);
@@ -128,14 +157,12 @@ export function applyManualEditPatch(source: string, patch: ManualEditPatch): Ma
   }
 
   if (patch.kind === 'set-text') {
-    if (hasElementChildren(el)) {
+    if (inlineLabel(el, patch.value) === null) {
       const soleText = findSoleMeaningfulTextNode(el);
       if (!soleText) {
         return { ok: false, source, error: 'This element contains nested markup. Use the HTML tab instead.' };
       }
       soleText.nodeValue = patch.value;
-    } else {
-      el.textContent = patch.value;
     }
   } else if (patch.kind === 'set-link') {
     if (hasElementChildren(el)) {
@@ -186,12 +213,16 @@ export function applyManualEditPatch(source: string, patch: ManualEditPatch): Ma
 
 export function readManualEditFields(source: string, id: string): ManualEditFields {
   const doc = parseSource(source);
+  if (doc && isRuntimeTarget(id)) {
+    const entry = readRuntimeContentOverrides(doc).live?.[id];
+    return entry ? { text: entry.value } : {};
+  }
   const el = doc ? findEditableElement(doc, id) : null;
   if (!el) return {};
   const kind = inferKind(el);
   if (kind === 'link') {
     return {
-      text: el.textContent?.trim() ?? '',
+      text: inlineLabel(el) ?? el.textContent?.trim() ?? '',
       href: el.getAttribute('href') ?? '',
     };
   }
@@ -201,12 +232,25 @@ export function readManualEditFields(source: string, id: string): ManualEditFiel
       alt: el.getAttribute('alt') ?? '',
     };
   }
-  return { text: el.textContent?.trim() ?? '' };
+  return { text: inlineLabel(el) ?? el.textContent?.trim() ?? '' };
+}
+
+export function isRuntimeTarget(id: string) {
+  return /^(?:icon|live):body(?:>[a-z][\w-]*:nth-of-type\([1-9]\d*\))+$/.test(id);
+}
+
+function runtimeRule(doc: Document, id: string) {
+  const node = doc.querySelector<HTMLStyleElement>(`style[data-od-runtime-style="${id}"]`) ?? doc.createElement('style');
+  node.setAttribute('data-od-runtime-style', id);
+  const style = doc.createElement('div').style;
+  if (node.textContent) style.cssText = node.textContent.slice(node.textContent.indexOf('{') + 1, -1);
+  return { node, style };
 }
 
 export function readManualEditStyles(source: string, id: string): ManualEditStyles {
   const doc = parseSource(source);
-  const el = doc ? findEditableElement(doc, id) : null;
+  if (!doc) return emptyManualEditStyles();
+  const el = isRuntimeTarget(id) ? runtimeRule(doc, id) : findEditableElement(doc, id);
   if (!el) return emptyManualEditStyles();
   const style = (el as HTMLElement).style;
   return MANUAL_EDIT_STYLE_PROPS.reduce<ManualEditStyles>((acc, key) => {
@@ -501,6 +545,7 @@ function writeRuntimeContentOverrides(doc: Document, overrides: RuntimeContentOv
 
 function pruneRuntimeContentOverrides(overrides: RuntimeContentOverrides): RuntimeContentOverrides {
   const next: RuntimeContentOverrides = {};
+  if (overrides.live) next.live = overrides.live;
   if (overrides.text && Object.keys(overrides.text).length > 0) next.text = overrides.text;
   if (overrides.links && Object.keys(overrides.links).length > 0) next.links = overrides.links;
   if (overrides.images && Object.keys(overrides.images).length > 0) next.images = overrides.images;
@@ -522,7 +567,11 @@ function runtimeOverridesElement(doc: Document): HTMLScriptElement {
 }
 
 function ensureRuntimeOverrideApplier(doc: Document): void {
-  if (doc.getElementById(MANUAL_EDIT_RUNTIME_APPLY_ID)) return;
+  const existing = doc.getElementById(MANUAL_EDIT_RUNTIME_APPLY_ID);
+  if (existing) {
+    existing.textContent = RUNTIME_OVERRIDE_APPLIER_SOURCE;
+    return;
+  }
   const script = doc.createElement('script');
   script.id = MANUAL_EDIT_RUNTIME_APPLY_ID;
   script.textContent = RUNTIME_OVERRIDE_APPLIER_SOURCE;

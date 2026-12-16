@@ -1,11 +1,21 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { PRD_CHAPTERS, PRD_LABELS, type ProjectPrd, type RuleStatus } from '@open-design/contracts/studio';
+import type { ProjectPrd, RuleStatus } from '@open-design/contracts/studio';
+import { blankDraft, projectFile, readProject } from './ProjectDraft';
+import { ProjectChapters } from './ProjectChapters';
+import { LiveCanvas } from './LiveCanvas';
+import { PreviewCanvas } from './PreviewCanvas';
 import { renderMarkdown } from '../runtime/markdown';
 import { appendResourceQuery } from '../collab/workspace-identity';
 import { projectRawUrl } from '../providers/registry';
 import { bookFile, readBook, type Article } from './DocumentBook';
 import { PrototypePane } from './PrototypePane';
+import { DesignEditor } from './DesignEditor';
+import { designKeys, designScope } from './design-store';
+import type { OneprdRect } from './bridge';
 import { SketchPreview } from '../components/SketchPreview';
+import { Icon } from '../components/Icon';
+import { buildDrawing } from './drawio-model';
+import { FlowGraph } from './FlowGraph';
 import { ProjectFileTree, type ProjectTreeFile } from './ProjectFileTree';
 import { PreviewDocsGroup } from './PreviewDocsGroup';
 import {
@@ -118,8 +128,9 @@ function Chapter({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function PageDocument({ prd, active, onLocate }: {
+function PageDocument({ prd, active, rects, onLocate }: {
   prd: ProjectPrd;
+  rects: OneprdRect[];
   active: string | null;
   onLocate: (id: string) => void;
 }) {
@@ -154,7 +165,8 @@ function PageDocument({ prd, active, onLocate }: {
         ) : (
           <ol className="pv-rules">
             {rules.map((rule) => (
-              <RuleItem key={rule.id} rule={rule} active={active === rule.id} onLocate={() => onLocate(rule.id)} />
+              <RuleItem key={rule.id} rule={rule} rect={rects.find(item => item.anchor === rule.anchor)}
+                active={active === rule.id} onLocate={() => onLocate(rule.id)} />
             ))}
           </ol>
         )}
@@ -203,11 +215,15 @@ function PageDocument({ prd, active, onLocate }: {
 
 type PreviewRule = ProjectPrd['rules'][number];
 
-function RuleItem({ rule, active, onLocate }: {
+function RuleItem({ rule, active, rect, onLocate }: {
   rule: PreviewRule;
+  rect?: OneprdRect;
   active: boolean;
   onLocate: () => void;
 }) {
+  const unavailable = rect && (rect.count !== 1 || !rect.visible);
+  const label = !rule.anchor ? '未绑定' : rect && rect.count > 1 ? '匹配到多个要素'
+    : unavailable ? '当前视图未显示' : rect?.label || rule.anchor.replace(/^@/, '');
   return (
     <li className="pv-rule" id={'pv-rule-' + rule.id} aria-current={active}>
       <div className="pv-rule__head">
@@ -224,58 +240,42 @@ function RuleItem({ rule, active, onLocate }: {
           {rule.acceptance}
         </p>
       ) : null}
-      {rule.anchor && <button type="button" className="oneprd-link pv-locate" onClick={onLocate}>定位原型</button>}
+      <footer className="pv-rule__target">
+        <span>关联要素</span>
+        <span title={rule.anchor || undefined}>{label}</span>
+        {rule.anchor && <button type="button" className="oneprd-link pv-locate" disabled={unavailable} onClick={onLocate}>定位原型</button>}
+      </footer>
     </li>
   );
 }
 
-/** 项目级 PRD 文档：所有页面的章节与需求规则汇总，与工作区「PRD 文档」阅读区一致。 */
-function ProjectDocument({ pages, active, onLocate }: {
-  pages: PreviewPage[];
-  active: string | null;
-  onLocate: (pagePath: string, ruleId: string) => void;
-}) {
-  const docs = pages.filter(
-    (page): page is PreviewPage & { prd: ProjectPrd } => Boolean(page.prd),
-  );
-  const totalRules = docs.reduce((sum, page) => sum + page.prd.rules.length, 0);
+function FlowPreview({ prd, title }: { prd: ProjectPrd; title: string }) {
+  const [active, setActive] = useState<string | null>(null);
+  const source = useMemo(() => {
+    const graph = document.createElement('div');
+    graph.className = 'mxgraph';
+    graph.style.cssText = 'width:100vw;height:100vh;overflow:hidden';
+    try {
+      graph.setAttribute('data-mxgraph', JSON.stringify({
+        xml: buildDrawing(prd), toolbar: 'pages zoom layers', lightbox: false,
+        'auto-fit': true, center: true, nav: true, border: 16,
+      }));
+    } catch {
+      return null;
+    }
+    return '<!doctype html><body style="margin:0">' + graph.outerHTML +
+      '<script src="/drawio/32.8.8-local/js/viewer-static.min.js"></script></body>';
+  }, [prd]);
+
   return (
-    <div className="pv-document">
-      {PRD_CHAPTERS.map((key) => {
-        const sources = docs.filter((page) => page.prd[key]?.trim());
-        if (sources.length === 0) return null;
-        return (
-          <Chapter key={key} title={PRD_LABELS[key]}>
-            {sources.map((page) => (
-              <div className="pv-chapter-doc" key={page.path}>
-                <h4 className="pv-chapter-page">{page.title}</h4>
-                <div className="oneprd-markdown">{renderMarkdown(page.prd[key]!)}</div>
-              </div>
-            ))}
-          </Chapter>
-        );
-      })}
-      <section className="pv-section">
-        <div className="pv-section__head">
-          <h3 className="pv-section__title">需求规则</h3>
-          <span className="pv-count">{totalRules}</span>
-        </div>
-        {docs.map((page) => (
-          <div className="pv-chapter-doc" key={page.path}>
-            <h4 className="pv-chapter-page">{page.title}</h4>
-            {page.prd.rules.length === 0 ? (
-              <p className="pv-muted">还没有需求规则。</p>
-            ) : (
-              <ol className="pv-rules">
-                {page.prd.rules.map((rule) => (
-                  <RuleItem key={rule.id} rule={rule} active={active === rule.id} onLocate={() => onLocate(page.path, rule.id)} />
-                ))}
-              </ol>
-            )}
-          </div>
-        ))}
-      </section>
-    </div>
+    <section className="oneprd-prototype pv-sketch-pane" aria-label="流程图预览">
+      <header><strong>{title}</strong></header>
+      {source ? (
+        <iframe title={title} sandbox="allow-scripts" srcDoc={source} />
+      ) : (
+        <FlowGraph nodes={prd.nodes} edges={prd.edges} activeNode={active} onSelectNode={setActive} />
+      )}
+    </section>
   );
 }
 
@@ -287,15 +287,35 @@ export function ProjectPreviewPage() {
     () => new URLSearchParams(window.location.search).get('page') ?? null,
   );
   const [articles, setArticles] = useState<Article[]>([]);
-  const [article, setArticle] = useState<Article>();
+  const [docId, setDocId] = useState(() => new URLSearchParams(window.location.search).get('document'));
+  const article = articles.find(item => item.id === docId);
+  const projectDoc = docId === 'prd:project';
   const [bookError, setBookError] = useState(false);
   const [payload, setPayload] = useState<PreviewPayload | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [projectDoc, setProjectDoc] = useState(false);
+  const [canvas, setCanvas] = useState(() => new URLSearchParams(window.location.search).get('view'));
+  const canvasOpen = canvas === 'canvas';
+  const live = canvas === 'canvas2';
+  const [draft, setDraft] = useState(blankDraft);
   const [focus, setFocus] = useState<{ id: string } | null>(null);
+  const [rects, setRects] = useState<OneprdRect[]>([]);
   const [pageMeta, setPageMeta] = useState<PageMeta>(() => emptyPageMeta());
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [designPaths, setDesignPaths] = useState(new Set<string>());
+  const params = new URLSearchParams(workspaceQuery());
+  const scope = designScope(projectId, {
+    workspaceId: params.get('workspaceId') ?? '', workspaceMemberId: params.get('workspaceMemberId') ?? '',
+  });
+  useEffect(() => {
+    let alive = true;
+    const refresh = () => void designKeys(scope).then(keys => {
+      if (alive) setDesignPaths(new Set(keys.map(key => key[1])));
+    }).catch(() => {});
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => { alive = false; window.removeEventListener('focus', refresh); };
+  }, [scope]);
 
   useEffect(() => {
     if (!projectId) {
@@ -308,11 +328,13 @@ export function ProjectPreviewPage() {
     setError('');
     const query = workspaceQuery();
     const url = projectRawUrl(projectId, bookFile);
+    const projectUrl = projectRawUrl(projectId, projectFile);
+    void readProject(query ? appendResourceQuery(projectUrl, query) : projectUrl).then(value => {
+      if (alive) setDraft(value);
+    }).catch(() => { if (alive) setBookError(true); });
     void readBook(query ? appendResourceQuery(url, query) : url).then(items => {
       if (!alive) return;
       setArticles(items);
-      const id = new URLSearchParams(window.location.search).get('document');
-      setArticle(items.find(item => item.id === id));
     }).catch(() => { if (alive) setBookError(true); });
     fetch(`/api/projects/${encodeURIComponent(projectId)}/oneprd/pages${query ? `?${query}` : ''}`)
       .then(async (response) => {
@@ -366,18 +388,34 @@ export function ProjectPreviewPage() {
     [payload, selectedPath],
   );
 
-  const docTitle = projectDoc ? '项目 PRD 文档' : article?.title || selected?.title || payload?.project.name || '';
+  const flowPaths = useMemo(() => new Set(payload?.pages.filter(page =>
+    !isSketchPage(page) && (page.prd?.nodes.length || page.prd?.edges.length || /(?:vertex|edge)="1"/.test(page.prd?.drawio ?? '')),
+  ).map(page => page.path)), [payload]);
+  const flow = docId === 'prd:flow' && selected && flowPaths.has(selected.path) ? selected.prd : null;
+  const design = docId === 'prd:design' && selected && designPaths.has(selected.path);
+  const showPage = !article && !projectDoc && !flow && !design;
+  const docTitle = live ? (payload?.project.name || '项目') + ' · 画布2' : canvasOpen ? (payload?.project.name || '项目') + ' · 原型画布' : design ? selected?.title + ' · 设计稿' : flow ? selected?.title + ' · 流程图' : projectDoc ? '项目 PRD 文档' : article?.title || selected?.title || payload?.project.name || '';
   useEffect(() => {
     if (docTitle) document.title = docTitle;
   }, [docTitle]);
 
-  const selectPage = (pagePath: string) => {
+  const setCanvasView = (open: false | 'canvas' | 'canvas2') => {
+    setCanvas(open || null);
+    const url = new URL(window.location.href);
+    if (open) url.searchParams.set('view', open);
+    else url.searchParams.delete('view');
+    window.history.replaceState(window.history.state, '', url.toString());
+  };
+
+  const selectPage = (pagePath: string, child: 'prd:flow' | 'prd:design' | null = null) => {
+    if (live) setCanvasView(false);
+    if (pagePath !== selectedPath || child) setRects([]);
     setFocus(null);
-    setArticle(undefined);
-    setProjectDoc(false);
+    setDocId(child);
     setSelectedPath(pagePath);
     const url = new URL(window.location.href);
-    url.searchParams.delete('document');
+    if (child) url.searchParams.set('document', child);
+    else url.searchParams.delete('document');
     url.searchParams.set('page', pagePath);
     window.history.replaceState(window.history.state, '', url.toString());
   };
@@ -418,27 +456,27 @@ export function ProjectPreviewPage() {
   const pageItems = pages.filter((page) => !isSketchPage(page));
   const sketchItems = pages.filter(isSketchPage);
   const docItems = [
-    ...(pages.some((page) => page.prd) ? [{
+    {
       id: 'prd:project',
       title: '项目 PRD 文档',
       active: projectDoc && !article,
       onSelect: () => {
-        setArticle(undefined);
-        setProjectDoc(true);
+        if (live) setCanvasView(false);
+        setDocId('prd:project');
         setFocus(null);
         const url = new URL(window.location.href);
-        url.searchParams.delete('document');
+        url.searchParams.set('document', 'prd:project');
         url.searchParams.delete('page');
         window.history.replaceState(window.history.state, '', url.toString());
       },
-    }] : []),
+    },
     ...articles.map((item) => ({
       id: item.id,
       title: item.title,
       active: article?.id === item.id,
       onSelect: () => {
-        setProjectDoc(false);
-        setArticle(item);
+        if (live) setCanvasView(false);
+        setDocId(item.id);
         const url = new URL(window.location.href);
         url.searchParams.set('document', item.id);
         window.history.replaceState(window.history.state, '', url.toString());
@@ -461,13 +499,35 @@ export function ProjectPreviewPage() {
           <span className="pv-count">
             {pageItems.length} 个页面{sketchItems.length > 0 ? ` · ${sketchItems.length} 个白板` : ''}
           </span>
+          <div className="pv-view-switch" role="group" aria-label="预览视图">
+            <button type="button" className={!canvasOpen && !live ? 'is-active' : ''} aria-pressed={!canvasOpen && !live} onClick={() => setCanvasView(false)}>阅读</button>
+            <button type="button" className={canvasOpen ? 'is-active' : ''} aria-pressed={canvasOpen} onClick={() => setCanvasView('canvas')}>原型画布</button>
+            <button type="button" className={live ? 'is-active' : ''} aria-pressed={live} onClick={() => setCanvasView('canvas2')}>画布2</button>
+          </div>
         </header>
         {bookError && <p role="alert">项目文档加载失败</p>}
         <ProjectFileTree
           files={treeFiles}
           meta={pageMeta}
-          selectedPath={article ? null : selectedPath}
+          selectedPath={showPage ? selectedPath : null}
           onSelectFile={(file) => selectPage(file.path)}
+          renderChild={file => {
+            if (!flowPaths.has(file.path) && !designPaths.has(file.path)) return null;
+            const active = flow && selectedPath === file.path;
+            const designing = design && selectedPath === file.path;
+            return <>
+              {designPaths.has(file.path) && <button type="button" className={designing ? 'pv-nav-item is-active' : 'pv-nav-item'}
+                aria-current={designing ? 'page' : undefined} onClick={() => selectPage(file.path, 'prd:design')}>
+                <Icon name="eye" size={16} />
+                <span className="pv-nav-item__name">设计稿</span>
+              </button>}
+              {flowPaths.has(file.path) && <button type="button" className={active ? 'pv-nav-item is-active' : 'pv-nav-item'}
+                aria-current={active ? 'page' : undefined} onClick={() => selectPage(file.path, 'prd:flow')}>
+                <Icon name="fork" size={16} />
+                <span className="pv-nav-item__name">流程图</span>
+              </button>}
+            </>;
+          }}
           leading={<PreviewDocsGroup docs={docItems} />}
         />
         {pages.length === 0 ? (
@@ -475,13 +535,24 @@ export function ProjectPreviewPage() {
         ) : null}
       </aside>
 
-      {!article && !projectDoc && selected && !isSketch && <PrototypePane key={selected.path} projectId={projectId} query={workspaceQuery()} target={target}
-        rules={prd?.rules ?? []} selected={focus?.id ?? null} onSelect={id => {
+      {live ? (
+        <LiveCanvas key={scope} projectId={projectId} pages={pageItems} query={workspaceQuery()} onOpen={selectPage} />
+      ) : canvasOpen ? (
+        <PreviewCanvas projectId={projectId} projectName={payload.project.name || payload.project.id}
+          pages={pages}
+          onOpenPage={(pagePath) => { selectPage(pagePath); setCanvasView(false); }}
+          onClose={() => setCanvasView(false)} />
+      ) : (
+      <>
+      {flow && <FlowPreview key={selectedPath} prd={flow} title={docTitle} />}
+      {design && selected && <DesignEditor key={selected.path} scope={scope} path={selected.path} />}
+      {showPage && selected && !isSketch && <PrototypePane key={selected.path} projectId={projectId} query={workspaceQuery()} target={target}
+        rules={prd?.rules ?? []} onRects={setRects} selected={focus?.id ?? null} onSelect={id => {
           if (!id) return;
           setFocus({ id });
           document.getElementById('pv-rule-' + id)?.scrollIntoView?.({ block: 'nearest' });
         }} />}
-      {!article && !projectDoc && selected && isSketch ? (
+      {showPage && selected && isSketch ? (
         <section className="oneprd-prototype pv-sketch-pane" aria-label="白板预览">
           <header>
             <strong title={selected.path}>{selected.title}</strong>
@@ -500,7 +571,7 @@ export function ProjectPreviewPage() {
           </div>
         </section>
       ) : null}
-      {!article && !projectDoc && selected && isSketch ? null : (
+      {design || flow || (showPage && isSketch) ? null : (
       <main className={`pv-main${projectDoc && !article ? ' pv-main--project' : ''}`} key={projectDoc && !article ? 'project-doc' : article?.id ?? 'doc:' + selectedPath}>
         {projectDoc && !article ? (
           <article className="pv-article">
@@ -512,9 +583,10 @@ export function ProjectPreviewPage() {
                 <span>{pages.reduce((sum, page) => sum + (page.prd?.rules.length ?? 0), 0)} 条需求</span>
               </div>
             </header>
-            <ProjectDocument pages={pages} active={focus?.id ?? null} onLocate={(path, id) => {
-              selectPage(path);
-              setFocus({ id });
+            <ProjectChapters projectId={projectId} preview draft={draft}
+              docs={pages.filter((page): page is PreviewPage & { prd: ProjectPrd } => !!page.prd)} onLocate={({ page, rule }) => {
+              selectPage(page.path);
+              setFocus({ id: rule.id });
             }} />
           </article>
         ) : article ? <article className="pv-article oneprd-markdown">
@@ -543,7 +615,7 @@ export function ProjectPreviewPage() {
               </div>
             </header>
             {prd ? (
-              <PageDocument prd={prd} active={focus?.id ?? null} onLocate={id => {
+              <PageDocument prd={prd} rects={rects} active={focus?.id ?? null} onLocate={id => {
                 setFocus({ id });
                 document.querySelector('.pv-shell .oneprd-prototype')?.scrollIntoView?.({ block: 'nearest' });
               }} />
@@ -557,6 +629,8 @@ export function ProjectPreviewPage() {
           <p className="pv-empty">这个项目还没有可预览的页面或白板。</p>
         )}
       </main>
+      )}
+      </>
       )}
     </div>
   );

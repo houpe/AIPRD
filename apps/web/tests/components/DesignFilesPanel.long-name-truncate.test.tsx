@@ -96,7 +96,7 @@ describe('DesignFilesPanel long filename truncation (#3260)', () => {
     const { container } = renderPanel([
       file({ name: LONG_ROW_NAME, kind: 'text', mime: 'text/plain' }),
     ]);
-    const nameSpan = container.querySelector('.df-row-name') as HTMLElement | null;
+    const nameSpan = container.querySelector('.df-card-name') as HTMLElement | null;
     expect(nameSpan).toBeTruthy();
     // The tooltip contract: hovering a truncated row reveals the full
     // filename. Without this users see "...g-helmet.txt" with no way
@@ -104,22 +104,14 @@ describe('DesignFilesPanel long filename truncation (#3260)', () => {
     expect(nameSpan?.getAttribute('title')).toBe(LONG_ROW_NAME);
   });
 
-  it('keeps the truncate-friendly DOM structure (.df-row-name-wrap > .df-row-name-btn > .df-row-name-wrap > .df-row-name)', () => {
+  it('keeps the truncate-friendly card DOM structure (.df-card-meta-text > .df-card-name-btn > .df-card-name)', () => {
     const { container } = renderPanel([
       file({ name: LONG_ROW_NAME, kind: 'text', mime: 'text/plain' }),
     ]);
-    // The CSS fix relies on this nesting: the outer `.df-row-name-wrap`
-    // cell constrains its width, the inner wrap is min-width:0 /
-    // max-width:100%, and `.df-row-name` carries `text-overflow: ellipsis`.
-    // If the JSX shape ever changes the CSS regression risk returns
-    // silently — this asserts the chain stays intact.
-    const cell = container.querySelector('div.df-row-name-wrap');
-    expect(cell).toBeTruthy();
-    const btn = cell!.querySelector('button.df-row-name-btn');
-    expect(btn).toBeTruthy();
-    const wrap = btn!.querySelector('span.df-row-name-wrap');
-    expect(wrap).toBeTruthy();
-    const name = wrap!.querySelector('span.df-row-name');
+    const meta = container.querySelector('div.df-card-meta-text');
+    expect(meta).toBeTruthy();
+    const name = meta!.querySelector('button.df-card-name-btn > span.df-card-name');
     expect(name).toBeTruthy();
+    expect(name?.getAttribute('title')).toBe(LONG_ROW_NAME);
   });
 });

@@ -36,6 +36,7 @@ export type StudioRule = {
   title: string;
   detail: string;
   acceptance: string;
+  acceptancePending?: boolean;
   status: RuleStatus;
   category?: 'interaction' | 'business' | 'exception' | 'question';
   anchor: string;
@@ -60,6 +61,7 @@ export type StudioBundle = Partial<Record<PrdExtra, string>> & {
 
 // 模型提案只能建议草稿：confirmed 由人工确认，runId 由 daemon 事后写入。
 export type ProjectPrd = Omit<StudioBundle, 'html'> & {
+  drawio?: string;
   pending: boolean;
   runId?: string;
   suggestions?: StudioRule[];
@@ -204,6 +206,7 @@ function readRule(raw: unknown, index: number, ids: Set<string>, numbers: Set<nu
     title: readText(row['title'], `${field}.title`, STUDIO_LIMITS.short),
     detail: readText(row['detail'], `${field}.detail`),
     acceptance: readText(row['acceptance'], `${field}.acceptance`),
+    ...(row['acceptancePending'] === true ? { acceptancePending: true } : {}),
     status: status as RuleStatus,
     ...(row.category === 'interaction' || row.category === 'business' || row.category === 'exception' || row.category === 'question'
       ? { category: row.category } : {}),
@@ -391,6 +394,7 @@ export function parseProjectPrd(raw: unknown, html: string): ProjectPrd {
   const runId = row['runId'];
   return {
     ...rest,
+    ...(row['drawio'] === undefined ? {} : { drawio: readText(row['drawio'], 'drawio', STUDIO_LIMITS.html) }),
     pending,
     ...(runId === undefined || runId === null ? {} : { runId: readId(runId, 'runId') }),
     ...(suggestions && suggestions.length > 0 ? { suggestions } : {}),
@@ -436,6 +440,11 @@ export function prdMarkdown(bundle: Omit<StudioBundle, 'html'>): string {
 
 const CLAUSE_FIELDS = ['title', 'detail', 'acceptance'] as const;
 
+export function reviseRule(previous: StudioRule, next: StudioRule): StudioRule {
+  if (!previous.acceptancePending && (!previous.acceptance.trim() || previous.detail === next.detail)) return next;
+  return { ...next, acceptancePending: true };
+}
+
 function sameClause(left: StudioRule, right: StudioRule): boolean {
   return CLAUSE_FIELDS.every((key) => left[key] === right[key]);
 }
@@ -476,13 +485,25 @@ export function mergeProjectPrd(
       rules.push({ ...old, anchor });
       continue;
     }
-    rules.push({ ...rule, anchor, ...(old.category ? { category: old.category } : {}) });
+    rules.push(reviseRule(old, { ...rule, anchor, ...(old.category ? { category: old.category } : {}) }));
   }
   for (const old of previous.values()) {
     if (!rules.some((rule) => rule.id === old.id)) rules.push(old);
   }
 
   const { html: _html, ...rest } = merged;
+  // Draw.io 是人工布局的底稿。AI 只增改提到的节点和连线，未提到的图形留给画布编辑。
+  if (current?.drawio) {
+    const nodes = new Map(current.nodes.map(node => [node.id, node]));
+    for (const node of merged.nodes) {
+      const previous = nodes.get(node.id);
+      const ruleIds = [...new Set([...(previous?.ruleIds ?? []), ...node.ruleIds])];
+      nodes.set(node.id, { ...node, ruleIds });
+    }
+    rest.nodes = [...nodes.values()];
+    const pairs = new Set(merged.edges.map(edge => JSON.stringify([edge.from, edge.to])));
+    rest.edges = [...current.edges.filter(edge => !pairs.has(JSON.stringify([edge.from, edge.to]))), ...merged.edges];
+  }
   // 以入库校验收口：上限、引用和形状不合格的合并结果不返回，更不落盘。
   return parseProjectPrd(
     {
@@ -493,6 +514,7 @@ export function mergeProjectPrd(
       risks: merged.risks || current?.risks || '',
       ...Object.fromEntries(PRD_EXTRAS.filter((key) => current?.[key] !== undefined && !merged[key])
         .map((key) => [key, current?.[key]])),
+      ...(current?.drawio ? { drawio: current.drawio } : {}),
       pending: next.pending,
       ...(next.runId === undefined ? {} : { runId: next.runId }),
       rules,

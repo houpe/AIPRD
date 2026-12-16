@@ -2633,6 +2633,22 @@ function meaningfulDomFallbackTarget(el) {
   window.addEventListener('message', function(ev){
     var data = ev && ev.data;
     if (!data || !data.type) return;
+    if (data.type === 'od:preview-runtime-state-capture' && ev.source === window.parent && data.id) {
+      var attrs = function(el){
+        var result = {};
+        for (var attr of el.attributes) {
+          if (runtimeStateAttributeAllowed(attr.name)) result[attr.name] = attr.value;
+        }
+        return result;
+      };
+      var body = document.body.cloneNode(true);
+      body.querySelectorAll('script').forEach(function(node){ node.remove(); });
+      window.parent.postMessage({ type: 'od:preview-runtime-state-captured', id: data.id, state: {
+        version: ${PREVIEW_RUNTIME_STATE_VERSION}, hash: location.hash, bodyHtml: body.innerHTML,
+        htmlAttrs: attrs(document.documentElement), bodyAttrs: attrs(document.body), entries: []
+      } }, '*');
+      return;
+    }
     if (data.type === 'od:preview-runtime-state-restore') {
       var currentGeneration = runtimeStateRestoreGeneration();
       if (

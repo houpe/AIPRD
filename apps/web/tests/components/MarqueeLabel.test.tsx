@@ -101,7 +101,7 @@ describe('MarqueeLabel (OPEND-3112)', () => {
       </I18nProvider>,
     );
     if (switchTo) act(() => setLocale?.(switchTo));
-    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+    await waitFor(() => expect(document.documentElement.getAttribute('dir')).toBe('rtl'));
     const slot = container.querySelector<HTMLElement>('.od-marquee');
     await waitFor(() => expect(slot?.style.getPropertyValue('--marquee-shift')).toBe('80px'));
     document.documentElement.setAttribute('dir', 'ltr');

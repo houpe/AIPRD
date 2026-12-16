@@ -148,7 +148,9 @@ describe('project composer design-system trigger (ProjectView.tsx)', () => {
   it('renders the Home-style palette trigger in the chat composer, not the icon-button variant', () => {
     const start = projectViewSource.indexOf('designSystemPicker={(');
     expect(start).toBeGreaterThan(-1);
-    const picker = projectViewSource.slice(start, projectViewSource.indexOf('/>', start));
+    const pickerStart = projectViewSource.indexOf('<DesignSystemPicker', start);
+    expect(pickerStart).toBeGreaterThan(-1);
+    const picker = projectViewSource.slice(pickerStart, projectViewSource.indexOf('/>', pickerStart));
     expect(picker).toMatch(/<DesignSystemPicker\s+variant="home"/);
     expect(picker).not.toMatch(/variant="icon"/);
   });

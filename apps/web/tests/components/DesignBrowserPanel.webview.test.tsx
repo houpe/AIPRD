@@ -458,7 +458,8 @@ describe('DesignBrowserPanel <webview> navigation', () => {
       </I18nProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '灵感' }));
+    fireEvent.click(screen.getByRole('button', { name: '浏览器菜单' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '灵感' }));
     fireEvent.change(screen.getByRole('searchbox', { name: '搜索灵感' }), {
       target: { value: '字体' },
     });

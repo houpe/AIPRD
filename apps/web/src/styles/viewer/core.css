@@ -111,6 +111,28 @@
   background: var(--bg-panel);
   box-shadow: var(--shadow-lg);
 }
+.viewer-toolbar-more-menu.chrome-file-more {
+  width: min(180px, calc(100vw - 24px));
+  z-index: var(--viewer-action-menu-z);
+}
+.chrome-file-more:not([data-view]),
+.chrome-file-more[data-view='handoff'] > button {
+  display: none;
+}
+.chrome-file-more[data-view='handoff'] {
+  width: min(320px, calc(100vw - 24px));
+}
+.app .chrome-file-more .handoff-wrap {
+  display: flex;
+}
+.app .chrome-file-more .handoff-menu {
+  position: static;
+  width: 100%;
+  max-height: none;
+  padding: 2px;
+  border: 0;
+  box-shadow: none;
+}
 .viewer-toolbar-more-item {
   width: 100%;
   min-height: 34px;

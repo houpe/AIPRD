@@ -10,6 +10,7 @@ import { streamViaDaemon } from '../src/providers/daemon';
 import {
   ONEPRD_EVENT,
   buildPrdRun,
+  chapterReply,
   dispatchOneprd,
   resetOneprdStore,
   useOneprdComposer,
@@ -24,6 +25,26 @@ afterEach(() => {
 
 const BASE_A: PrdBase = { versionId: 'v1', digest: 'digest-a' };
 const BASE_B: PrdBase = { versionId: 'v2', digest: 'digest-b' };
+
+it('项目单章建议只接收匹配请求的成功回复，不触发整页生成', () => {
+  const prompt = '仅完善本期范围 [1234]';
+  const user = { id: 'user', role: 'user' as const, content: prompt, createdAt: 1 };
+  const assistant = { id: 'ai', role: 'assistant' as const, content: '补充内容', createdAt: 2 };
+  const { result, rerender } = renderHook(({ content, success }) => useOneprdComposer({
+    projectId: 'demo', messages: [{ ...user, content }, { ...assistant, runStatus: success ? 'succeeded' : 'failed' }],
+  }), { initialProps: { content: '其他请求', success: true } });
+  act(() => {
+    result.current.setMode('generate');
+    dispatchOneprd('sync', { projectId: 'demo', path: '', prompt, chapter: { key: 'scope', original: '原文', token: '1234' } });
+  });
+  expect(result.current.buildRun(prompt)).toBeUndefined();
+  expect(result.current.buildRun('其他请求')?.mode).toBe('generate');
+  expect(chapterReply('demo')?.answer).toBeUndefined();
+  rerender({ content: prompt, success: false });
+  expect(chapterReply('demo')?.answer).toBeUndefined();
+  rerender({ content: prompt + '\n补充要求', success: true });
+  expect(chapterReply('demo')).toMatchObject({ key: 'scope', original: '原文', answer: '补充内容' });
+});
 
 function projectPrd(title = '首页'): ProjectPrd {
   return {

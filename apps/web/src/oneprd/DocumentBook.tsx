@@ -8,6 +8,7 @@ import { oneprdEditorText } from './editor-i18n';
 import { PrototypePane, type Target } from './PrototypePane';
 import { ProjectFileTree, type ProjectTreeFile } from './ProjectFileTree';
 import { PreviewDocsGroup } from './PreviewDocsGroup';
+import { MarkdownToolbar } from './MarkdownToolbar';
 import { Icon } from '../components/Icon';
 import {
   emptyPageMeta,
@@ -21,7 +22,9 @@ export const bookFile = 'oneprd-documents.json';
 export type Article = { id: string; title: string; body: string };
 type Page = { path: string; title: string; prd?: ProjectPrd | null };
 
-export function DocumentBook({ projectId, pages, treeFiles, viewerOnly, children, revision }: {
+export function DocumentBook({ projectId, pages, treeFiles, viewerOnly, children, revision, outline, flushPending }: {
+  outline?: ReactNode;
+  flushPending?: () => Promise<boolean>;
   revision: number;
   projectId: string;
   pages: Page[];
@@ -84,6 +87,7 @@ export function DocumentBook({ projectId, pages, treeFiles, viewerOnly, children
 
   const choose = async (id: string, path = '') => {
     if (moving || ((dirty || saving) && !await flush())) return;
+    if (!draft && flushPending && !await flushPending()) return;
     setDraft(undefined);
     setSelected(id);
     setPage(path);
@@ -151,12 +155,13 @@ export function DocumentBook({ projectId, pages, treeFiles, viewerOnly, children
     }));
 
   const docs = [
-    ...(pages.some(item => item.prd) ? [{
+    {
       id: 'prd:project',
+      outline: !draft && outline,
       title: zh ? '项目 PRD 文档' : 'Project PRD document',
       active: !selected && !page,
       onSelect: () => void choose(''),
-    }] : []),
+    },
     ...(articles ?? []).map((item, index, list) => ({
       id: item.id,
       title: item.title,
@@ -175,7 +180,10 @@ export function DocumentBook({ projectId, pages, treeFiles, viewerOnly, children
         leading={<>
           <PreviewDocsGroup docs={docs} label={zh ? '项目文档' : 'Project documents'} emptyLabel={zh ? '暂无文档' : 'No documents'}>
             {!viewerOnly && <button type="button" className="pv-nav-item" disabled={!articles || busy || !!draft}
-              onClick={() => setDraft({ id: crypto.randomUUID(), title: '', body: '' })}>
+              onClick={async () => {
+                if (flushPending && !await flushPending()) return;
+                setDraft({ id: crypto.randomUUID(), title: '', body: '' });
+              }}>
               <Icon name="plus" size={16} /><span className="pv-nav-item__name">{zh ? '新建文档' : 'New document'}</span>
             </button>}
           </PreviewDocsGroup>
@@ -230,6 +238,7 @@ export function DocumentBook({ projectId, pages, treeFiles, viewerOnly, children
             <button type="button" className="oneprd-button oneprd-button--primary" disabled={busy}
               onClick={async () => { if (await flush()) setDraft(undefined); }}>{dirty ? text.save : zh ? '完成' : 'Done'}</button>
           </header>
+          <MarkdownToolbar textareaRef={input} value={draft.body} onChange={next => setDraft({ ...draft, body: next })} />
           <textarea ref={input} className="oneprd-input" placeholder="Markdown" value={draft.body}
             onChange={event => setDraft({ ...draft, body: event.target.value })} />
         </div> : active ? <article className="oneprd-project-doc oneprd-markdown">

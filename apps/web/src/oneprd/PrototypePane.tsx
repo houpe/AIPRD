@@ -5,21 +5,27 @@ import { useProjectCollabContext } from '../collab/collab-context';
 import { useI18n } from '../i18n';
 import { fetchProjectFileText, fetchProjectPreviewBaseHref, projectRawUrl } from '../providers/registry';
 import { buildSrcdoc } from '../runtime/srcdoc';
-import { focusOneprd, probeOneprd, readOneprdMessage, type OneprdRect } from './bridge';
+import type { EditTarget } from './QuickNote';
+import { setOneprdPicking, focusOneprd, probeOneprd, readOneprdMessage, type OneprdRect } from './bridge';
 import { oneprdEditorText } from './editor-i18n';
 import { badgeLayout } from './editor-model';
 import { AnnotationOverlay } from './AnnotationOverlay';
 
 export type Target = { path: string; anchor: string; label: string };
 
-export function PrototypePane({ projectId, target, onClose, rules, selected, onSelect, query }: {
+export function PrototypePane({ projectId, target, onClose, rules, selected, onSelect, onRects, query, picking, onEdit, highlight, pins }: {
   projectId: string;
   target: Target;
   onClose?: () => void;
   rules?: StudioRule[];
   selected?: string | null;
   onSelect?: (id: string | null) => void;
+  onRects?: (rects: OneprdRect[]) => void;
   query?: string;
+  picking?: boolean;
+  onEdit?: (target: EditTarget | null) => void;
+  highlight?: string;
+  pins?: string[];
 }) {
   const { workspaceContext } = useProjectCollabContext();
   const { locale, t } = useI18n();
@@ -29,6 +35,29 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
   const [rects, setRects] = useState<OneprdRect[]>([]);
   const { path, anchor } = target;
   const rect = rects.find(item => item.anchor === anchor);
+  const edit = useRef(onEdit);
+  const report = useRef(onRects);
+  const editable = !!onEdit;
+  useEffect(() => { edit.current = onEdit; report.current = onRects; }, [onEdit, onRects]);
+  useEffect(() => {
+    const win = frame.current?.contentWindow;
+    if (!win || !editable) return;
+    const sync = () => {
+      setOneprdPicking(win, !!picking, pins ?? [], highlight, !!picking);
+      if (pins?.length) probeOneprd(win, pins);
+    };
+    function receive(event: MessageEvent) {
+      if (event.source !== win) return;
+      const message = readOneprdMessage(event.data);
+      if (message?.type === 'ready') sync();
+      if (message?.type === 'rects' && pins?.length) report.current?.(message.rects.filter(item => pins.includes(item.anchor)));
+      if (message?.type === 'edit' && picking) edit.current?.(message);
+      if (message?.type === 'cancel' && picking) edit.current?.(null);
+    }
+    window.addEventListener('message', receive);
+    sync();
+    return () => window.removeEventListener('message', receive);
+  }, [source, picking, highlight, editable, pins]);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -58,6 +87,7 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
       if (message?.type !== 'rects') return;
       const hit = message.rects.find(item => item.anchor === anchor);
       setRects(message.rects);
+      onRects?.(message.rects);
       if (hit?.count === 1 && hit.visible && !focused) {
         focused = true;
         focusOneprd(win, anchor);
@@ -66,7 +96,7 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
     window.addEventListener('message', receive);
     probe();
     return () => window.removeEventListener('message', receive);
-  }, [source, target, rules]);
+  }, [source, target, rules, anchor, onRects]);
 
   return <section className="oneprd-prototype">
     {onClose && <header><strong title={path}>{target.label}</strong>

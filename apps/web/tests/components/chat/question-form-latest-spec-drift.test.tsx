@@ -132,7 +132,7 @@ const TEXT_STRONG = '#202020';
 /** `--text-soft`(稿子 tokens.css:64)。 */
 const TEXT_SOFT = '#848484';
 /** `--brand-text`(稿子 tokens.css:76)。 */
-const BRAND_TEXT = '#0d5400';
+const BRAND_TEXT = '#044A63';
 /** `--sans`(稿子 tokens.css:155);jsdom 把逗号后的空格吃掉,比较前统一归一。 */
 const SANS = '"Albert Sans", "PingFang SC", "Microsoft YaHei", sans-serif';
 /** `--mono`(稿子 tokens.css:156)。 */

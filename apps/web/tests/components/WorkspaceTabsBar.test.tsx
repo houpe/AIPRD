@@ -27,7 +27,7 @@ vi.mock('../../src/i18n', () => ({
   }),
   useT: () => (key: string) => {
     const labels: Record<string, string> = {
-      'app.brand': 'OpenDesign',
+      'app.brand': 'oneDesign',
       'common.close': 'Close',
       'common.untitled': 'Untitled',
       'entry.navDesignSystems': 'Design systems',
@@ -390,9 +390,9 @@ describe('WorkspaceTabsBar navigation semantics', () => {
     expect(order).toEqual(['entry-rail-collapse', 'entry-nav-search']);
 
     const toggle = screen.getByTestId('entry-rail-collapse');
-    // Fresh storage: the rail is collapsed, so the toggle reads as "expand".
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(toggle.getAttribute('aria-label')).toBe('entry.navExpand');
+    // Fresh storage: the rail starts expanded, so the toggle reads as "collapse".
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.getAttribute('aria-label')).toBe('entry.navCollapse');
     const currentGlyph = () =>
       toggle.querySelectorAll('.entry-nav-rail__collapse-glyph.is-current').length;
     expect(toggle.querySelectorAll('.entry-nav-rail__collapse-glyph')).toHaveLength(2);
@@ -407,13 +407,13 @@ describe('WorkspaceTabsBar navigation semantics', () => {
     window.removeEventListener('od:entry-rail-toggle', toggled);
 
     // EntryShell answers with the state event; the toggle mirrors it in place
-    // (same element, same slot) and flips to the collapse affordance.
+    // (same element, same slot) and flips to the expand affordance.
     act(() => {
-      window.dispatchEvent(new CustomEvent('od:entry-rail-state', { detail: { open: true } }));
+      window.dispatchEvent(new CustomEvent('od:entry-rail-state', { detail: { open: false } }));
     });
     expect(screen.getByTestId('entry-rail-collapse')).toBe(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(toggle.getAttribute('aria-label')).toBe('entry.navCollapse');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-label')).toBe('entry.navExpand');
     expect(currentGlyph()).toBe(1);
     expect(
       Array.from(cluster!.querySelectorAll('[data-testid]')).map(

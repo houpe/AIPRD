@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider, useI18n } from "../../src/i18n";
+import { loadLocalizedContent } from "../../src/i18n/content";
 import { ProductionCampaignHover } from "../../src/components/ProductionCampaignHover";
 import { ProductionCampaignModal } from "../../src/components/ProductionCampaignModal";
 import {
@@ -110,7 +111,8 @@ async function directHover() {
   await settle(32);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await Promise.all([loadLocalizedContent("ja"), loadLocalizedContent("ko")]);
   vi.useFakeTimers();
   vi.setSystemTime(epoch);
   localStorage.clear();

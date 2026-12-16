@@ -42,6 +42,45 @@ const brandKitSource = `<!doctype html>
 </html>`;
 
 describe('manual edit source patches', () => {
+  it('keeps line breaks and button icons when saving inline labels', () => {
+    const source = '<html><body><h2 data-od-id="title">晚上好，<br>李师傅</h2><button data-od-id="orders">全部 8 单 <svg></svg></button></body></html>';
+    expect(readManualEditFields(source, 'title').text).toBe('晚上好，\n李师傅');
+    const title = applyManualEditPatch(source, { id: 'title', kind: 'set-text', value: '早上好，\n王师傅' });
+    const button = applyManualEditPatch(title.source, { id: 'orders', kind: 'set-text', value: '查看订单' });
+    expect(button.source).toContain('早上好，<br>王师傅');
+    expect(button.source).toContain('查看订单 <svg');
+  });
+
+  it('replays a live title containing a break without overwriting another page', async () => {
+    const id = 'live:body>h2:nth-of-type(1)';
+    const source = '<html><body><h2>晚上好，<br>李师傅</h2></body></html>';
+    const result = applyManualEditPatch(source, { id, kind: 'set-text', original: '晚上好，\n李师傅', value: '您好，\n王师傅' });
+    const dom = new JSDOM(result.source, { runScripts: 'dangerously' });
+    const title = dom.window.document.querySelector('h2')!;
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(title.innerHTML).toBe('您好，<br>王师傅');
+    title.textContent = '今日任务';
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(title.textContent).toBe('今日任务');
+    dom.window.close();
+  });
+
+  it('replays repeated edits only on the original live text leaf', async () => {
+    const id = 'live:body>main:nth-of-type(1)>span:nth-of-type(1)';
+    const first = applyManualEditPatch('<html><body><main></main></body></html>', { kind: 'set-text', id, original: 'Station', value: 'North' });
+    const second = applyManualEditPatch(first.source, { kind: 'set-text', id, original: 'North', value: 'South' });
+    expect(readManualEditFields(second.source, id).text).toBe('South');
+    const dom = new JSDOM(second.source, { runScripts: 'dangerously' });
+    const main = dom.window.document.querySelector('main')!;
+    main.innerHTML = '<span>Station</span>';
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(main.textContent).toBe('South');
+    main.innerHTML = '<span>Another page</span>';
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(main.textContent).toBe('Another page');
+    dom.window.close();
+  });
+
   beforeEach(() => {
     const dom = new JSDOM('');
     globalThis.DOMParser = dom.window.DOMParser;
@@ -125,6 +164,21 @@ describe('manual edit source patches', () => {
 
     expect(result.ok).toBe(true);
     expect(readManualEditFields(result.source, 'hero-image')).toEqual({ src: '/new.png', alt: 'New image' });
+  });
+
+  it.each([['icon', 'svg'], ['live', 'span']])('keeps %s styles scoped to the selected sibling across saves', (prefix, tag) => {
+    const id = prefix + ':body>main:nth-of-type(1)>' + tag + ':nth-of-type(2)';
+    const source = '<html><head></head><body><main></main></body></html>';
+    const first = applyManualEditPatch(source, { kind: 'set-style', id, styles: { color: 'red' } });
+    const second = applyManualEditPatch(first.source, { kind: 'set-style', id, styles: { width: '12px' } });
+    expect(readManualEditStyles(second.source, id)).toMatchObject({ color: 'red', width: '12px' });
+    const { window } = new JSDOM(second.source);
+    const page = window.document.querySelector('main')!;
+    page.append(window.document.createElement(tag), window.document.createElement(tag));
+    expect(window.getComputedStyle(page.lastElementChild!).color).toBe('rgb(255, 0, 0)');
+    expect(window.getComputedStyle(page.firstElementChild!).color).not.toBe('rgb(255, 0, 0)');
+    expect(page.hasAttribute('style')).toBe(false);
+    window.close();
   });
 
   it('adds and removes inline style properties', () => {

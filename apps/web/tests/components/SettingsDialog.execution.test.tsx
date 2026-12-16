@@ -413,10 +413,10 @@ function renderSettingsDialog(
 }
 
 // The signed-out banner carries its own "Sign up / Sign in"; card-level
-// assertions scope to the OpenDesign card so they don't match the banner.
+// assertions scope to the oneDesign card so they don't match the banner.
 function amrCardElement(): HTMLElement {
   const card = screen.getByTestId('settings-agent-select-amr').closest('.agent-card');
-  if (!(card instanceof HTMLElement)) throw new Error('missing OpenDesign card');
+  if (!(card instanceof HTMLElement)) throw new Error('missing oneDesign card');
   return card;
 }
 
@@ -2840,7 +2840,7 @@ describe('SettingsDialog execution settings Local CLI interactions', () => {
     vi.unstubAllGlobals();
   });
 
-  it('pins OpenDesign to the top of the installed CLI list', () => {
+  it('pins oneDesign to the top of the installed CLI list', () => {
     const claudeAgent: AgentInfo = {
       id: 'claude',
       name: 'Claude Code',
@@ -3512,7 +3512,7 @@ describe('SettingsDialog execution settings Local CLI interactions', () => {
     expect(screen.queryByRole('button', { name: 'Test' })).toBeNull();
   });
 
-  it('selects the signed-out OpenDesign row in place and only then offers sign-up', async () => {
+  it('selects the signed-out oneDesign row in place and only then offers sign-up', async () => {
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = input.toString();
       if (url === '/api/workspace/context') {
@@ -3563,7 +3563,7 @@ describe('SettingsDialog execution settings Local CLI interactions', () => {
     ).toBeTruthy();
   });
 
-  it('commits OpenDesign as the CLI once sign-in from its selected card succeeds', async () => {
+  it('commits oneDesign as the CLI once sign-in from its selected card succeeds', async () => {
     let loginStarted = false;
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = input.toString();
@@ -3627,7 +3627,7 @@ describe('SettingsDialog execution settings Local CLI interactions', () => {
     fireEvent.click(
       await within(amrCard).findByRole('button', { name: 'Sign up / Sign in' }),
     );
-    // Selected in Settings only: committing a signed-out OpenDesign would
+    // Selected in Settings only: committing a signed-out oneDesign would
     // send the user back to onboarding.
     expect(
       onPersist.mock.calls.some(([config]) => (config as AppConfig).agentId === 'amr'),
@@ -3643,7 +3643,7 @@ describe('SettingsDialog execution settings Local CLI interactions', () => {
     );
   }, 15_000);
 
-  it('keeps a DeepSeek Harness choice made after a pending OpenDesign pick when sign-in lands later', async () => {
+  it('keeps a DeepSeek Harness choice made after a pending oneDesign pick when sign-in lands later', async () => {
     let loginStarted = false;
     let companionInstalled = false;
     const dshAgent: AgentInfo = {
@@ -5154,12 +5154,12 @@ describe('SettingsDialog MCP server interactions', () => {
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith('/api/mcp/install-info');
     });
-    expect(screen.getByRole('heading', { name: /Connect OpenDesign to your coding agent/i })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Connect oneDesign to your coding agent/i })).toBeTruthy();
     expect(screen.queryByText(/Run this command in your terminal/i)).toBeNull();
     await waitFor(() => {
       expect(screen.getByText(/claude mcp add-json --scope user open-design/i)).toBeTruthy();
     });
-    expect(screen.getByText(/Keep OpenDesign running\. Restart your coding agent after setup\./i)).toBeTruthy();
+    expect(screen.getByText(/Keep oneDesign running\. Restart your coding agent after setup\./i)).toBeTruthy();
     expect(screen.getByText(/What your agent can do/i)).toBeTruthy();
   });
 
@@ -5268,9 +5268,11 @@ describe('SettingsDialog language interactions', () => {
 
     fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'fa' } });
 
-    expect(window.localStorage.getItem('open-design:locale')).toBe('fa');
-    expect(document.documentElement.getAttribute('lang')).toBe('fa');
-    expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+    await waitFor(() => {
+      expect(window.localStorage.getItem('open-design:locale')).toBe('fa');
+      expect(document.documentElement.getAttribute('lang')).toBe('fa');
+      expect(document.documentElement.getAttribute('dir')).toBe('rtl');
+    });
   });
 
   it('does not route language changes through autosave and closing does not revert an applied locale', async () => {
