@@ -225,7 +225,7 @@ import { defaultKnownProviderModel, KNOWN_PROVIDERS } from '../state/config';
 import type { KnownProvider } from '../state/config';
 import { testAgent, testApiProvider } from '../providers/connection-test';
 import { fetchProviderModels } from '../providers/provider-models';
-import { invalidateProjectFilesCache } from '../providers/registry';
+import { invalidateProjectFilesCache, openExternalTarget } from '../providers/registry';
 import {
   cancelVelaLogin,
   fetchVelaLoginStatus,
@@ -2594,6 +2594,23 @@ export function EntryShell({
   );
 }
 
+async function readDingTalkStatus(): Promise<{ loggedIn: boolean; nick: string }> {
+  try {
+    const response = await fetch('/api/auth/dingtalk/status');
+    if (!response.ok) return { loggedIn: false, nick: '' };
+    const body = (await response.json()) as {
+      loggedIn?: boolean;
+      user?: { nick?: string };
+    };
+    const nick = body?.loggedIn === true && typeof body.user?.nick === 'string'
+      ? body.user.nick.trim()
+      : '';
+    return { loggedIn: body?.loggedIn === true, nick };
+  } catch {
+    return { loggedIn: false, nick: '' };
+  }
+}
+
 function OnboardingView({
   autoCloudSignInRequested = false,
   onAutoCloudSignInConsumed,
@@ -2637,6 +2654,23 @@ function OnboardingView({
   const t = useT();
   const analytics = useAnalytics();
   const [step, setStep] = useState(0);
+  const [dingTalkUser, setDingTalkUser] = useState<{ nick: string } | null>(null);
+  const [dingTalkBusy, setDingTalkBusy] = useState(false);
+  const [dingTalkError, setDingTalkError] = useState(false);
+  const dingTalkPollRef = useRef<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void readDingTalkStatus().then((status) => {
+      if (cancelled || !status.loggedIn) return;
+      if (status.nick) setDingTalkUser({ nick: status.nick });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  useEffect(() => () => {
+    if (dingTalkPollRef.current != null) window.clearInterval(dingTalkPollRef.current);
+  }, []);
   const [runtime, setRuntime] = useState<'amr' | 'local' | 'byok' | null>(null);
   const [apiKeyVisible, setApiKeyVisible] = useState(false);
   const [cliScanStatus, setCliScanStatus] = useState<'idle' | 'scanning' | 'done'>('idle');
@@ -3294,6 +3328,56 @@ function OnboardingView({
     onModeChange('daemon');
     onAgentChange('amr');
     completeStreamlinedOnboarding('amr_cloud');
+  }
+
+  async function handleDingTalkLogin(): Promise<void> {
+    if (dingTalkBusy) return;
+    if (dingTalkUser) {
+      continueAfterDingTalkLogin();
+      return;
+    }
+    setDingTalkError(false);
+    setDingTalkBusy(true);
+    try {
+      const response = await fetch('/api/auth/dingtalk/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      if (!response.ok) throw new Error('start failed');
+      const body = (await response.json()) as { url?: string };
+      if (!body?.url) throw new Error('missing url');
+      const opened = await openExternalTarget(body.url);
+      if (!opened) throw new Error('open failed');
+      if (dingTalkPollRef.current == null) {
+        dingTalkPollRef.current = window.setInterval(() => {
+          void readDingTalkStatus().then((status) => {
+            if (!status.loggedIn) return;
+            if (dingTalkPollRef.current != null) {
+              window.clearInterval(dingTalkPollRef.current);
+              dingTalkPollRef.current = null;
+            }
+            setDingTalkBusy(false);
+            if (status.nick) setDingTalkUser({ nick: status.nick });
+            continueAfterDingTalkLogin();
+          });
+        }, 1500);
+      }
+    } catch {
+      setDingTalkBusy(false);
+      setDingTalkError(true);
+    }
+  }
+
+  function continueAfterDingTalkLogin(): void {
+    if (config.onboardingCompleted === true && hasRestorableModelSourceConfig) {
+      clearOnboardingSessionId();
+      onFinish();
+      return;
+    }
+    setRuntime('local');
+    void scanCliAgents({ preferExisting: true });
+    setStep(2);
   }
 
   function startHydratedAmrLoginPoll(): void {
@@ -4079,97 +4163,26 @@ function OnboardingView({
             <h1 className="onboarding-cloud__title">{t('settings.onboardingCloudTitle')}</h1>
             <p className="onboarding-cloud__body">{t('settings.onboardingCloudBody')}</p>
             <div className={onboardingWelcomeStyles.signInAction}>
-              {!amrSignedIn && !amrStatusResolving && !cloudBusy ? (
-                <span className={onboardingWelcomeStyles.creditCorner}>
-                  <span
-                    className={`${onboardingWelcomeStyles.credits} od-tooltip`}
-                    data-tooltip={t('settings.onboardingFreeCreditsHint')}
-                    aria-label={t('settings.onboardingFreeCreditsHint')}
-                    tabIndex={0}
-                  >
-                    <span className={onboardingWelcomeStyles.creditLabel}>
-                      {t('settings.onboardingFreeCredits')}
-                    </span>
-                  </span>
-                </span>
+              {dingTalkUser ? (
+                <p className="onboarding-cloud__body">已登录：{dingTalkUser.nick}</p>
               ) : null}
               <button
                 type="button"
                 className="onboarding-cloud__primary"
-                onClick={() => {
-                  if (amrStatusResolving) return;
-                  if (amrLoginError) {
-                    void retryCloudSignIn();
-                    return;
-                  }
-                  if (amrSignedIn) {
-                    recordAmrEntry(analytics.track, 'onboarding_amr_card', new Date(), {
-                      metricsConsent: config.telemetry?.metrics === true,
-                    });
-                    recordAmrEntry(
-                      analytics.track,
-                      'onboarding_amr_sign_in_continue',
-                      new Date(),
-                      {
-                        metricsConsent: config.telemetry?.metrics === true,
-                        reuseExistingFrom: ['onboarding_amr_card'],
-                      },
-                    );
-                    continueAfterCloudSignIn();
-                    return;
-                  }
-                  void handleCloudSignIn();
-                }}
-                disabled={cloudBusy || amrLoginPending || amrLoginCancelPending || amrStatusResolving}
-                aria-busy={cloudBusy || amrStatusResolving ? true : undefined}
+                onClick={() => void handleDingTalkLogin()}
+                disabled={dingTalkBusy}
+                aria-busy={dingTalkBusy ? true : undefined}
               >
                 <Icon name="log-in" size={17} />
-                <span>
-                  {amrStatusResolving
-                      ? t('common.loading')
-                      : cloudBusy
-                        ? t('settings.amrSigningIn')
-                        : amrSignedIn
-                        ? t('settings.onboardingCloudContinue')
-                        : t('settings.onboardingCloudSignIn')}
-                </span>
+                <span>{dingTalkBusy ? '正在打开钉钉登录…' : '钉钉登录'}</span>
               </button>
-              {activationHintVisible ? (
-                <p className={onboardingWelcomeStyles.activationHint}>
-                  <span>
-                    {amrStatus?.browserOpenFailed ? (
-                      <AmrActivationHintText browserOpenFailed />
-                    ) : (
-                      t('settings.onboardingActivationPrompt')
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    className={onboardingWelcomeStyles.reopen}
-                    onClick={() => void reopenCloudSignIn()}
-                  >
-                    {t('settings.onboardingActivationReopen')}
-                  </button>
-                </p>
-              ) : null}
-              {amrLoginError ? (
+              {dingTalkError ? (
                 <p
                   role="alert"
                   className={`onboarding-cloud__error ${onboardingWelcomeStyles.loginError}`}
-                  data-testid="onboarding-login-status"
                 >
-                  {t('settings.amrLoginErrorCompact')}
+                  无法启动钉钉登录，请稍后重试。
                 </p>
-              ) : null}
-              {cloudBusy ? (
-                <button
-                  type="button"
-                  className={onboardingWelcomeStyles.cancel}
-                  onClick={handleCancelAmrLogin}
-                  disabled={amrLoginCancelPending}
-                >
-                  {t('settings.amrCancelSignIn')}
-                </button>
               ) : null}
             </div>
             {cloudBusy ? null : (

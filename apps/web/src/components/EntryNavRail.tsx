@@ -2079,7 +2079,26 @@ export function EntryNavRail({
     (context?.workspaceType === 'personal' ? 'Personal workspace' : '') ||
     context?.workspaceId ||
     '';
-  const workspaceInitial = workspaceName.charAt(0).toUpperCase() || 'W';
+  // 钉钉登录后的姓名优先展示；没有钉钉会话时退回登录账号名 / 工作区名。
+  const [dingTalkName, setDingTalkName] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/auth/dingtalk/status")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { loggedIn?: boolean; user?: { nick?: string } } | null) => {
+        if (cancelled) return;
+        const nick = body?.loggedIn === true && typeof body.user?.nick === "string"
+          ? body.user.nick.trim()
+          : "";
+        if (nick) setDingTalkName(nick);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const displayName = dingTalkName || (context?.displayName?.trim() ?? "") || workspaceName;
+  const workspaceInitial = displayName.charAt(0).toUpperCase() || "W";
   const activeWorkspaceItems = identityWorkspaceItems.filter(
     (item) => item.memberStatus !== 'removed' && item.lifecycleState !== 'deleted',
   );
@@ -2298,160 +2317,10 @@ export function EntryNavRail({
 
         {context ? (
           <div className="entry-nav-rail__team-wrap">
-            <button
-              type="button"
-              className="entry-nav-rail__team"
-              onClick={() => {
-                trackEntryNavigationClick(analytics.track, {
-                  page_name: analyticsPage,
-                  area: 'entry_nav',
-                  element: 'workspace_switcher_trigger',
-                  target: 'workspace_switcher',
-                  entry_from: 'sidebar',
-                  ...workspaceDimensions,
-                });
-                setTeamOpen((v) => !v);
-              }}
-              aria-expanded={teamOpen}
-              data-testid="workspace-switcher"
-            >
+            <div className="entry-nav-rail__team" data-testid="workspace-switcher">
               <span className="entry-nav-rail__team-avatar" aria-hidden>{workspaceInitial}</span>
-              {/* Long names slide their tail into view while the row is hovered
-                  (OPEND-3112) instead of staying behind the ellipsis; the slot
-                  keeps the layout class, the motion lives in `.od-marquee`. */}
-              <MarqueeLabel className="entry-nav-rail__team-name" text={workspaceName} />
-              {/* The 最近浏览过 head's disclosure, exactly (per product: 展开和
-                  收起和最近浏览过的一样): the glyph SWAPS rather than rotating —
-                  › closed, ⌄ open — at the same 14px, in a fixed 14px slot so a
-                  narrower caret cannot pull the workspace name along with it. */}
-              <span className="entry-nav-rail__team-chevron" aria-hidden>
-                <Icon name={teamOpen ? 'chevron-down' : 'chevron-right'} size={14} />
-              </span>
-            </button>
-            {teamOpen ? (
-              <>
-                <div className="entry-nav-rail__menu-backdrop" onClick={() => setTeamOpen(false)} />
-                <div
-                  className={`entry-nav-rail__team-menu ${styles.workspaceMenu}`}
-                  role="menu"
-                  aria-label={t('workspaceSwitcher.title')}
-                  onKeyDown={handleWorkspaceMenuKeyDown}
-                >
-                  <div className={styles.workspaceMenuHead}>
-                    <span>{t('workspaceSwitcher.title')}</span>
-                    <span className={visibleWorkspaceItems.length >= 50 ? styles.workspaceCount : styles.workspaceCountHidden}>{visibleWorkspaceItems.length}/50</span>
-                  </div>
-                  <div
-                    className="entry-nav-rail__workspace-list"
-                    data-testid="workspace-switcher-list"
-                  >
-                    {visibleWorkspaceItems.map((item) => {
-                      const active = item.workspaceId === context.workspaceId;
-                      // Older daemon directory payloads can omit workspaceName.
-                      // Keep those rows identifiable and actionable by falling
-                      // back to the stable workspace id instead of crashing.
-                      const itemName = item.workspaceName?.trim() || item.workspaceId;
-                      const initial = itemName.charAt(0).toUpperCase() || 'W';
-                      return (
-                        <button
-                          key={item.workspaceId}
-                          type="button"
-                          className={`entry-nav-rail__menu-item${active ? ' is-current' : ''}`}
-                          role="menuitem"
-                          aria-current={active ? 'true' : undefined}
-                          // Only the in-flight switch disables a row. Disabling the
-                          // CURRENT one made the UA grey it out, so the selected
-                          // workspace read as the inactive one and vice versa;
-                          // `.is-current` (bold + accent ✓) is the selected signal.
-                          disabled={workspaceSwitchingId === item.workspaceId}
-                          onClick={() => {
-                            void switchWorkspace(item.workspaceId);
-                          }}
-                        >
-                          <span className="entry-nav-rail__team-avatar" aria-hidden>{initial}</span>
-                          {/* #5517's switcher rows are avatar + full name + ✓ only.
-                              The raw role word ate the name's width and truncated
-                              it; the role is already on 设置·工作区. */}
-                          <MarqueeLabel
-                            className="entry-nav-rail__workspace-menu-name"
-                            text={itemName}
-                          />
-                          {active ? <span className={styles.workspaceSelectedMark}><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M9.9997 15.1709L19.1921 5.97852L20.6063 7.39273L9.9997 17.9993L3.63574 11.6354L5.04996 10.2212L9.9997 15.1709Z" /></svg></span> : null}
-                        </button>
-                      );
-                    })}
-                    {workspaceDirectoryLoading && visibleWorkspaceItems.length === 0 ? (
-                      <div className="entry-nav-rail__menu-item is-muted" role="status">
-                        {t('common.loading')}
-                      </div>
-                    ) : null}
-                  </div>
-                  <div
-                    className="entry-nav-rail__workspace-actions"
-                    data-testid="workspace-switcher-actions"
-                  >
-                    <div className="entry-nav-rail__menu-divider" />
-                    {canAccessInviteFlow && inviteTarget.kind !== 'unavailable' ? (
-                      <button
-                        type="button"
-                        className="entry-nav-rail__menu-item"
-                        role="menuitem"
-                        onClick={() => {
-                          trackWorkspaceSwitcherClick(analytics.track, {
-                            page_name: analyticsPage,
-                            area: 'workspace_switcher',
-                            element: 'invite_teammates',
-                            ...workspaceDimensions,
-                          });
-                          setTeamOpen(false);
-                          if (inviteTarget.kind === 'vela') {
-                            void openExternalUrl(inviteTarget.url);
-                          } else if (inviteTarget.kind === 'local') {
-                            setInviteOpen(true);
-                          }
-                        }}
-                      >
-                        <Icon name="share" size={15} /> {t('workspaceSwitcher.invite')}
-                      </button>
-                    ) : null}
-                    {/* Creating a workspace is a B console flow (its sidebar owns the
-                        create dialog; there is no route or query param that opens it
-                        directly), so this entry links OUT instead of doing local work.
-                        With no console URL there is nowhere to send the user — render
-                        nothing rather than a control that silently does nothing. */}
-                    {workspaceSettingsUrl && visibleWorkspaceItems.length >= 50 ? (
-                      <>
-                        <button type="button" role="menuitem" className={`entry-nav-rail__menu-item ${styles.workspaceCreateLimited}`} disabled>
-                          <Icon name="plus" size={15} /> {t('workspaceSwitcher.createTeam')}
-                        </button>
-                        <p className={styles.workspaceLimitNote} role="note">{t('workspaceSwitcher.limitReached')}</p>
-                      </>
-                    ) : workspaceSettingsUrl ? (
-                      <a
-                        className="entry-nav-rail__menu-item"
-                        role="menuitem"
-                        href={teamConsoleUrl(workspaceSettingsUrl, 'create-team')}
-                        {...externalLinkProps}
-                        data-testid="entry-nav-create-team"
-                        onClick={(event) => {
-                          event.preventDefault();
-                          void openExternalUrl(teamConsoleUrl(workspaceSettingsUrl, 'create-team'));
-                          trackWorkspaceSwitcherClick(analytics.track, {
-                            page_name: analyticsPage,
-                            area: 'workspace_switcher',
-                            element: 'create_team',
-                            ...workspaceDimensions,
-                          });
-                          setTeamOpen(false);
-                        }}
-                      >
-                        <Icon name="plus" size={15} /> {t('workspaceSwitcher.createTeam')}
-                      </a>
-                    ) : null}
-                  </div>
-                </div>
-              </>
-            ) : null}
+              <MarqueeLabel className="entry-nav-rail__team-name" text={displayName} />
+            </div>
           </div>
         ) : null}
 
