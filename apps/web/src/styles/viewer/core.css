@@ -94,7 +94,7 @@
 
 .viewer-toolbar-more {
   position: relative;
-  display: none;
+  display: inline-flex;
   align-items: center;
 }
 .viewer-toolbar-more-menu {
@@ -201,9 +201,6 @@
   }
   .viewer-deck-nav-inline {
     display: none;
-  }
-  .viewer-toolbar-more {
-    display: inline-flex;
   }
 }
 
