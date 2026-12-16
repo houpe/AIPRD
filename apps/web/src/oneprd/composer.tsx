@@ -12,7 +12,6 @@ import { PRD_EXTRAS, type PrdBase, type PrdChapter, type PrdOptions, type PrdRun
 import { useI18n } from '../i18n';
 import type { ChatMessage } from '../types';
 import { onePrdText, workflowText } from './locale';
-import { TemplateFields, useProjectDraft, type Chapter } from './ProjectDraft';
 
 export const ONEPRD_EVENT = {
   context: 'oneprd:context',
@@ -27,7 +26,7 @@ export type OneprdEvent = keyof typeof ONEPRD_EVENT;
 export type OneprdMode = 'off' | 'generate' | 'extract';
 
 export type OneprdDetail = {
-  chapter?: { key: Chapter; original: string; token: string; answer?: string };
+  chapter?: { key: string; original: string; token: string; answer?: string };
   projectId: string;
   path: string;
   base?: PrdBase;
@@ -274,8 +273,6 @@ export function OneprdToggle({ projectId, mode, onModeChange, hasFile, disabled,
   const label = onePrdText(locale);
   const copy = workflowText(locale);
   const dialog = useRef<HTMLDialogElement>(null);
-  const [opened, setOpened] = useState(false);
-  const project = useProjectDraft(projectId ?? '', !!projectId && opened, disabled);
   const approach = settings.approach ?? 'direct';
   const outputs = settings.outputs ?? [];
   const toggle = (next: OneprdMode) => onModeChange(mode === next ? 'off' : next);
@@ -294,11 +291,10 @@ export function OneprdToggle({ projectId, mode, onModeChange, hasFile, disabled,
       </button>
       {mode === 'generate' && onSettings && <>
         <button type="button" disabled={disabled} className="oneprd-toggle__btn" aria-haspopup="dialog"
-          onClick={() => { setOpened(true); dialog.current?.showModal(); }}>
+          onClick={() => dialog.current?.showModal()}>
           {copy[approach]}{outputs.length ? ' +' + outputs.length : ''} ▾
         </button>
-        <dialog ref={dialog} className="oneprd-options" aria-label={copy.settings} onClose={() => setOpened(false)}
-          onCancel={event => { if (project.dirty || project.saving) event.preventDefault(); }}>
+        <dialog ref={dialog} className="oneprd-options" aria-label={copy.settings}>
           <strong>{copy.settings}</strong>
           {(['explore', 'clarify', 'direct'] as const).map((key, index) => (
             <label key={key}>
@@ -307,10 +303,6 @@ export function OneprdToggle({ projectId, mode, onModeChange, hasFile, disabled,
               <span>{copy[key]}<small>{copy.hints[index]}</small></span>
             </label>
           ))}
-          {opened && project.draft && <TemplateFields draft={project.draft} onChange={project.setDraft} />}
-          {project.error && <p role="alert">{project.error}
-            {project.dirty && <button type="button" onClick={project.discard}>{locale.startsWith('zh') ? '放弃修改' : 'Discard'}</button>}
-          </p>}
           <strong>{copy.extras}</strong>
           <div>{PRD_EXTRAS.map((key) => (
             <label key={key}>
@@ -319,9 +311,7 @@ export function OneprdToggle({ projectId, mode, onModeChange, hasFile, disabled,
               })} />{copy.labels[key]}
             </label>
           ))}</div>
-          <button type="button" className="oneprd-toggle__btn is-active" onClick={async () => {
-            if (!(project.dirty || project.saving) || await project.flush()) dialog.current?.close();
-          }}>{copy.done}</button>
+          <button type="button" className="oneprd-toggle__btn is-active" onClick={() => dialog.current?.close()}>{copy.done}</button>
         </dialog>
       </>}
       {hasFile ? (

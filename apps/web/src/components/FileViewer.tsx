@@ -298,6 +298,7 @@ import { OneprdEditor } from '../oneprd/OneprdEditor';
 import { DesignEditor } from '../oneprd/DesignEditor';
 import { designScope, freezeDesign, type Design } from '../oneprd/design-store';
 import { designSource, type DesignEdit } from '../oneprd/design-source';
+import { notifyPreview } from '../oneprd/design-preview';
 import { dispatchOneprd } from '../oneprd/composer';
 import { Sparkles } from 'lucide-react';
 import { OneprdTabs, type OneprdTab } from '../oneprd/OneprdTabs';
@@ -8788,6 +8789,7 @@ function HtmlViewer({
   const oneprdOpen = mode === 'preview' && !viewerOnly && !boardMode && !inspectMode && !drawOverlayOpen && !manualEditMode;
   const editingAi = oneprdOpen && aiEdit;
   const designing = oneprdOpen && !editingAi && oneprdView === 'design';
+  const designPreview = useRef<(() => void) | null>(null);
   const manualEditLiveStylesRef = useRef<Map<string, {
     styles: Partial<ManualEditStyles>;
     version: number;
@@ -14243,6 +14245,7 @@ function HtmlViewer({
         parentVersionId,
       }, workspaceContext);
       if (!saved.ok) throw new Error(saved.message);
+      notifyPreview(projectId, file.name);
     }
     sourceRef.current = next;
     setSource(next);
@@ -15570,6 +15573,10 @@ function HtmlViewer({
 
   function activateOneprdTool(view: OneprdTab | 'ai') {
     if (view === 'ai' && (viewerOnly || !onElementEdit)) return;
+    if (designing && (view === 'rules' || view === 'design') && designPreview.current) {
+      designPreview.current();
+      return;
+    }
     void capturePreviewScrollPosition();
     if (oneprdOpen && (editingAi ? view === 'ai' : view === oneprdView)) {
       showPreview();
@@ -18596,7 +18603,7 @@ function HtmlViewer({
                 original={routingHtmlSource ?? undefined} onApply={syncDesign}
                 pages={Array.from(projectFilePathSet ?? []).filter(name => /\.html?$/i.test(name))}
                 onPage={onOpenFileReplacing && (name => onOpenFileReplacing(name, file.name))}
-                onPreview={showPreview}
+                onPreview={showPreview} previewRef={designPreview}
                 onPrompt={onElementEdit}
                 capture={async () => {
                   const frame = iframeRef.current;

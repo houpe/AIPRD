@@ -16,6 +16,7 @@ import {
 import { useProjectCollabContext } from '../collab/collab-context';
 import { OneprdPagesPanel } from '../oneprd/OneprdPagesPanel';
 import { ProjectFileTree, type ProjectTreeFile } from '../oneprd/ProjectFileTree';
+import { PreviewDocsGroup } from '../oneprd/PreviewDocsGroup';
 import {
   emptyPageMeta,
   htmlPageDocs,
@@ -117,6 +118,7 @@ interface Props {
   liveArtifacts: LiveArtifactWorkspaceEntry[];
   onRefreshFiles: () => Promise<void> | void;
   onOpenFile: (name: string) => void;
+  onOpenFlow?: () => void;
   onOpenLiveArtifact: (tabId: LiveArtifactWorkspaceEntry['tabId']) => void;
   onRenameFile: (from: string, to: string) => Promise<ProjectFile | null> | ProjectFile | null;
   onDeleteFile: (name: string) => void;
@@ -179,6 +181,9 @@ const SECTION_ORDER: FileCategory[] = [
 ];
 
 const STYLESHEET_EXTENSIONS = new Set(['css', 'scss', 'sass', 'less']);
+// Design Files is a page/design index: source stylesheets and scripts stay out of
+// the tabs, counts, folder tree and listing.
+const HIDDEN_FILE_CATEGORIES = new Set<FileCategory>(['stylesheet', 'code']);
 const HTML_THUMBNAIL_INLINE_MAX_BYTES = 512 * 1024;
 
 // Incremental grid rendering: the page-card grid and the image masonry start
@@ -510,6 +515,7 @@ export function DesignFilesPanel({
   folders,
   liveArtifacts,
   onOpenFile,
+  onOpenFlow,
   onRefreshFiles,
   onOpenLiveArtifact,
   onRenameFile,
@@ -552,6 +558,10 @@ export function DesignFilesPanel({
   const buildPreviewFile = useMemo(
     () => (buildPreviewName ? files.find((file) => file.name === buildPreviewName) ?? null : null),
     [buildPreviewName, files],
+  );
+  const visibleFiles = useMemo(
+    () => files.filter((file) => !HIDDEN_FILE_CATEGORIES.has(fileCategory(file))),
+    [files],
   );
   // A long run must not trap the user away from their files. The topbar's
   // preview switch flips this both ways; it resets when the next run starts.
@@ -605,7 +615,7 @@ export function DesignFilesPanel({
     const prefix = currentDir === '' ? '' : `${currentDir}/`;
     const dirs = new Set<string>();
     const localFiles: ProjectFile[] = [];
-    for (const f of files) {
+    for (const f of visibleFiles) {
       if (!f.name.startsWith(prefix)) continue;
       const remainder = f.name.slice(prefix.length);
       const slashIdx = remainder.indexOf('/');
@@ -629,7 +639,7 @@ export function DesignFilesPanel({
       dirsAtCurrentDir: [...dirs].sort((a, b) => a.localeCompare(b)),
       filesAtCurrentDir: localFiles,
     };
-  }, [files, folders, currentDir]);
+  }, [visibleFiles, folders, currentDir]);
 
   // Group files at the current level into semantic sections, ordered by
   // SECTION_ORDER. Files within a section sort most-recently-modified first.
@@ -694,7 +704,7 @@ export function DesignFilesPanel({
   useEffect(() => {
     if (currentDir === '') return;
     const dirExists = (dir: string) =>
-      files.some((f) => f.name.startsWith(`${dir}/`)) ||
+      visibleFiles.some((f) => f.name.startsWith(`${dir}/`)) ||
       (folders ?? []).some((fo) => fo.path === dir || fo.path.startsWith(`${dir}/`));
     if (dirExists(currentDir)) return;
     const parts = currentDir.split('/');
@@ -706,15 +716,15 @@ export function DesignFilesPanel({
       }
     }
     setCurrentDir('');
-  }, [files, folders, currentDir]);
+  }, [visibleFiles, folders, currentDir]);
 
-  const pluginFolders = useMemo(() => getPluginFolderCandidates(files), [files]);
+  const pluginFolders = useMemo(() => getPluginFolderCandidates(visibleFiles), [visibleFiles]);
 
   // Pages directory is a project-root view: nested HTML counts, so it only
   // appears at the root (same recursive listing the root already shows).
   const pageDirectory = useMemo(
-    () => (currentDir === '' ? htmlPageDocs(files) : []),
-    [currentDir, files],
+    () => (currentDir === '' ? htmlPageDocs(visibleFiles) : []),
+    [currentDir, visibleFiles],
   );
 
   // Category tabs: the panel shows one group at a time behind a tab bar
@@ -803,7 +813,7 @@ export function DesignFilesPanel({
   // O(files * directories), on every panel render.
   const descendantFileCountByDir = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const file of files) {
+    for (const file of visibleFiles) {
       const parts = file.name.split('/');
       let dir = '';
       for (let index = 0; index < parts.length - 1; index += 1) {
@@ -812,7 +822,7 @@ export function DesignFilesPanel({
       }
     }
     return counts;
-  }, [files]);
+  }, [visibleFiles]);
 
   // Prune selections that no longer exist in the current file list
   // (e.g. after a refresh or delete within the same project).
@@ -821,7 +831,7 @@ export function DesignFilesPanel({
   useEffect(() => {
     setSelected((prev) => {
       if (prev.size === 0) return prev;
-      const names = new Set(files.map((f) => f.name));
+      const names = new Set(visibleFiles.map((f) => f.name));
       const next = new Set(prev);
       let changed = false;
       for (const n of next) {
@@ -832,7 +842,7 @@ export function DesignFilesPanel({
       }
       return changed ? next : prev;
     });
-  }, [files]);
+  }, [visibleFiles]);
 
   useEffect(() => {
     if (!menuPos) return;
@@ -1793,7 +1803,7 @@ export function DesignFilesPanel({
                 workspaceContext={workspaceContext}
               />
             </div>
-          ) : files.length === 0 && liveArtifacts.length === 0 && (folders?.length ?? 0) === 0 && !filesAuthoritative ? (
+          ) : visibleFiles.length === 0 && liveArtifacts.length === 0 && (folders?.length ?? 0) === 0 && !filesAuthoritative ? (
             emptyLookBeforeFirstListing ? renderEmptyState(true) : (
             // The list has not arrived. Saying nothing reads as "stuck"; saying
             // "no designs yet" would be a guess. Say we are working instead.
@@ -1806,7 +1816,7 @@ export function DesignFilesPanel({
             )
           ) : null}
           {buildPreviewFile && running && !buildPreviewDismissed ? null
-          : files.length === 0 && liveArtifacts.length === 0 && (folders?.length ?? 0) === 0 && filesAuthoritative ? (
+          : visibleFiles.length === 0 && liveArtifacts.length === 0 && (folders?.length ?? 0) === 0 && filesAuthoritative ? (
             downloadPending ? (
               // A shared project whose local mirror has not caught up yet
               // reads as EXACTLY the same zero-files result as a genuinely
@@ -1856,6 +1866,18 @@ export function DesignFilesPanel({
                         editable={!viewerOnly}
                         onMetaChange={updateTreeMeta}
                         onSelectFile={(file) => onOpenFile(file.path)}
+                        leading={onOpenFlow ? (
+                          <PreviewDocsGroup
+                            label="流程图"
+                            docs={[{
+                              id: 'flow',
+                              title: '流程图',
+                              icon: 'fork',
+                              active: false,
+                              onSelect: onOpenFlow,
+                            }]}
+                          />
+                        ) : undefined}
                       />
                     </aside>
                     <div className="df-all-content">

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { BroadcastChannel } from 'node:worker_threads';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
@@ -17,6 +18,8 @@ import { freezeDesign } from '../src/oneprd/design-store';
 import { syncShapes, type Layer } from '../src/oneprd/design-layers';
 import { designEdits, designSource } from '../src/oneprd/design-source';
 import { DesignPalette } from '../src/oneprd/DesignPalette';
+import { notifyPreview } from '../src/oneprd/design-preview';
+import { PrototypePane } from '../src/oneprd/PrototypePane';
 import type { ProjectFile } from '../src/types';
 
 vi.mock('../src/analytics/provider', () => ({
@@ -190,26 +193,42 @@ it('双击项目流程节点时传递所属文件和原始节点 ID', async () =
   expect(open).toHaveBeenCalledWith('目录/申请.html', 'flow', 'end');
 });
 
-it('项目文档汇总未打开的页面，点击编辑时带回对应源文件', async () => {
-  const open = vi.fn();
+it('项目 PRD 文档头部提供返回按钮', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url.endsWith('/pages') ? Response.json({ pages: sources }) : new Response('', { status: 404 }),
+  ));
+  const back = vi.fn();
+  render(<I18nProvider initial="zh-CN">
+    <ProjectRequirements projectId="p1" view="doc" files={sources.map(({ path }) => ({ name: path }))} dirty={new Set()} onOpen={vi.fn()} onBack={back} />
+  </I18nProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: '返回' }));
+  expect(back).toHaveBeenCalledTimes(1);
+});
+
+it('页面功能说明按页面列出，点击即可打开该页文章', async () => {
   const fetchPages = vi.fn(async (url: string) => url.endsWith('/pages') ? Response.json({ pages: sources }) : new Response(null, { status: 404 }));
   vi.stubGlobal('fetch', fetchPages);
   const files = sources.map(({ path }) => ({ name: path })).concat({ name: '空白.html' });
   render(<I18nProvider initial="zh-CN">
-    <ProjectRequirements projectId="p1" view="doc" files={files} dirty={new Set()} onOpen={open} />
+    <ProjectRequirements projectId="p1" view="doc" files={files} dirty={new Set()} onOpen={vi.fn()} />
   </I18nProvider>);
-  await screen.findByText('目标 目录/申请.html');
-  expect(screen.getByRole('option', { name: '空白' })).toBeTruthy();
-  expect(screen.getByText('目标 目录/申请.html')).toBeTruthy();
-  expect(screen.getByText('目标 审批.html')).toBeTruthy();
-  fireEvent.click(screen.getAllByRole('button', { name: '编辑章节' })[1]!);
-  expect(open).toHaveBeenCalledWith('审批.html', 'doc');
-  expect(fetchPages).toHaveBeenCalledTimes(3);
+  const nav = await screen.findByRole('navigation', { name: '文档目录' });
+  expect(within(nav).getByRole('button', { name: '基础信息' }).getAttribute('aria-current')).toBe('page');
+  for (const name of ['申请', '审批', '空白']) {
+    expect(within(nav).getByRole('button', { name })).toBeTruthy();
+  }
+  fireEvent.click(within(nav).getByRole('button', { name: '审批' }));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '文档正文' }).querySelector('h1')?.textContent).toBe('审批'));
+  const editor = screen.getByRole('textbox', { name: '文档正文' });
+  expect([...editor.querySelectorAll('h2')].map(node => node.textContent)).toEqual(
+    ['页面目标', '交互说明', '业务规则', '异常处理', '验收标准', '待确认'],
+  );
+  expect(within(nav).queryByRole('button', { name: /新建文档|添加章节/ })).toBeNull();
   expect(fetchPages.mock.calls.filter(([url]) => url.endsWith('/pages'))).toHaveLength(1);
 });
 
-it('项目正文直接写作，空章节从目录添加，失焦恢复排版并自动保存', async () => {
-  let stored = { template: 'general', extras: [], sections: { scope: '**已有范围**' } };
+it('基础信息在一篇 TipTap 文章内直接编辑并自动保存', async () => {
+  let stored = { html: '<h1>基础信息</h1><h2>背景与目标</h2><p>已有范围</p><h2>本期范围</h2><p>旧范围</p>' };
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.endsWith('/pages')) return Response.json({ pages: sources });
     if (url.endsWith('oneprd-project.json')) return Response.json(stored);
@@ -222,68 +241,64 @@ it('项目正文直接写作，空章节从目录添加，失焦恢复排版并�
   render(<I18nProvider initial="zh-CN">
     <ProjectRequirements projectId="p1" view="doc" files={sources.map(({ path }) => ({ name: path }))} dirty={new Set()} onOpen={vi.fn()} />
   </I18nProvider>);
-  fireEvent.click(await screen.findByText('已有范围'));
-  const body = screen.getByRole('textbox', { name: '本期范围' });
-  expect(body).toHaveProperty('value', '**已有范围**');
-  fireEvent.change(body, { target: { value: '**调整后范围**' } });
-  fireEvent.blur(body);
-  expect(screen.getByText('调整后范围').tagName).toBe('STRONG');
-  expect(document.querySelector('[data-chapter="risks"]')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '风险与待确认' }));
-  const added = screen.getByRole('textbox', { name: '风险与待确认' });
-  expect(document.activeElement).toBe(added);
-  fireEvent.change(added, { target: { value: '需确认审批时限' } });
-  fireEvent.blur(added);
-  await waitFor(() => expect(stored.sections).toEqual({ scope: '**调整后范围**', risks: '需确认审批时限' }), { timeout: 3000 });
+  const editor = await screen.findByRole('textbox', { name: '文档正文' });
+  await waitFor(() => expect(editor.textContent).toContain('已有范围'));
+  expect(editor.querySelectorAll('h2')).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: '添加章节' })).toBeNull();
+  editor.querySelector('p')!.textContent = '调整后范围';
+  fireEvent.input(editor);
+  await waitFor(() => expect(stored.html).toContain('调整后范围'), { timeout: 3000 });
+  expect(stored.html).toContain('<h2>背景与目标</h2>');
+  expect(stored.html).toContain('<h2>本期范围</h2>');
 });
 
-it('项目文档分组提供项目级 PRD 文档入口，点击显示全部页面需求', async () => {
+it('文档目录分为基础信息与页面功能说明，不再出现新建文档入口', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) =>
-    url.endsWith('/pages') ? Response.json({ pages: sources }) : new Response('', { status: 404 }),
+    url.endsWith('/pages')
+      ? Response.json({ pages: [...sources, { path: 'sketch/流程图.sketch.json', title: '流程图', kind: 'sketch', prd: null }] })
+      : new Response('', { status: 404 }),
   ));
   render(<I18nProvider initial="zh-CN">
     <ProjectRequirements projectId="p1" view="doc" files={sources.map(({ path }) => ({ name: path }))}
       dirty={new Set()} onOpen={vi.fn()} />
   </I18nProvider>);
-  await screen.findByText('目标 目录/申请.html');
-  const nav = screen.getByRole('navigation', { name: '文档目录' });
-  expect(nav.querySelector('.pv-icon--page')).toBeTruthy();
-  expect(nav.querySelector('.pv-nav-item__path')).toBeNull();
-  const toggle = within(nav).getByRole('button', { name: /项目文档/ });
+  const nav = await screen.findByRole('navigation', { name: '文档目录' });
+  expect(within(nav).getByText('文档汇总')).toBeTruthy();
+  const toggle = within(nav).getByRole('button', { name: /页面功能说明/ });
+  expect(within(nav).getByRole('button', { name: '申请' })).toBeTruthy();
   fireEvent.click(toggle);
-  expect(within(nav).queryByRole('button', { name: '项目 PRD 文档' })).toBeNull();
+  expect(within(nav).queryByRole('button', { name: '申请' })).toBeNull();
   fireEvent.click(toggle);
-  const doc = within(nav).getByRole('button', { name: '项目 PRD 文档' });
-  fireEvent.click(doc);
-  expect(await screen.findByText('目标 目录/申请.html')).toBeTruthy();
-  expect(screen.getByText('目标 审批.html')).toBeTruthy();
+  expect(within(nav).getByRole('button', { name: '申请' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '新建文档' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '添加章节' })).toBeNull();
+  expect(within(nav).queryByText('白板')).toBeNull();
+  expect(within(nav).queryByText('流程图')).toBeNull();
+  const editor = await screen.findByRole('textbox', { name: '文档正文' });
+  expect(editor.querySelectorAll('h2')).toHaveLength(6);
 });
 
-it('文档可跨页定位同名规则，外部更新后保留草稿并阻止覆盖', async () => {
-  const pages = sources.map(item => ({ ...item, prd: oneprd }));
-  const article = { id: 'doc', title: '审批说明', body: pages.map(({ path }) => '[' + path + '](#oneprd/' + encodeURIComponent(path) + '/r1)').join('\n\n') };
+it('基础信息外部更新后保留本地草稿并阻止覆盖', async () => {
+  let remote = { html: '<h1>基础信息</h1><h2>背景与目标</h2><p>原始内容</p>' };
   const request = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.endsWith('/pages')) return Response.json({ pages });
-    if (url.includes('oneprd-documents.json')) return Response.json([article]);
-    if (url.includes('oneprd-project.json')) return new Response(null, { status: 404 });
+    if (url.endsWith('/pages')) return Response.json({ pages: sources });
+    if (url.includes('oneprd-project.json')) {
+      if (init?.method === 'POST') return Response.json({ file: { name: 'oneprd-project.json' } });
+      return Response.json(remote);
+    }
     return new Response('<button data-aiprd="a1">提交</button>');
   });
   vi.stubGlobal('fetch', request);
   render(<I18nProvider initial="zh-CN">
-    <ProjectRequirements projectId="p1" view="doc" files={pages.map(({ path }) => ({ name: path }))} dirty={new Set()} onOpen={vi.fn()} />
+    <ProjectRequirements projectId="p1" view="doc" files={sources.map(({ path }) => ({ name: path }))} dirty={new Set()} onOpen={vi.fn()} />
   </I18nProvider>);
-  fireEvent.click(await screen.findByRole('button', { name: article.title }));
-  for (const { path } of pages) {
-    fireEvent.click(screen.getByRole('link', { name: path }));
-    await waitFor(() => expect(document.querySelector('iframe')?.title).toBe(path));
-    expect(screen.getByRole('heading', { name: article.title })).toBeTruthy();
-  }
-  fireEvent.click(screen.getByRole('button', { name: '编辑文档' }));
-  fireEvent.change(screen.getByPlaceholderText('Markdown'), { target: { value: '本地修改' } });
-  article.body = '其他人保存的内容';
-  fireEvent.click(screen.getByRole('button', { name: '保存' }));
-  expect((await screen.findByRole('alert')).textContent).toContain('版本已被其他人更新');
-  expect(screen.getByDisplayValue('本地修改')).toBeTruthy();
+  const editor = await screen.findByRole('textbox', { name: '文档正文' });
+  await waitFor(() => expect(editor.textContent).toContain('原始内容'));
+  editor.querySelector('p')!.textContent = '本地修改';
+  fireEvent.input(editor);
+  remote = { html: '<h1>基础信息</h1><h2>背景与目标</h2><p>其他人保存的内容</p>' };
+  expect((await screen.findByRole('alert', {}, { timeout: 3000 })).textContent).toContain('版本已被其他人更新');
+  expect(screen.getByRole('textbox', { name: '文档正文' }).textContent).toContain('本地修改');
   expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
 });
 
@@ -366,6 +381,9 @@ it('设计稿色卡可切换背景与字色，并单独修改渐变终点', () =
   fireEvent.click(palette.getByText('字色'));
   fireEvent.click(palette.getByLabelText('#FFFFFF'));
   expect(onChange).toHaveBeenLastCalledWith({ color: '#ffffffff' }, false);
+  fireEvent.click(palette.getByText('描边'));
+  fireEvent.click(palette.getByLabelText('#0F766E'));
+  expect(onChange).toHaveBeenLastCalledWith({ stroke: '#0f766eff', strokeWidth: 1 }, false);
 });
 
 it('整页背景写回完整文档和 HTML 片段，覆盖旧渐变并保留透明度', () => {
@@ -378,6 +396,41 @@ it('整页背景写回完整文档和 HTML 片段，覆盖旧渐变并保留透�
   const fragment = designSource('<main>内容</main>', edits);
   expect(fragment).toContain('<style>body {');
   expect(fragment).toContain('background-color: rgba(');
+});
+
+it('同一页面的设计稿保存后，已打开的项目预览重新读取原型', async () => {
+  vi.stubGlobal('BroadcastChannel', BroadcastChannel);
+  let html = '<button>查看派送</button>';
+  vi.stubGlobal('fetch', async (url: string) => url.includes('/preview-url') ? Response.json({}) : new Response(html));
+  const target = { path: '首页.html', label: '首页', anchor: '' };
+  render(<I18nProvider initial="zh-CN"><PrototypePane projectId="p1" query="workspaceId=ws" target={target} /></I18nProvider>);
+  const frame = await screen.findByTitle('首页.html') as HTMLIFrameElement;
+  expect(frame.srcdoc).toContain('查看派送');
+  html = '<button>立即派送</button>';
+  notifyPreview('p1', '首页.html');
+  await waitFor(() => expect(frame.srcdoc).toContain('立即派送'));
+});
+
+it('切换预览后设计改动能匹配原始 HTML，保留作者设置的定位标识', () => {
+  const base = '<div id="view"><button data-od-id="send">查看派送</button></div>';
+  const doc = new DOMParser().parseFromString(base, 'text/html');
+  const el = doc.getElementById('view')!;
+  el.dataset.odId = el.dataset.odRuntimeId = 'path-0';
+  const layer = { id: '1', el, original: '', label: 'view', style: '', inline: false };
+  const edits = designEdits([layer], { '1': { background: '#ef4444' } });
+  expect(edits[0]?.selector).toBe('div[id="view"]');
+  expect(designSource(base, edits)).toContain('background-color: rgb(239, 68, 68)');
+  const button = { ...layer, el: el.querySelector('button')!, original: '查看派送' };
+  expect(designEdits([button], { '1': { text: '打开' } })[0]?.selector).toContain('data-od-id="send"');
+});
+
+it('新设计版本能接着旧版本的动态文字修改，不依赖预览插入的路径', () => {
+  const base = '<div id="view"></div><script>render()</script>';
+  const edit = { selector: 'div[id="view"][data-od-id="path-0"]>button', original: '查看', text: '派送', styles: {} };
+  const previous = designSource(base, [edit]);
+  const next = designSource(previous, [{ ...edit, selector: '#view>button', original: '派送', text: '立即派送' }]);
+  expect(next).not.toContain('path-0');
+  expect(next).toContain('立即派送');
 });
 
 it('动态原型的设计稿文字只能作为文本，定位不到静态图层时阻止写入', () => {

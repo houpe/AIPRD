@@ -12,6 +12,7 @@ import {
 import { appendResourceQuery } from '../collab/workspace-identity';
 import { fetchProjectPreviewBaseHref, projectRawUrl } from '../providers/registry';
 import { buildSrcdoc } from '../runtime/srcdoc';
+import { useDesignRevision } from './design-preview';
 import { SketchPreview } from '../components/SketchPreview';
 import { Icon } from '../components/Icon';
 import type { PreviewPage } from './ProjectPreviewPage';
@@ -204,14 +205,14 @@ function workspaceQuery(): string {
 
 function CanvasPageFrame({ projectId, page, query }: { projectId: string; page: PreviewPage; query: string }) {
   const [source, setSource] = useState<string | null>();
+  const revision = useDesignRevision(projectId, page.path);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     const url = projectRawUrl(projectId, page.path);
     void Promise.all([
-      query
-        ? fetch(appendResourceQuery(url, query), { signal }).then((response) => (response.ok ? response.text() : null))
-        : fetch(url, { signal }).then((response) => (response.ok ? response.text() : null)),
+      fetch(query ? appendResourceQuery(url, query) : url, { signal, cache: 'no-store' })
+        .then(response => response.ok ? response.text() : null),
       fetchProjectPreviewBaseHref(projectId, page.path),
     ]).then(([html, scope]) => {
       if (signal.aborted) return;
@@ -224,7 +225,7 @@ function CanvasPageFrame({ projectId, page, query }: { projectId: string; page: 
       setSource(buildSrcdoc(html, { baseHref, aiprdBridge: false, previewFocusGuard: false }));
     }).catch(() => { if (!signal.aborted) setSource(null); });
     return () => controller.abort();
-  }, [projectId, page.path, query]);
+  }, [projectId, page.path, query, revision]);
   if (source === undefined) return <span className="pvc-shot__empty">加载中…</span>;
   if (source === null) return <span className="pvc-shot__empty">暂无预览</span>;
   return (

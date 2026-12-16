@@ -59,11 +59,9 @@ import { navigate, registerNavigationGuard } from '../router';
 import { PendingSaves } from '../oneprd/useAutosave';
 import { EditProvider } from '../oneprd/EditQueue';
 import { LiveCanvas } from '../oneprd/LiveCanvas';
-import { LinkedDoc } from '../oneprd/LinkedDoc';
 import { oneprdEditorText } from '../oneprd/editor-i18n';
 import { oneprdPreviewUrl } from '../oneprd/preview-url';
 import { projectFileLabel } from '../oneprd/page-library';
-import { FileText, Workflow } from 'lucide-react';
 import { ProjectRequirements } from '../oneprd/ProjectRequirements';
 import { downloadDesignSystemArchive, downloadProjectArchive } from '../runtime/exports';
 import { finalizeBrandProject } from '../runtime/brands';
@@ -522,9 +520,14 @@ function shouldKeepCurrentSketchState(
 
 export const DESIGN_FILES_TAB = '__design_files__';
 const projectViews = [
-  { id: '__oneprd_doc__', view: 'doc', label: 'barDoc', icon: FileText },
-  { id: '__oneprd_flow__', view: 'flow', label: 'barFlow', icon: Workflow },
+  { id: '__oneprd_doc__', view: 'doc', label: 'barDoc', icon: 'file-text' },
+  { id: '__oneprd_flow__', view: 'flow', label: 'barFlow', icon: 'fork' },
 ] as const;
+// The tab strip drops the flow tab; the flow view stays reachable from the
+// document's 查看流程图 link and the directory panel card.
+const hiddenProjectTabIds: ReadonlySet<string> = new Set(['__oneprd_flow__']);
+// Chinese tab-strip labels; other locales keep the editor labels.
+const projectTabLabelsZh: Record<string, string> = { __oneprd_doc__: '文档目录' };
 export const DESIGN_SYSTEM_TAB = '__design_system__';
 
 // Module-level default so a caller that omits `previewComments` doesn't mint
@@ -1510,6 +1513,11 @@ export function FileWorkspace({
     tabsState.active ?? defaultRootTab,
   );
   const projectView = projectViews.find((item) => item.id === activeTab);
+  const lastFileTabRef = useRef(activeTab === DESIGN_FILES_TAB || projectView ? DESIGN_FILES_TAB : activeTab);
+  useEffect(() => {
+    if (activeTab === DESIGN_FILES_TAB || activeTab === DESIGN_SYSTEM_TAB || projectView) return;
+    lastFileTabRef.current = activeTab;
+  }, [activeTab, projectView]);
   const [editRequest, setEditRequest] = useState<{ path: string; view: 'doc' | 'flow'; nodeId?: string }>();
   useEffect(() => {
     if (editRequest && activeTab !== editRequest.path) setEditRequest(undefined);
@@ -1534,7 +1542,7 @@ export function FileWorkspace({
       ? t('workspace.fileSyncDownloading')
       : t('workspace.fileSyncUploading')
     : null;
-  const designFilesTabLabel = t('workspace.designFiles');
+  const designFilesTabLabel = locale.startsWith('zh') ? '项目目录' : t('workspace.designFiles');
   const designFilesTabTitle = fileSyncBadgeLabel
     ? `${designFilesTabLabel} · ${fileSyncBadgeLabel}`
     : designFilesTabLabel;
@@ -1673,7 +1681,7 @@ export function FileWorkspace({
     else manualEditExitHandlersRef.current.delete(fileName);
   }, []);
   const pendingSaves = useRef(new Map<string, () => Promise<boolean>>());
-  const [extraView, setExtraView] = useState<'canvas' | 'doc' | null>(null);
+  const [extraView, setExtraView] = useState<'canvas' | null>(null);
   useEffect(() => { setExtraView(null); }, [projectId, activeConversationId]);
   const [oneprdDirtyFiles, setOneprdDirtyFiles] = useState<Set<string>>(() => new Set());
   const handleOneprdDirtyChange = useCallback((fileName: string, dirty: boolean) => {
@@ -1773,7 +1781,7 @@ export function FileWorkspace({
   }, [liveBrowserTabIds, pinnedBrowserTabId, browserTabs]);
 
   const visibleFiles = useMemo(
-    () => files.filter((file) => !isLiveArtifactImplementationPath(file.name) && !['oneprd-doc2.json', 'oneprd-canvas.json'].includes(file.name)),
+    () => files.filter((file) => !isLiveArtifactImplementationPath(file.name) && !['oneprd-project.json', 'oneprd-doc2.json', 'oneprd-canvas.json'].includes(file.name)),
     [files],
   );
 
@@ -2370,6 +2378,7 @@ export function FileWorkspace({
 
   function focusWorkspaceTab(tabId: string) {
     setUploadError(null);
+    if (pendingSaves.current.size) void flushPending();
     if (tabId === DESIGN_SYSTEM_TAB) {
       setPersistedActive(designSystemProject ? DESIGN_SYSTEM_TAB : DESIGN_FILES_TAB);
       return;
@@ -3803,7 +3812,7 @@ export function FileWorkspace({
   const workspaceTabIds = useMemo(() => {
     const ids: string[] = [];
     if (designSystemProject) ids.push(DESIGN_SYSTEM_TAB);
-    ids.push(DESIGN_FILES_TAB, ...projectViews.map((item) => item.id));
+    ids.push(DESIGN_FILES_TAB, ...projectViews.filter(({ id }) => !hiddenProjectTabIds.has(id)).map((item) => item.id));
     for (const entry of visibleOrderedWorkspaceTabs) {
       ids.push(entry.kind === 'browser' ? entry.browserTab.id : entry.name);
     }
@@ -4290,29 +4299,34 @@ export function FileWorkspace({
           {fileSyncBadge ? (
             <FileSyncBadge state={fileSyncBadge} size={14} />
           ) : (
-            <Icon name="grid" size={14} />
+            <Icon name="folder" size={14} />
           )}
         </span>
         <span className="ws-tab-label">{designFilesTabLabel}</span>
       </button>
-      {!initialMaterializationPending && projectViews.map(({ id, label, icon: TabIcon }) => (
-        <button key={id} type="button" role="tab" aria-selected={selectedTab === id}
-          className={selectedTab === id ? 'ws-tab od-tooltip active' : 'ws-tab od-tooltip'}
-          data-tooltip={oneprdEditorText(locale)[label]}
-          data-tooltip-placement="bottom"
-          onClick={() => focusWorkspaceTab(id)}>
-          <span className="tab-icon" aria-hidden><TabIcon size={14} /></span>
-          <span className="ws-tab-label">{oneprdEditorText(locale)[label]}</span>
+      {!initialMaterializationPending && projectViews.filter(({ id }) => !hiddenProjectTabIds.has(id)).map(({ id, label, icon }) => {
+        const tabLabel = locale.startsWith('zh')
+          ? projectTabLabelsZh[id] ?? oneprdEditorText(locale)[label]
+          : oneprdEditorText(locale)[label];
+        return (
+          <button key={id} type="button" role="tab" aria-selected={selectedTab === id}
+            className={selectedTab === id ? 'ws-tab od-tooltip active' : 'ws-tab od-tooltip'}
+            data-tooltip={tabLabel}
+            data-tooltip-placement="bottom"
+            onClick={() => focusWorkspaceTab(id)}>
+            <span className="tab-icon" aria-hidden><Icon name={icon} size={14} /></span>
+            <span className="ws-tab-label">{tabLabel}</span>
+          </button>
+        );
+      })}
+      {!initialMaterializationPending && (
+        <button type="button" className={'ws-tab od-tooltip' + (extraView ? ' active' : '')}
+          aria-pressed={!!extraView} data-tooltip="并排预览页面，连线或交给 AI 编辑"
+          data-tooltip-placement="bottom" onClick={() => afterActiveManualEditSettles(() => setExtraView(extraView ? null : 'canvas'))}>
+          <span className="tab-icon" aria-hidden><Icon name="layout-grid-2" size={14} /></span>
+          <span className="ws-tab-label">{locale.startsWith('zh') ? '页面概览' : 'Page overview'}</span>
         </button>
-      ))}
-      {!initialMaterializationPending && (['canvas', 'doc'] as const).map(view => (
-        <button key={view} type="button" className={'ws-tab od-tooltip' + (extraView === view ? ' active' : '')}
-          aria-pressed={extraView === view} data-tooltip={view === 'canvas' ? '并排预览页面，连线或交给 AI 编辑' : '自由编写需求，插入可定位的原型控件'}
-          data-tooltip-placement="bottom" onClick={() => afterActiveManualEditSettles(() => setExtraView(extraView === view ? null : view))}>
-          <span className="tab-icon" aria-hidden>{view === 'canvas' ? <Icon name="grid" size={14} /> : <FileText size={14} />}</span>
-          <span className="ws-tab-label">{view === 'canvas' ? '画布2' : '文档2'}</span>
-        </button>
-      ))}
+      )}
     </>
   );
 
@@ -4571,9 +4585,6 @@ export function FileWorkspace({
       <EditProvider scope={JSON.stringify([projectId, activeConversationId])}>
       <PendingSaves.Provider value={pendingSaves.current}>
       <div className="ws-body">
-        {extraView === 'doc' && <LinkedDoc key={'doc2:' + projectId} projectId={projectId} readOnly={viewerOnly}
-          onSend={onElementEdit}
-          pages={files.map(file => file.name).filter(name => /.html?$/i.test(name))} />}
         {extraView === 'canvas' && <LiveCanvas key={'canvas2:' + projectId} projectId={projectId} query="" onSend={viewerOnly ? undefined : onElementEdit}
           pages={files.filter(file => /\.html?$/i.test(file.name)).map(file => ({
             path: file.name, title: file.name.replace(/\.html?$/i, ''), version: file.mtime,
@@ -4659,7 +4670,8 @@ export function FileWorkspace({
           />
         ) : projectView ? (
           <ProjectRequirements key={projectId} refreshKey={filesRefreshKey} flushPending={flushPending} projectId={projectId} projectName={projectName}
-            initialPage={liveHtmlViewerFileNames[0]}
+            onBack={() => focusWorkspaceTab(lastFileTabRef.current)}
+            initialPage={liveHtmlViewerFileNames[0]} onSend={onElementEdit}
             onFlow={() => focusWorkspaceTab('__oneprd_flow__')}
             view={projectView.view} files={visibleFiles} dirty={oneprdDirtyFiles} viewerOnly={viewerOnly}
             onOpen={(path, view, nodeId) => {
@@ -4714,6 +4726,7 @@ export function FileWorkspace({
             onCurrentDirChange={setUploadDir}
             navState={designFilesNavRef.current}
             onNavStateChange={onDesignFilesNavStateChange}
+            onOpenFlow={() => focusWorkspaceTab('__oneprd_flow__')}
             onOpenFile={(name) => {
               // Re-engagement entry: opening an existing sketch from the file
               // list (new_sketch already covers fresh creation).

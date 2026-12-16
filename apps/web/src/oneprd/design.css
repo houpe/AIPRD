@@ -62,7 +62,8 @@
 .op-design-body > aside > * { flex-shrink: 0; }
 .op-design label { display: grid; flex: 1; gap: 5px; min-width: 0; }
 .op-design :is(input,textarea,select) { width: 100%; min-width: 0; box-sizing: border-box; }
-.op-palette { display: grid; gap: 9px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.op-palette { display: grid; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.op-palette > .op-design-row:first-child { flex-wrap: wrap; gap: 6px; }
 .op-palette > span { color: var(--text-muted); }
 .op-palette-tabs, .op-fill-modes { display: flex; gap: 4px; }
 .op-palette-tabs { margin-right: auto; }
@@ -172,14 +173,13 @@
 .op-css { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; user-select: text; }
 .op-section { border-bottom: 1px solid var(--border); padding-bottom: 8px; }
 .op-section > :not(summary) { margin-top: 8px; }
-.op-section input[type=color] { padding: 1px; border-radius: 5px; border: 1px solid var(--border); height: 28px; background: var(--bg); }
 @container (max-width: 859px) {
   .op-tree { position: absolute; inset: 0 auto 0 0; width: min(280px, 88%); z-index: 3; box-shadow: var(--shadow-md); }
   .op-design-body:not([data-tree=true]) .op-tree { display: none; }
 }
 @container (max-width: 580px) {
   .op-design-body { flex-direction: column; }
-  .op-design-body > aside { width: 100%; height: min(49%, 390px); gap: 8px; border-top: 1px solid var(--border); }
+  .op-design-body > aside { width: 100%; height: min(58%, 390px); gap: 6px; border-top: 1px solid var(--border); }
   .op-toolbar { flex-wrap: wrap; justify-content: space-between; padding: 3px 6px; }
   .op-toolbar button { min-width: 34px; height: 34px; }
   .op-toolbar .op-toolset { flex: 1 1 calc(100% - 38px); min-width: 0; justify-content: space-between; }
@@ -188,12 +188,15 @@
   .op-toolset { gap: 0; }
   .op-design-body > aside > :is(label:has(textarea), .op-palette) { order: -1; }
   .op-design-body > aside > .op-tabs { order: -2; }
-  .op-palette { gap: 6px; }
+  .op-palette { gap: 5px; }
   .op-swatches { gap: 4px; }
   .op-design > header select.oneprd-button { min-width: 0; flex: 1; }
   .op-design aside :is(input,select,button,textarea), .op-layer { min-height: 36px; }
+  .op-design aside .op-palette button { min-height: 30px; }
+  .op-design aside .op-fill-modes button { height: 30px; }
+  .op-design aside > label:has(textarea[rows="1"]) { display: flex; align-items: center; white-space: nowrap; }
   .op-design-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .op-layer button { min-width: 30px; }
-  .op-design-handle { width: 40px; height: 40px; }
-  .op-design-handle::after { width: 16px; height: 16px; border-radius: 50%; }
+  .op-design-handle { width: 28px; height: 28px; transform: translate(-65%, -65%); }
+  .op-design-handle::after { border-radius: 50%; }
 }

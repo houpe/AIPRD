@@ -10,6 +10,8 @@ const ACCENT_VARS = [
 ] as const;
 
 export const DEFAULT_ACCENT_COLOR = '#353535';
+/** Dark-theme twin of the default accent — mirrors tokens.css's dark --accent. */
+export const DARK_DEFAULT_ACCENT_COLOR = '#ededed';
 export const ACCENT_SWATCHES = [
   DEFAULT_ACCENT_COLOR,
   '#202020',
@@ -30,6 +32,14 @@ export function normalizeAccentColor(value: unknown): string | null {
 
 export function resolveAccentColor(value: unknown): string {
   return normalizeAccentColor(value) ?? DEFAULT_ACCENT_COLOR;
+}
+
+/** The default accent follows the theme: near-black in light, near-white in dark. */
+export function resolveAccentForTheme(value: unknown, theme?: AppTheme | null): string {
+  const normalized = resolveAccentColor(value);
+  return resolveAppTheme(theme) === 'dark' && normalized === DEFAULT_ACCENT_COLOR
+    ? DARK_DEFAULT_ACCENT_COLOR
+    : normalized;
 }
 
 function accentVars(accentColor: string): Record<(typeof ACCENT_VARS)[number], string> {
@@ -69,7 +79,7 @@ export function applyAppearanceToDocument({
   getOpenDesignHost()?.appearance?.setTheme(resolved);
 
   const normalized = resolveAccentColor(accentColor);
-  const vars = accentVars(normalized);
+  const vars = accentVars(resolveAccentForTheme(normalized, resolved));
   for (const name of ACCENT_VARS) {
     root.style.setProperty(name, vars[name]);
   }

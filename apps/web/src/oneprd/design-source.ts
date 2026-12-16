@@ -35,6 +35,7 @@ function layerSelector(el: HTMLElement) {
     let part = CSS.escape(node.localName);
     for (const attr of ['id', 'data-od-id', 'data-aiprd', 'data-action', 'data-id']) {
       const value = node.getAttribute(attr);
+      if (attr === 'data-od-id' && value === node.getAttribute('data-od-runtime-id')) continue;
       if (value) part += '[' + attr + '="' + CSS.escape(value) + '"]';
     }
     if (part !== node.localName && doc.querySelectorAll(part).length === 1) return [part, ...parts].join('>');
@@ -52,6 +53,14 @@ export function designSource(base: string, edits: DesignEdit[]) {
   if (!edits.length) return base;
   const full = isManualEditFullHtmlDocument(base);
   const doc = new DOMParser().parseFromString(full ? base : '<body>' + base, 'text/html');
+  // Earlier versions can supply the text that a later design edit matches.
+  // Remove generated path qualifiers only from selectors with a real id.
+  for (const script of doc.querySelectorAll('script[data-oneprd-design]')) {
+    script.textContent = (script.textContent ?? '').replace(
+      /(\[id=\\"[\w-]+\\"\])\[data-od-id=\\"(path-[\d-]+)\\"\]/g,
+      (match, id, path) => doc.querySelector('[data-od-id="' + path + '"]') ? match : id,
+    );
+  }
   const dynamic = edits.filter(edit => !edit.insert && !applyEdit(doc, edit));
   if (dynamic.length && !doc.scripts.length) throw new Error('missing-layer');
   for (const { insert, link } of edits) {

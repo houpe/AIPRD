@@ -1,199 +1,263 @@
-import { Editor } from '@tiptap/core';
-import { MousePointer2, PanelRight, Plus } from 'lucide-react';
-import { cleanDoc, docExtensions } from './docContent';
-import { DocToolbar } from './DocToolbar';
-import { useEffect, useRef, useState } from 'react';
+import { MousePointer2, PanelRight, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useProjectCollabContext } from '../collab/collab-context';
 import { projectRawUrl, writeProjectTextFile } from '../providers/registry';
+import { cleanDoc } from './docContent';
+import { DocFootnotes, articleTitle, readFootnotes, useDocEditor } from './DocEditor';
+import { DocToolbar } from './DocToolbar';
 import { PrototypePane, type Target } from './PrototypePane';
-import { chapters, labels, presets } from './ProjectDraft';
 import { useAutosave } from './useAutosave';
 import './LinkedDoc.css';
 
 const docFile = 'oneprd-doc2.json';
-type Article = { html: string; title: string };
+const templateSections = ['页面目标', '交互说明', '业务规则', '异常处理', '验收标准', '待确认'];
 
+export type LinkedArticle = { html: string; title: string; page: string };
+export type LinkedDocs = ReturnType<typeof useLinkedDocs>;
+type PageRef = { path: string; title: string };
 
-function articleFrom(node: HTMLElement): Article {
-  const title = (node.querySelector('h1') ?? node).textContent?.trim().slice(0, 60) || '未命名文章';
-  return { html: node.innerHTML, title };
+function pageTemplate(title: string) {
+  const root = document.createElement('div');
+  const heading = document.createElement('h1');
+  heading.textContent = title;
+  root.append(heading);
+  for (const label of templateSections) {
+    const subheading = document.createElement('h2');
+    subheading.textContent = label;
+    const paragraph = document.createElement('p');
+    paragraph.append(document.createElement('br'));
+    root.append(subheading, paragraph);
+  }
+  return root.innerHTML;
 }
 
-export function LinkedDoc({ projectId, pages, readOnly, onSend }: {
-  projectId: string; pages: string[]; readOnly?: boolean;
-  onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
-}) {
+export async function readLinkedDocs(url: string, signal?: AbortSignal): Promise<LinkedArticle[]> {
+  const response = await fetch(url, { cache: 'no-store', signal });
+  if (response.status === 404) return [];
+  if (!response.ok) throw new Error();
+  const data = await response.json();
+  if (!Array.isArray(data?.articles) || !Array.isArray(data?.articlePages)
+    || data.articles.length !== data.articlePages.length
+    || !data.articles.every((html: unknown) => typeof html === 'string')
+    || !data.articlePages.every((page: unknown) => typeof page === 'string' && !!page)) throw new Error();
+  const seen = new Set<string>();
+  const articles: LinkedArticle[] = [];
+  data.articles.forEach((raw: string, index: number) => {
+    const page = data.articlePages[index] as string;
+    if (seen.has(page)) return;
+    seen.add(page);
+    const html = cleanDoc(raw);
+    articles.push({ html, title: articleTitle(html), page });
+  });
+  return articles;
+}
+
+export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
   const { workspaceContext } = useProjectCollabContext();
   const url = projectRawUrl(projectId, docFile, workspaceContext);
-  const paper = useRef<HTMLDivElement>(null);
-  const [editor, setEditor] = useState<Editor>();
-  const [opened, setOpened] = useState<{ html: string; index: number; fresh?: boolean }>();
+  const [articles, setArticles] = useState<LinkedArticle[]>();
+  const [saved, setSaved] = useState<LinkedArticle[]>();
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const writable = !readOnly && saved !== undefined;
+  const dirty = !!articles && !!saved && articles !== saved;
+  const { saving, flush } = useAutosave(docFile, articles, dirty, save);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setError('');
+    void readLinkedDocs(url, controller.signal).then(items => {
+      if (controller.signal.aborted) return;
+      setArticles(items);
+      setSaved(items);
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('读取失败，请重新打开文档');
+    });
+    return () => controller.abort();
+  }, [url, reload, attempt]);
+
+  async function save(value?: LinkedArticle[]) {
+    if (!value || readOnly) return false;
+    const clean = value.map(item => {
+      const html = cleanDoc(item.html);
+      return { ...item, html, title: articleTitle(html, item.title) };
+    });
+    const ok = await writeProjectTextFile(projectId, docFile, JSON.stringify({
+      articles: clean.map(item => item.html),
+      articlePages: clean.map(item => item.page),
+    }), undefined, workspaceContext);
+    if (!ok) {
+      setError('保存失败');
+      return false;
+    }
+    setError('');
+    setSaved(clean);
+    setArticles(current => current === value ? clean : current);
+    return true;
+  }
+
+  const edit = useCallback((page: string, title: string, html: string) => {
+    setError('');
+    setArticles(current => {
+      if (!current) return current;
+      if (current.some(item => item.page === page)) {
+        return current.map(item => item.page === page ? { html, title, page } : item);
+      }
+      return [...current, { html, title, page }];
+    });
+  }, []);
+
+  const remove = useCallback((page: string) => {
+    setError('');
+    setArticles(current => current?.filter(item => item.page !== page));
+  }, []);
+
+  const relink = useCallback((page: string, nextPage: string) => {
+    if (!writable || !articles?.some(item => item.page === page)) return false;
+    if (articles.some(item => item.page === nextPage)) {
+      setError('该页面已经有功能说明');
+      return false;
+    }
+    setError('');
+    setArticles(current => current?.map(item => item.page === page ? { ...item, page: nextPage } : item));
+    return true;
+  }, [articles, writable]);
+
+  const retry = useCallback(() => {
+    if (saved === undefined) setAttempt(count => count + 1);
+    else void flush();
+  }, [flush, saved]);
+
+  return {
+    articles,
+    saved,
+    error,
+    writable,
+    dirty,
+    saving,
+    loading: articles === undefined && !error,
+    flush,
+    edit,
+    remove,
+    relink,
+    retry,
+  };
+}
+
+export function LinkedDoc({ projectId, page, orphan, notes, available, book, onSend, onRelink, onRemoved, children }: {
+  projectId: string;
+  page: PageRef;
+  orphan?: boolean;
+  notes?: boolean;
+  available: PageRef[];
+  book: LinkedDocs;
+  onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
+  onRelink?: (page: string) => void;
+  onRemoved?: () => void;
+  children?: ReactNode;
+}) {
+  const article = book.articles?.find(item => item.page === page.path);
+  const title = article?.title || page.title;
   const [reading, setReading] = useState(false);
   const [preview, setPreview] = useState(true);
   const [zoom, setZoom] = useState(100);
   const [wide, setWide] = useState(false);
-  const [articles, setArticles] = useState<Article[]>([]);
-  const [saved, setSaved] = useState<Article[]>();
-  const [active, setActive] = useState(0);
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState('');
   const [picking, setPicking] = useState(false);
-  const [target, setTarget] = useState<Target>({ path: pages[0] ?? '', anchor: '', label: '' });
-  const path = target.path || pages[0] || '';
-  const writable = !readOnly && saved !== undefined;
+  const [relinkPage, setRelinkPage] = useState('');
+  const [target, setTarget] = useState<Target>({ path: page.path, anchor: '', label: '' });
+  const pageRef = useRef(page);
+  const change = useRef(book.edit);
+  pageRef.current = page;
+  change.current = book.edit;
+  const writable = book.writable;
   const editing = writable && !reading;
-  const dirty = writable && articles !== saved;
-  const { saving, flush } = useAutosave(docFile, articles, dirty, async draft => {
-    const contents = draft.map(item => cleanDoc(item.html));
-    const data = contents.length === 1 ? { html: contents[0] } : { articles: contents };
-    const ok = await writeProjectTextFile(projectId, docFile, JSON.stringify(data), undefined, workspaceContext);
-    if (ok) setSaved(draft);
-    setError(ok ? '' : '保存失败');
-    return !!ok;
+  const choices = available.filter(item => !orphan || item.path === page.path
+    || !book.articles?.some(entry => entry.page === item.path));
+  const { editor, footnotes, paper } = useDocEditor({
+    projectId,
+    initial: article?.html || pageTemplate(page.title),
+    onChange: html => {
+      const nextTitle = articleTitle(html, pageRef.current.title);
+      change.current(pageRef.current.path, nextTitle, html);
+    },
   });
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch(url, { cache: 'no-store', signal: controller.signal }).then(async response => {
-      if (!response.ok && response.status !== 404) throw Error();
-      const data = response.ok ? await response.json() : { html: '' };
-      const contents = data?.articles ?? [data?.html];
-      if (!Array.isArray(contents) || !contents.length || !contents.every(item => typeof item === 'string')) throw Error();
-      if (controller.signal.aborted) return;
-      const node = document.createElement('div');
-      const items = contents.map(html => {
-        node.innerHTML = cleanDoc(html);
-        return articleFrom(node);
-      });
-      setOpened({ html: items[0]!.html, index: 0 });
-      setActive(0);
-      setSaved(items);
-      setArticles(items);
-    }).catch(() => { if (!controller.signal.aborted) setError('读取失败，请重新打开文档'); });
-    return () => controller.abort();
-  }, [url]);
-
-  useEffect(() => {
-    if (!opened || !paper.current) return;
-    const instance = new Editor({
-      element: paper.current,
-      content: opened.html,
-      extensions: docExtensions(name => projectRawUrl(projectId, name, workspaceContext)),
-      editorProps: {
-        attributes: { class: 'linked-editor', role: 'textbox', 'aria-label': '文档正文', 'aria-multiline': 'true' },
-        transformPastedHTML: cleanDoc,
-      },
-      onUpdate: ({ editor: current }) => {
-        const title = current.view.dom.querySelector('h1')?.textContent || current.getText();
-        const article = { html: current.getHTML(), title: title.trim().slice(0, 60) || '未命名文章' };
-        setArticles(items => items.map((item, index) => index === opened.index ? article : item));
-      },
-    });
-    if (opened.fresh) instance.commands.focus(instance.state.doc.firstChild!.nodeSize + 1);
-    setEditor(instance);
-    paper.current.scrollTop = 0;
-    return () => instance.destroy();
-  }, [opened, projectId, workspaceContext]);
 
   useEffect(() => {
     if (editor && !editor.isDestroyed) editor.setEditable(editing, false);
   }, [editor, editing]);
 
-  function openArticle(index: number, items = articles, fresh = false) {
-    setOpened({ html: items[index]!.html, index, fresh });
-    setActive(index);
-    setPicking(false);
-    setCreating(false);
-    setTarget({ path, anchor: '', label: '' });
+  function relinkCurrent() {
+    if (!relinkPage || !book.relink(page.path, relinkPage)) return;
+    setRelinkPage('');
+    onRelink?.(relinkPage);
   }
 
-  function createArticle(form: HTMLFormElement) {
-    const fields = new FormData(form);
-    const template = String(fields.get('template'));
-    const node = document.createElement('div');
-    const title = document.createElement('h1');
-    title.textContent = String(fields.get('title')).trim() || '未命名文章';
-    node.append(title);
-    const preset = presets[template];
-    const sections = preset ? chapters({ template, extras: preset.extras, sections: {} }) : [null];
-    for (const key of sections) {
-      if (key) {
-        const heading = document.createElement('h2');
-        heading.textContent = labels[key][0]!;
-        node.append(heading);
-      }
-      const paragraph = document.createElement('p');
-      paragraph.append(document.createElement('br'));
-      node.append(paragraph);
-    }
-    const items = articles.length === 1 && !articles[0]!.html ? [] : [...articles];
-    items.push(articleFrom(node));
-    setArticles(items);
-    openArticle(items.length - 1, items, true);
-  }
-
-
-  return <section className="linked-doc" aria-label="文档2">
+  const status = book.error || (book.loading ? '读取中…' : !writable ? '只读'
+    : book.saving || book.dirty ? '保存中…' : article ? '已自动保存' : '自动保存');
+  return <section className="linked-doc" aria-label={page.title + ' · 功能说明'}>
     <header>
-      {articles.length > 0 && <select className="oneprd-button" aria-label="切换文章" value={active}
-        onChange={event => openArticle(Number(event.target.value))}>
-        {articles.map((article, index) => <option key={index} value={index}>{article.title}</option>)}
-      </select>}
-      {editing && <button type="button" className="oneprd-button" aria-expanded={creating}
-        onClick={() => { setPicking(false); setCreating(!creating); }}><Plus size={14} />新建文章</button>}
-      {writable && <select aria-label="文档模式" className="oneprd-button" value={reading ? 'read' : 'edit'}
-        onChange={event => { setReading(event.target.value === 'read'); setCreating(false); setPicking(false); }}>
+      <strong className="linked-title" title={title}>{title}</strong>
+      {orphan && <span className="linked-orphan-badge">已解绑页面</span>}
+      {writable && <select className="oneprd-button" aria-label="文档模式" value={reading ? 'read' : 'edit'}
+        onChange={event => { setReading(event.target.value === 'read'); setPicking(false); }}>
         <option value="edit">编辑</option><option value="read">阅读</option>
       </select>}
       <select className="oneprd-button" aria-label="文档缩放" value={zoom} onChange={event => setZoom(Number(event.target.value))}>
         {[75, 90, 100, 110, 125, 150, 200].map(value => <option key={value} value={value}>{value}%</option>)}
       </select>
-      <small role="status">{error || (saved === undefined ? '读取中…' : readOnly ? '只读' : saving || dirty ? '保存中…' : saved[0]?.html ? '已自动保存' : '自动保存')}</small>
-      {error && writable && <button type="button" className="oneprd-link" onClick={() => void flush()}>重试</button>}
-      {pages.length > 0 && <div className="linked-controls">
-        <select className="oneprd-button" aria-label="关联原型" value={path} onChange={event => {
-          setTarget({ path: event.target.value, anchor: '', label: '' });
-        }}>{pages.map(name => <option key={name} value={name}>{name.replace(/\.html?$/i, '')}</option>)}</select>
+      <small role="status">{status}</small>
+      {book.error && <button type="button" className="oneprd-link" onClick={book.retry}>重试</button>}
+      {!orphan && <div className="linked-controls">
         {editing && <button type="button" className="oneprd-button" title="在右侧点选控件，插入正文光标处"
-          aria-pressed={picking} onClick={() => { setCreating(false); setPreview(true); setPicking(!picking); }}><MousePointer2 size={14} />{picking ? '取消点选' : '插入控件'}</button>}
+          aria-pressed={picking} onClick={() => { setPreview(true); setPicking(!picking); }}><MousePointer2 size={14} />{picking ? '取消点选' : '插入控件'}</button>}
         <button type="button" className="oneprd-icon" title={preview ? '收起原型' : '显示原型'} aria-label="原型预览"
           aria-pressed={preview} onClick={() => { setPreview(!preview); setPicking(false); }}><PanelRight size={16} /></button>
       </div>}
     </header>
-    {creating && writable && <form className="linked-create" aria-label="新建文章"
-      onSubmit={event => { event.preventDefault(); createArticle(event.currentTarget); }}
-      onKeyDown={event => { if (event.key === 'Escape') setCreating(false); }}>
-      <input autoFocus className="oneprd-input" name="title" aria-label="文章标题" placeholder="输入文章标题" maxLength={60} />
-      <select name="template" className="oneprd-button" aria-label="文章模板">
-        <option value="">空白文档</option>
-        {Object.entries(presets).map(([key, preset]) => <option key={key} value={key}>{preset.names[0]}</option>)}
+    {orphan && <div className="linked-orphan" role="region" aria-label="重新关联页面">
+      <span>原关联页面已移除</span>
+      <select className="oneprd-button" aria-label="重新关联页面" value={relinkPage} onChange={event => setRelinkPage(event.target.value)}>
+        <option value="">选择页面</option>
+        {choices.map(item => <option key={item.path} value={item.path}>{item.title}</option>)}
       </select>
-      <button className="oneprd-button oneprd-button--primary" type="submit">创建</button>
-      <button className="oneprd-button" type="button" onClick={() => setCreating(false)}>取消</button>
-    </form>}
-    {editor && !editor.isDestroyed && <DocToolbar key={active} editor={editor} projectId={projectId} editing={editing}
-      title={articles[active]?.title ?? ''} wide={wide} onWide={() => setWide(!wide)} onSend={readOnly ? undefined : onSend} />}
+      <button type="button" className="oneprd-button oneprd-button--primary" disabled={!relinkPage || book.saving} onClick={relinkCurrent}>重新关联</button>
+      <button type="button" className="oneprd-button" disabled={!writable || book.saving}
+        onClick={() => { book.remove(page.path); onRemoved?.(); }}>移除文档</button>
+    </div>}
+    {editor && !editor.isDestroyed && <DocToolbar key={page.path} editor={editor} projectId={projectId} editing={editing}
+      title={title} wide={wide} onWide={() => setWide(!wide)} onSend={onSend} />}
     <div className="linked-body">
-      <div className={wide ? 'linked-paper is-wide' : 'linked-paper'} style={{ '--doc-zoom': zoom / 100 } as React.CSSProperties}
-        ref={paper} onClick={event => {
+      <div className={wide ? 'linked-paper is-wide' : 'linked-paper'} style={{ '--doc-zoom': zoom / 100 } as React.CSSProperties}>
+        {notes && <details className="linked-notes">
+          <summary>来自需求标注</summary>
+          <div className="linked-notes__body">{children}</div>
+        </details>}
+        <div ref={paper} onClick={event => {
           const chip = (event.target as Element).closest('button');
-          if (!chip?.dataset.page || !chip.dataset.anchor) return;
+          if (!chip?.dataset.page || !chip.dataset.anchor || chip.dataset.page !== page.path) return;
           setPicking(false);
           setPreview(true);
-          setTarget({ path: chip.dataset.page, anchor: chip.dataset.anchor, label: chip.innerText });
+          setTarget({ path: page.path, anchor: chip.dataset.anchor, label: chip.innerText || chip.textContent || chip.dataset.anchor });
         }} />
-      {path && preview && <aside>
-        <div className="linked-caption">{picking ? '点击下方控件，插入正文' : target.label ? '已关联 · ' + target.label : '原型预览'}</div>
-        {pages.includes(path) ? <PrototypePane key={path} projectId={projectId} target={target.path ? target : { ...target, path }}
+        <DocFootnotes footnotes={footnotes} />
+      </div>
+      {!orphan && preview && <aside>
+        <div className="linked-caption">
+          <span>{picking ? '点击下方控件，插入正文' : target.label ? '已关联 · ' + target.label : '页面原型 · ' + page.title}</span>
+          <button type="button" className="oneprd-icon" aria-label="关闭页面原型" title="关闭页面原型"
+            onClick={() => { setPreview(false); setPicking(false); }}><X size={14} /></button>
+        </div>
+        <PrototypePane key={page.path} projectId={projectId} target={target.path ? target : { ...target, path: page.path }}
           picking={picking && editing} highlight={target.anchor} onEdit={item => {
             setPicking(false);
             if (!item || !editing || !editor) return;
             const label = item.rect?.label || item.anchor;
             editor.chain().focus().insertContent([
-              { type: 'control', attrs: { 'data-page': path, 'data-anchor': item.anchor, label } },
+              { type: 'control', attrs: { 'data-page': page.path, 'data-anchor': item.anchor, label } },
               { type: 'text', text: ' ' },
             ]).run();
-            setTarget({ path, anchor: item.anchor, label });
-          }} /> : <p>关联页面已移除</p>}
+            setTarget({ path: page.path, anchor: item.anchor, label });
+          }} />
       </aside>}
     </div>
   </section>;

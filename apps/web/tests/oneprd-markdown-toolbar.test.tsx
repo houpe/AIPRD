@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../src/i18n';
 import { applyMarkdownFormat } from '../src/oneprd/MarkdownToolbar';
-import { ProjectChapters } from '../src/oneprd/ProjectChapters';
-import { blankDraft, type ProjectDraft } from '../src/oneprd/ProjectDraft';
+import { BasicDoc } from '../src/oneprd/BasicDoc';
+import { blankDraft, readProject, type ProjectDraft } from '../src/oneprd/ProjectDraft';
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('applyMarkdownFormat', () => {
   it('formats inline text and line prefixes', () => {
@@ -39,29 +42,34 @@ describe('applyMarkdownFormat', () => {
 function Harness() {
   const [draft, setDraft] = useState<ProjectDraft>(blankDraft);
   return <I18nProvider initial="zh-CN">
-    <ProjectChapters projectId="p1" draft={draft} docs={[]} onChange={setDraft}
-      onEdit={vi.fn()} editing="goals" onLocate={vi.fn()} />
+    <BasicDoc projectId="p1" draft={draft} editable onChange={setDraft} />
   </I18nProvider>;
 }
 
-describe('ProjectChapters rich editor', () => {
-  it('shows a markdown toolbar and live preview while editing a chapter', () => {
+describe('BasicDoc rich editor', () => {
+  it('renders all basic sections in one article editor with the rich toolbar', async () => {
     render(<Harness />);
-    const textarea = screen.getByRole('textbox', { name: '背景与目标' });
-    expect(screen.getByRole('toolbar', { name: 'Markdown 格式' })).toBeTruthy();
+    const editor = await screen.findByRole('textbox', { name: '文档正文' });
+    expect(editor.querySelectorAll('h2')).toHaveLength(6);
+    expect(editor.textContent).toContain('背景与目标');
+    expect(editor.textContent).toContain('风险与待确认');
+    expect(editor.querySelectorAll('blockquote')).toHaveLength(6);
+    expect(editor.textContent?.match(/填写提示：/g)).toHaveLength(6);
+    expect(screen.getByRole('toolbar', { name: '文档工具' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '加粗' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '表格' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Mermaid 流程图' })).toBeTruthy();
-    fireEvent.change(textarea, { target: { value: '**重点**' } });
-    expect(screen.getAllByText('重点').some((node) => node.tagName === 'STRONG')).toBe(true);
+    expect(screen.getByLabelText('插入表格')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '添加章节' })).toBeNull();
   });
+});
 
-  it('formats the current selection from the toolbar', () => {
-    render(<Harness />);
-    const textarea = screen.getByRole('textbox', { name: '背景与目标' }) as HTMLTextAreaElement;
-    fireEvent.change(textarea, { target: { value: 'hello' } });
-    textarea.setSelectionRange(0, 5);
-    fireEvent.click(screen.getByRole('button', { name: '加粗' }));
-    expect(textarea.value).toBe('**hello**');
+describe('readProject basic template', () => {
+  it('fills hints for the legacy heading-only template without touching written docs', async () => {
+    const legacy = '<h1>基础信息</h1><h2>背景与目标</h2><p><br></p><h2>本期范围</h2><p></p>'
+      + '<h2>角色与流程</h2><p><br></p><h2>功能与规则</h2><p></p><h2>验收与测试</h2><p><br></p><h2>风险与待确认</h2><p></p>';
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ html: legacy })));
+    expect((await readProject('/legacy')).html).toContain('填写提示：');
+
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ html: '<h1>基础信息</h1><h2>背景与目标</h2><p>已有背景</p>' })));
+    expect((await readProject('/written')).html).toBe('<h1>基础信息</h1><h2>背景与目标</h2><p>已有背景</p>');
   });
 });

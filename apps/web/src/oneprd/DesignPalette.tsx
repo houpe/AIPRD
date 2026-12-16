@@ -39,20 +39,21 @@ type Props = {
 };
 
 export function DesignPalette({ zh, layers, css, patch, onPage, onChange }: Props) {
-  const [text, setText] = useState(false);
+  const [field, setField] = useState<'background' | 'color' | 'stroke'>('background');
   const [stop, setStop] = useState(0);
   const colors = useMemo(() => pageColors(layers), [layers]);
-  const field = text ? 'color' : 'background';
-  const fill = text ? undefined : linearFill(css.backgroundImage);
-  const rgb = fill?.stops[stop] ?? (text ? css.color : css.backgroundColor);
+  const background = field === 'background';
+  const fill = background ? linearFill(css.backgroundImage) : undefined;
+  const rgb = fill?.stops[stop] ?? (background ? css.backgroundColor : field === 'stroke' ? css.borderTopColor : css.color);
   const hex = toHex(rgb);
   const opacity = Math.round(Number(rgb.match(/[0-9.]+/g)?.[3] ?? 1) * 100);
-  const image = !text && css.backgroundImage !== 'none';
+  const image = background && css.backgroundImage !== 'none';
   const empty = !image && !opacity;
   const title = onPage ? (zh ? '背景' : 'Fill') : (zh ? '页面背景' : 'Page fill');
 
   function paint(color: string, alpha = opacity || 100, merge = false) {
     const value = color + Math.round(alpha * 255 / 100).toString(16).padStart(2, '0');
+    if (field === 'stroke') return onChange({ stroke: value, strokeWidth: parseFloat(css.borderTopWidth) || 1 }, merge);
     if (!fill) return onChange({ [field]: value }, merge);
     const stops = [...fill.stops];
     stops[stop] = value;
@@ -69,15 +70,19 @@ export function DesignPalette({ zh, layers, css, patch, onPage, onChange }: Prop
   return <section className="op-palette" aria-label={zh ? '调色板' : 'Color palette'}>
     <div className="op-design-row">
       <div className="op-palette-tabs">
-        <button type="button" aria-pressed={!text} onClick={() => setText(false)}>{title}</button>
-        {onPage && <button type="button" aria-pressed={text} onClick={() => setText(true)}>{zh ? '字色' : 'Text color'}</button>}
+        <button type="button" aria-pressed={background} onClick={() => setField('background')}>{title}</button>
+        {onPage && <>
+          <button type="button" aria-pressed={field === 'color'} onClick={() => setField('color')}>{zh ? '字色' : 'Text color'}</button>
+          <button type="button" aria-pressed={field === 'stroke'} onClick={() => setField('stroke')}>{zh ? '描边' : 'Stroke'}</button>
+        </>}
       </div>
       {onPage && <button className="oneprd-link" type="button" onClick={onPage}>{zh ? '页面背景' : 'Page fill'}</button>}
-      <button type="button" className="oneprd-link" disabled={!patch?.[field]} onClick={() => onChange({ [field]: undefined })}>
+      <button type="button" className="oneprd-link" disabled={!patch?.[field]} onClick={() =>
+        onChange(field === 'stroke' ? { stroke: undefined, strokeWidth: undefined } : { [field]: undefined })}>
         {zh ? '还原' : 'Reset'}
       </button>
     </div>
-    {!text && <div className="op-fill-modes">
+    {background && <div className="op-fill-modes">
       <button type="button" aria-pressed={!image && !empty} onClick={() => {
         if (image || empty) onChange({ background: opacity ? rgb : '#ffffff' });
       }}>{zh ? '纯色' : 'Solid'}</button>

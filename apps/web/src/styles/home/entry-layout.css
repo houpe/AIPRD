@@ -482,7 +482,7 @@
   box-sizing: border-box;
   border-radius: var(--radius-pill, 999px);
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast, #fff);
   font-size: 12px;
   font-weight: 700;
   line-height: 1.4;
@@ -1770,6 +1770,14 @@ body[data-web-modal-scroll-lock] .entry-main--scroll {
      pin themselves directly below the sticky topbar. Mirrors the
      topbar's vertical footprint (12px top + 32px chip). */
   --entry-topbar-h: 44px;
+}
+[data-theme="dark"] .entry-main--scroll {
+  --entry-content-surface: rgba(53, 53, 53, 0.85);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .entry-main--scroll {
+    --entry-content-surface: rgba(53, 53, 53, 0.85);
+  }
 }
 /* Rail collapsed: its track is 0-wide and its column is clipped away, so the
    left gutter has to come from this card instead. */
@@ -7379,6 +7387,18 @@ button.entry-nav-rail__menu-credits-row:active:not(:disabled) {
 .ds-top-scope-chip.is-active { background: var(--bg); color: var(--accent); }
 .ds-top-scope-count { font-size: 12px; color: var(--text-faint); font-weight: 600; }
 .ds-top-scope-chip.is-active .ds-top-scope-count { color: var(--accent); }
+/* Dark theme: the inline default accent stays dark here, so the selected
+   chip's ink would vanish on its #202020 pill — use the strong text ink. */
+[data-theme="dark"] .ds-top-scope-chip.is-active,
+[data-theme="dark"] .ds-top-scope-chip.is-active .ds-top-scope-count {
+  color: var(--text-strong);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .ds-top-scope-chip.is-active,
+  html:not([data-theme]) .ds-top-scope-chip.is-active .ds-top-scope-count {
+    color: var(--text-strong);
+  }
+}
 
 /* ── Design-systems layout fallback ──────────────────────────────────
    The DesignSystemsTab styling lives in a CSS Module. Next.js dev Fast
@@ -7570,8 +7590,8 @@ button.entry-nav-rail__menu-credits-row:active:not(:disabled) {
 }
 
 [data-testid="design-systems-tab"] > aside div:has(> [data-testid^="design-system-card-"][aria-pressed="true"]) {
-  border-color: #dbdbdb;
-  background: #ffffff;
+  border-color: var(--border);
+  background: var(--bg);
 }
 
 [data-testid="design-systems-tab"] > aside div:has(> [data-testid^="design-system-card-"]):hover > [data-testid^="design-system-card-"],
@@ -8169,7 +8189,7 @@ button.entry-nav-rail__menu-credits-row:active:not(:disabled) {
 .entry-invite__btn.is-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast, #fff);
 }
 /* Re-assert the accent fill + white label on hover — the global
    `button:hover` rule in primitives.css otherwise repaints the background to
@@ -8177,7 +8197,7 @@ button.entry-nav-rail__menu-credits-row:active:not(:disabled) {
 .entry-invite__btn.is-primary:hover:not(:disabled) {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast, #fff);
   filter: brightness(1.05);
 }
 
@@ -8980,7 +9000,7 @@ button.entry-nav-rail__menu-credits-row:active:not(:disabled) {
   border: 0;
   border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast, #fff);
   font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.02em;

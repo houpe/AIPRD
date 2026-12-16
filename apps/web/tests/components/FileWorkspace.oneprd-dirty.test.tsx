@@ -83,10 +83,10 @@ afterEach(() => {
 });
 
 describe('FileWorkspace onePRD 草稿退出保护', () => {
-  it('从工作台进入画布2，点击原标签可以返回页面', async () => {
+  it('从工作台进入页面概览，点击原标签可以返回页面', async () => {
     vi.mocked(fetchProjectFileText).mockResolvedValueOnce('<button>提交</button>');
     renderWorkspace(single('index.html'));
-    fireEvent.click(await screen.findByRole('button', { name: '画布2' }));
+    fireEvent.click(await screen.findByRole('button', { name: /页面概览|Page overview/ }));
     const canvas = await screen.findByRole('region', { name: '画布2' });
     await waitFor(() => expect(canvas.querySelector('iframe[title="index.html"]')).toBeTruthy());
     const tab = screen.getByRole('tab', { name: /index\.html/ });
@@ -96,42 +96,58 @@ describe('FileWorkspace onePRD 草稿退出保护', () => {
     expect(tab.getAttribute('aria-selected')).toBe('true');
   });
 
-  it('从 PRD 和流程图打开画布2、文档2 时只挂载一个视图', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/pages') ? Response.json({ pages: [] }) : new Response(null, { status: 404 })));
+  it('工作台仅在 PRD 目录打开原富文本文档，切换画布后可返回', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/pages')) return Response.json({ pages: [] });
+      if (url.includes('oneprd-doc2.json')) return Response.json({
+        articles: ['<h1>已有需求</h1><p>原型正文</p>'],
+        articlePages: ['index.html'],
+      });
+      return new Response(null, { status: 404 });
+    }));
     vi.mocked(fetchProjectFileText).mockResolvedValue('<button>提交</button>');
     const errors = vi.spyOn(console, 'error');
     try {
       renderWorkspace(single('index.html'));
-      for (const name of [/PRD/, /流程图|Flow/]) {
-        fireEvent.click(await screen.findByRole('tab', { name }));
-        fireEvent.click(screen.getByRole('button', { name: '画布2' }));
-        await waitFor(() => expect(document.querySelectorAll('.live-board iframe')).toHaveLength(1));
-        fireEvent.click(screen.getByRole('button', { name: '文档2' }));
-        expect(screen.queryByRole('region', { name: '画布2' })).toBeNull();
-        expect(screen.getAllByRole('region', { name: '文档2' })).toHaveLength(1);
-      }
+      fireEvent.click(await screen.findByRole('tab', { name: /文档目录|PRD/ }));
+      fireEvent.click(screen.getByRole('button', { name: /页面概览|Page overview/ }));
+      await waitFor(() => expect(document.querySelectorAll('.live-board iframe')).toHaveLength(1));
+      expect(screen.queryByText('文档2')).toBeNull();
+      fireEvent.click(screen.getByRole('tab', { name: /文档目录|PRD/ }));
+      expect(screen.queryByRole('region', { name: '画布2' })).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: 'index' }));
+      expect(await screen.findByText('原型正文')).toBeTruthy();
+      expect(screen.getAllByLabelText('文档正文')).toHaveLength(1);
       expect(errors.mock.calls.some(call => String(call[0]).includes('same key'))).toBe(false);
     } finally {
       errors.mockRestore();
     }
   });
 
-  it('无标题文档切到流程图前自动保存正文', async () => {
+  it('基础信息切到项目目录前自动保存正文', async () => {
     const confirm = vi.fn(() => false);
     vi.stubGlobal('confirm', confirm);
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/pages') ? Response.json({ pages: [] }) : new Response(null, { status: 404 })));
-    vi.mocked(writeProjectTextFile).mockResolvedValueOnce(file('oneprd-documents.json'));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/pages')) return Response.json({ pages: [] });
+      if (url.includes('oneprd-project.json')) return Response.json({ html: '<h1>基础信息</h1><p>原正文</p>' });
+      return new Response(null, { status: 404 });
+    }));
+    vi.mocked(writeProjectTextFile).mockResolvedValueOnce(file('oneprd-project.json'));
     renderWorkspace(single('index.html'));
-    fireEvent.click(await screen.findByRole('tab', { name: /PRD/ }));
-    const create = await screen.findByRole('button', { name: /新建文档|New document/ });
-    await waitFor(() => expect(create.hasAttribute('disabled')).toBe(false));
-    fireEvent.click(create);
-    fireEvent.change(await screen.findByPlaceholderText('Markdown'), { target: { value: '待保存内容' } });
-    const flow = screen.getByRole('tab', { name: /流程图|Flow/ });
-    fireEvent.click(flow);
-    await waitFor(() => expect(screen.queryByPlaceholderText('Markdown')).toBeNull());
+    fireEvent.click(await screen.findByRole('tab', { name: /文档目录|PRD/ }));
+    expect(screen.queryByRole('button', { name: /新建文档|New document/ })).toBeNull();
+    const editor = await screen.findByLabelText('文档正文');
+    await waitFor(() => expect(editor.textContent).toContain('原正文'));
+    editor.querySelector('p')!.textContent = '待保存内容';
+    fireEvent.input(editor);
+    await waitFor(() => expect(
+      screen.queryAllByRole('status').some(node => /未保存|Unsaved/.test(node.textContent || '')),
+    ).toBe(true));
+    fireEvent.click(screen.getByRole('tab', { name: /项目目录|Design Files/ }));
+    await waitFor(() => expect(writeProjectTextFile).toHaveBeenCalled());
     expect(confirm).not.toHaveBeenCalled();
-    expect(JSON.parse(vi.mocked(writeProjectTextFile).mock.calls[0]![2])[0]).toMatchObject({ body: '待保存内容' });
+    const saved = JSON.parse(vi.mocked(writeProjectTextFile).mock.calls[0]![2]);
+    expect(saved.html).toContain('待保存内容');
   });
 
   it('关闭标签时保存失败保留标签并显示文件名', async () => {

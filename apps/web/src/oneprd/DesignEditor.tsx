@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointer } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointer, type Ref } from 'react';
 import { Circle, Frame, Hand, Layers, MessageSquare, MousePointer2, PanelRight, PenTool, Play, Redo2, Ruler, Square, Type, Undo2 } from 'lucide-react';
 import { DesignLayers } from './DesignLayers';
 import { DesignInspector } from './DesignInspector';
@@ -21,6 +21,7 @@ type Props = {
   pages?: string[];
   onPage?: (path: string) => void;
   onPreview?: () => void;
+  previewRef?: Ref<() => void>;
   scope: string;
   path: string;
   source?: string;
@@ -30,7 +31,7 @@ type Props = {
   onPrompt?: (prompt: string, draft: boolean) => Promise<boolean>;
 };
 
-export function DesignEditor({ scope, path, source, original, capture, onApply, onPrompt, pages, onPage, onPreview }: Props) {
+export function DesignEditor({ scope, path, source, original, capture, onApply, onPrompt, pages, onPage, onPreview, previewRef }: Props) {
   const zh = useI18n().locale.startsWith('zh');
   const [versions, setVersions] = useState<number[]>([]);
   const [design, setDesign] = useState<Design>();
@@ -87,11 +88,11 @@ export function DesignEditor({ scope, path, source, original, capture, onApply, 
     </header>
     {design && <DesignCanvas key={design.created} scope={scope} path={path} design={design} readOnly={!capture}
       pages={pages} onPage={onPage} onPreview={onPreview} onSaved={setSaved} onPrompt={onPrompt} original={design.source === source ? original : undefined}
-      onApply={onApply} onSynced={setDesign} />}
+      previewRef={previewRef} onApply={onApply} onSynced={setDesign} />}
   </section>;
 }
 
-function DesignCanvas({ scope, path, design, readOnly, onSaved, onPrompt, original, onApply, onSynced, pages: files = [], onPage, onPreview }: Props & {
+function DesignCanvas({ scope, path, design, readOnly, onSaved, onPrompt, original, onApply, onSynced, pages: files = [], onPage, onPreview, previewRef }: Props & {
   onSynced: (draft: Design) => void;
   design: Design; readOnly: boolean; onSaved: (saved: boolean) => void;
 }) {
@@ -130,6 +131,9 @@ function DesignCanvas({ scope, path, design, readOnly, onSaved, onPrompt, origin
   // The iframe's pointer handlers are installed before the layer list renders.
   const layerList = useRef<Layer[]>([]);
   const pending = useRef(false);
+  const previewQueued = useRef(false);
+  useImperativeHandle(previewRef, () => preview, [onPreview]);
+  useLayoutEffect(() => () => { previewQueued.current = false; }, []);
   const undo = useRef<Design['changes'][]>([]);
   const redo = useRef<Design['changes'][]>([]);
 
@@ -152,6 +156,11 @@ function DesignCanvas({ scope, path, design, readOnly, onSaved, onPrompt, origin
     box.scrollTop = y * scale - box.clientHeight / 2 + 12;
   }, [scale]);
 
+  function preview() {
+    if (pending.current) previewQueued.current = true;
+    else onPreview?.();
+  }
+
   async function save() {
     onSaved(false);
     if (pending.current) return;
@@ -165,7 +174,7 @@ function DesignCanvas({ scope, path, design, readOnly, onSaved, onPrompt, origin
         await store(local);
         if (!onApply) continue;
         // Coalesce typing into a single file version while retaining the local draft first.
-        await new Promise(resolve => setTimeout(resolve, 350));
+        if (!previewQueued.current) await new Promise(resolve => setTimeout(resolve, 350));
         if (snapshot !== latest.current) continue;
         let source;
         try {
@@ -182,9 +191,11 @@ function DesignCanvas({ scope, path, design, readOnly, onSaved, onPrompt, origin
       } while (snapshot !== latest.current);
       setStatus('saved');
       onSaved(true);
+      if (previewQueued.current) onPreview?.();
     } catch (error) {
       setStatus(error instanceof Error && error.message === 'conflict' ? 'conflict' : 'error');
     } finally {
+      previewQueued.current = false;
       pending.current = false;
     }
   }
@@ -374,7 +385,11 @@ function DesignCanvas({ scope, path, design, readOnly, onSaved, onPrompt, origin
       maxY = Math.max(tool === 'pen' ? maxY : start.clientY, event.clientY);
       shape.width = Math.max(1, Math.round((maxX - minX) / scale));
       shape.height = Math.max(1, Math.round((maxY - minY) / scale));
-      setOutline({ x: minX - rect.left, y: minY - rect.top, width: maxX - minX, height: maxY - minY });
+      if (tool === 'pen') {
+        setOutline({ points: points.map(([x, y]) => [x! - rect.left, y! - rect.top]) });
+      } else {
+        setOutline({ x: minX - rect.left, y: minY - rect.top, width: maxX - minX, height: maxY - minY });
+      }
     };
     surface.onpointerup = surface.onlostpointercapture = event => {
       if (event.pointerId !== start.pointerId) return;
@@ -533,7 +548,7 @@ function DesignCanvas({ scope, path, design, readOnly, onSaved, onPrompt, origin
         <button title={zh ? '适应画布' : 'Fit canvas'} onClick={() => setZoom(1)}>{Math.round(scale * 100)}%</button>
         <button title={zh ? '放大' : 'Zoom in'} disabled={scale >= 3} onClick={() => setZoom(Math.min(3 / fit, zoom * 1.4))}>+</button>
       </div>
-      {onPreview && <button title={zh ? '预览原型' : 'Preview'} disabled={!saved} onClick={onPreview}><Play /></button>}
+      {onPreview && <button title={zh ? '预览原型' : 'Preview'} onClick={preview}><Play /></button>}
       <button title={zh ? '属性' : 'Properties'} aria-pressed={properties} onClick={() => showProperties(!properties)}><PanelRight /></button>
     </div>}
     <div className="op-design-body" data-tree={tree}>
@@ -551,7 +566,9 @@ function DesignCanvas({ scope, path, design, readOnly, onSaved, onPrompt, origin
               style={{ width: design.width, height: design.height, transform: 'scale(' + scale + ')' }}
               srcDoc={design.html} onLoad={load} />
             {tool !== 'select' && tool !== 'note' && !readOnly && <div className="op-draw" data-tool={tool} onPointerDown={draw}>
-              {outline && <div style={{ left: outline.x, top: outline.y, width: outline.width, height: outline.height }} />}
+              {outline?.points ? <svg width="100%" height="100%">
+                <polyline points={outline.points.join(' ')} fill="none" stroke="#2563eb" strokeWidth="2" />
+              </svg> : outline && <div style={{ left: outline.x, top: outline.y, width: outline.width, height: outline.height }} />}
             </div>}
             {selected && !locked && !multi && tool === 'select' && <button type="button" ref={handle} className="op-design-handle" aria-label={zh ? '拖动调整大小' : 'Drag to resize'}
               onPointerDown={event => {

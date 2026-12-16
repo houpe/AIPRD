@@ -26,6 +26,7 @@ export function useAutosave<T>(path: string, draft: T, dirty: boolean, write: (v
           return true;
         }
         job = latest.current;
+        if (!job.dirty) return true;
       }
       return false;
     }

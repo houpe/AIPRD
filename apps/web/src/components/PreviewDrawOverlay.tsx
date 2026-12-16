@@ -1946,7 +1946,7 @@ function drawActionButtonStyle(primary: boolean): CSSProperties {
     flex: '0 0 auto',
     whiteSpace: 'nowrap',
     background: primary ? 'var(--accent)' : 'transparent',
-    color: primary ? '#fff' : 'inherit',
+    color: primary ? 'var(--accent-contrast, #fff)' : 'inherit',
   };
 }
 

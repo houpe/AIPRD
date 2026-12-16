@@ -1565,7 +1565,7 @@ describe('FileWorkspace upload input', () => {
       </ProjectNavDock.Provider>,
     );
 
-    expect(dock.querySelectorAll('.ws-tab')).toHaveLength(5);
+    expect(dock.querySelectorAll('.ws-tab')).toHaveLength(3);
     expect(within(dock).getByTestId('design-files-tab')).toBeTruthy();
     expect(within(tools).getByTestId('workspace-oneprd-preview')).toBeTruthy();
     expect(tools.querySelector('.ws-tabs-actions #app-chrome-file-actions')).toBeTruthy();
@@ -2847,7 +2847,7 @@ describe('FileWorkspace launcher tab creation', () => {
     expect(screen.getByTestId('design-files-tab')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('design-files-empty')).toBeTruthy();
     expect(screen.queryByText(/Open a file from/i)).toBeNull();
-    expect(renderedTabLabels()).toEqual(['Design Files', 'PRD doc', 'Flow']);
+    expect(renderedTabLabels()).toEqual(['Design Files', 'PRD doc']);
   });
 
   it('hides terminal creation while keeping browser creation available', () => {
@@ -2912,7 +2912,6 @@ describe('FileWorkspace launcher tab creation', () => {
     expect(renderedTabLabels()).toEqual([
       'Design Files',
       'PRD doc',
-      'Flow',
       'Browser',
       'New Terminal',
       'Side chat',

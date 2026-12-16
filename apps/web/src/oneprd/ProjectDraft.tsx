@@ -1,46 +1,44 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PrdChapter } from '@open-design/contracts/studio';
 import { useProjectCollabContext } from '../collab/collab-context';
 import { useI18n } from '../i18n';
 import { projectRawUrl, writeProjectTextFile } from '../providers/registry';
+import { cleanDoc } from './docContent';
 import { oneprdEditorText } from './editor-i18n';
 import { useAutosave } from './useAutosave';
 
 export const projectFile = 'oneprd-project.json';
 const changed = 'oneprd:project-saved';
-const basics = ['goals', 'scope', 'flow', 'rules', 'tests', 'risks'] as const;
-const optional = ['fields', 'roles', 'states', 'interfaces', 'metrics', 'release'] as const;
-type Extra = typeof optional[number];
-export type Chapter = typeof basics[number] | Extra;
-export const labels = {
-  goals: ['背景与目标', 'Background and goals'], scope: ['本期范围', 'Scope'], flow: ['角色与流程', 'Roles and flows'],
-  rules: ['功能与规则', 'Features and rules'], tests: ['验收与测试', 'Acceptance and tests'], risks: ['风险与待确认', 'Risks and open questions'],
-  fields: ['字段与校验', 'Fields and validation'], roles: ['角色与权限', 'Roles and permissions'], states: ['状态流转', 'State transitions'],
-  interfaces: ['接口依赖', 'API dependencies'], metrics: ['埋点与指标', 'Analytics'], release: ['上线与回退', 'Release and rollback'],
+export const basicSections = ['背景与目标', '本期范围', '角色与流程', '功能与规则', '验收与测试', '风险与待确认'];
+const basicGuides = [
+  '填写业务背景、当前痛点与本期目标。例如：门店补货依赖人工统计，缺货与积压并存；本期目标是通过补货建议降低缺货率。',
+  '写清本期包含与不包含的内容，避免范围蔓延。例如：包含补货建议与审批，不包含自动下单和供应商结算。',
+  '列出涉及的角色、职责和核心操作流程。例如：店长发起补货 → 区域经理审批 → 仓配履约。',
+  '说明核心功能、业务规则与异常处理。例如：低于安全库存时生成建议；单次补货不超过上限。',
+  '写清可验证的验收标准和关键测试场景。例如：库存不足时生成建议；重复提交不重复建单。',
+  '记录已知风险、外部依赖和待确认问题。例如：历史销量数据缺失，补货准确率待确认。',
+];
+export type ProjectDraft = { html: string };
+export const blankDraft: ProjectDraft = {
+  html: '<h1>基础信息</h1>' + basicSections.map((section, index) =>
+    '<h2>' + section + '</h2><blockquote><p><strong>填写提示：</strong>' + basicGuides[index] + '</p></blockquote><p><br></p>',
+  ).join(''),
 };
-export const presets: Record<string, { names: string[]; extras: Extra[] }> = {
-  general: { names: ['通用产品', 'General'], extras: [] },
-  admin: { names: ['企业后台', 'Enterprise'], extras: ['fields', 'roles', 'states', 'interfaces'] },
-  mobile: { names: ['移动产品', 'Mobile'], extras: ['metrics'] },
-  iteration: { names: ['已有系统迭代', 'Iteration'], extras: ['states', 'interfaces', 'release'] },
-};
-export type ProjectDraft = { template: string; extras: Extra[]; sections: Partial<Record<Chapter, string>> };
-export const blankDraft: ProjectDraft = { template: 'general', extras: [], sections: {} };
 
-export function chapters(draft: ProjectDraft): Chapter[] {
-  return [...basics.slice(0, 4), ...optional.filter(key => draft.extras.includes(key)), ...basics.slice(4)];
-}
-
-export function pageChapters(key: Chapter, draft: ProjectDraft): PrdChapter[] {
-  switch (key) {
-    case 'goals': return ['background', 'goal', 'ideal'];
-    case 'scope': return ['plan'];
-    case 'tests': return ['testCases', 'experiment'];
-    case 'risks': return ['risks', 'review'];
-    case 'rules': return draft.extras.includes('metrics') ? ['activation'] : ['activation', 'events'];
-    case 'metrics': return ['events'];
-    default: return [];
+function isBlankBasicDoc(html: string) {
+  const root = document.createElement('div');
+  root.innerHTML = cleanDoc(html);
+  const blocks = [...root.children];
+  if (blocks[0]?.tagName !== 'H1' || blocks[0].textContent?.trim() !== '基础信息') return false;
+  let section = 0;
+  for (const block of blocks.slice(1)) {
+    if (block.tagName === 'H2') {
+      if (basicSections[section] !== block.textContent?.trim()) return false;
+      section += 1;
+      continue;
+    }
+    if (block.tagName !== 'P' || block.textContent?.trim() || block.querySelector('img,video,button')) return false;
   }
+  return section === basicSections.length;
 }
 
 export async function readProject(url: string, signal?: AbortSignal): Promise<ProjectDraft> {
@@ -48,10 +46,9 @@ export async function readProject(url: string, signal?: AbortSignal): Promise<Pr
   if (response.status === 404) return blankDraft;
   if (!response.ok) throw new Error();
   const data = await response.json();
-  if (typeof data?.template !== 'string' || !Object.hasOwn(presets, data.template) || !Array.isArray(data.extras)
-    || !data.extras.every((key: Extra) => optional.includes(key)) || !data.sections || typeof data.sections !== 'object'
-    || Array.isArray(data.sections) || !Object.values(data.sections).every(value => typeof value === 'string')) throw new Error();
-  return data;
+  if (typeof data?.html !== 'string') throw new Error();
+  const html = cleanDoc(data.html);
+  return isBlankBasicDoc(html) ? blankDraft : { html };
 }
 
 export function useProjectDraft(projectId: string, enabled: boolean, viewerOnly = false, revision = 0) {
@@ -92,7 +89,8 @@ export function useProjectDraft(projectId: string, enabled: boolean, viewerOnly 
         setError(text.conflict);
         return false;
       }
-      const result = await writeProjectTextFile(projectId, projectFile, JSON.stringify(value, null, 2), undefined, workspaceContext);
+      const content = JSON.stringify({ html: cleanDoc(value.html) }, null, 2);
+      const result = await writeProjectTextFile(projectId, projectFile, content, undefined, workspaceContext);
       if (!result) throw new Error();
       baseline.current = value;
       setError('');
@@ -104,51 +102,4 @@ export function useProjectDraft(projectId: string, enabled: boolean, viewerOnly 
     }
   }
   return { draft, setDraft, error, flush, dirty, saving, discard: () => setDraft(baseline.current) };
-}
-
-export function TemplateFields({ draft, onChange }: { draft: ProjectDraft; onChange: (draft: ProjectDraft) => void }) {
-  const { locale } = useI18n();
-  const zh = locale.startsWith('zh');
-  const lang = zh ? 0 : 1;
-  return <fieldset className="oneprd-template">
-    <label>{zh ? 'PRD 模板' : 'PRD template'}
-      <select className="oneprd-button" value={draft.template} onChange={event => {
-        const template = event.target.value;
-        onChange({ ...draft, template, extras: presets[template]!.extras });
-      }}>{Object.entries(presets).map(([key, preset]) => <option key={key} value={key}>{preset.names[lang]}</option>)}</select>
-    </label>
-    <small>{zh ? '切换模板只调整本项目的显示章节，隐藏的正文仍会保留。' : 'Hidden chapters keep their content.'}</small>
-    <strong>{zh ? '基础章节 · 6' : 'Core chapters · 6'}</strong>
-    <small>{basics.map(key => labels[key][lang]).join(zh ? '、' : ', ')}</small>
-    <strong>{zh ? '选用章节' : 'Optional chapters'}</strong>
-    <div>{optional.map(key => <label key={key}>
-      <input type="checkbox" checked={draft.extras.includes(key)} onChange={event => onChange({ ...draft,
-        extras: event.target.checked ? [...draft.extras, key] : draft.extras.filter(item => item !== key),
-      })} />{labels[key][lang]}
-    </label>)}</div>
-  </fieldset>;
-}
-
-export function TemplateButton({ state }: { state: ReturnType<typeof useProjectDraft> }) {
-  const { locale } = useI18n();
-  const zh = locale.startsWith('zh');
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [selection, setSelection] = useState<ProjectDraft>();
-  const title = zh ? '本项目的 PRD 章节' : 'Project chapters';
-  if (!state.draft) return null;
-  return <>
-    <button type="button" className="oneprd-button od-tooltip" data-tooltip={title} title={title} onClick={() => {
-      setSelection(state.draft);
-      dialog.current?.showModal();
-    }}>{presets[state.draft.template]!.names[zh ? 0 : 1]} ▾</button>
-    <dialog ref={dialog} className="oneprd-options" aria-label={title}>
-      <strong>{title}</strong>
-      {selection && <TemplateFields draft={selection} onChange={setSelection} />}
-      <button type="button" className="oneprd-toggle__btn is-active" onClick={() => {
-        if (selection && state.draft) state.setDraft({ ...state.draft, template: selection.template, extras: selection.extras });
-        dialog.current?.close();
-      }}>{zh ? '应用到当前项目' : 'Apply to project'}</button>
-      <button type="button" className="oneprd-toggle__btn" onClick={() => dialog.current?.close()}>{zh ? '取消' : 'Cancel'}</button>
-    </dialog>
-  </>;
 }

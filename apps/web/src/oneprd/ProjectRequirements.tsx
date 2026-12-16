@@ -10,10 +10,9 @@ import { OneprdEditor } from './OneprdEditor';
 import { FlowGraph } from './FlowGraph';
 import { Icon } from '../components/Icon';
 import { htmlPageDocs, readPageMeta, sortPages, type PageDoc, type PageFile } from './page-library';
+import { BasicDoc } from './BasicDoc';
 import { DocumentBook } from './DocumentBook';
-import { blankDraft, chapters, labels, TemplateButton, useProjectDraft, type Chapter } from './ProjectDraft';
-import { hasChapter, ProjectChapters } from './ProjectChapters';
-import type { ProjectTreeFile } from './ProjectFileTree';
+import { useProjectDraft } from './ProjectDraft';
 import { renderMarkdown } from '../runtime/markdown';
 import './editor.css';
 
@@ -23,11 +22,13 @@ type View = 'doc' | 'flow';
 
 interface Props {
   initialPage?: string;
+  onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
   onFlow?: () => void;
   flushPending?: () => Promise<boolean>;
   refreshKey?: number;
   projectId: string;
   projectName?: string;
+  onBack?: () => void;
   view: View;
   files: PageFile[];
   dirty: Set<string>;
@@ -35,7 +36,7 @@ interface Props {
   onOpen: (path: string, view?: View, nodeId?: string) => void;
 }
 
-export function ProjectRequirements({ projectId, projectName, view, files, dirty, viewerOnly, onOpen, onFlow, initialPage, refreshKey, flushPending }: Props) {
+export function ProjectRequirements({ projectId, projectName, onBack, view, files, dirty, viewerOnly, onOpen, onFlow, onSend, initialPage, refreshKey, flushPending }: Props) {
   const { locale, t } = useI18n();
   const text = oneprdEditorText(locale);
   const copy = workflowText(locale);
@@ -46,9 +47,7 @@ export function ProjectRequirements({ projectId, projectName, view, files, dirty
   const [flowTools, setFlowTools] = useState<HTMLDivElement | null>(null);
   const [flowActions, setFlowActions] = useState<HTMLDivElement | null>(null);
   const [revision, setRevision] = useState(0);
-  const [writing, setWriting] = useState<Chapter>();
   const project = useProjectDraft(projectId, view === 'doc', viewerOnly, revision + (refreshKey ?? 0));
-  const draft = project.draft ?? blankDraft;
   const editable = !viewerOnly && !!project.draft;
   const url = workspaceResourceUrl('/api/projects/' + encodeURIComponent(projectId) + '/oneprd/pages', workspaceContext);
   useEffect(() => {
@@ -79,15 +78,8 @@ export function ProjectRequirements({ projectId, projectName, view, files, dirty
     if (view === 'flow' && payload && current && flowPath === undefined) setFlowPath(current.path);
   }, [view, payload, current, flowPath]);
   const page = overview ? node?.entry : current;
-  const missing = payload ? entries.filter((entry) => !entry.prd) : [];
   const title = view === 'doc' ? text.barDoc : text.barFlow;
   const editingFlow = view === 'flow' && !overview && !!current && !!payload;
-  const treeFiles: ProjectTreeFile[] = (payload?.pages ?? []).map((page) => ({
-    path: page.path,
-    title: page.title,
-    kind: page.kind === 'sketch' || /\.sketch\.json$/iu.test(page.path) ? 'board' : 'page',
-    ...(page.prd?.rules.length ? { badge: page.prd.rules.length } : {}),
-  }));
   const pageLink = (entry: Entry) => (
     <button type="button" className="oneprd-link" title={entry.path} onClick={() => onOpen(entry.path)}>
       {entry.title}{dirty.has(entry.path) ? ' · ' + text.dirty : ''}
@@ -105,6 +97,10 @@ export function ProjectRequirements({ projectId, projectName, view, files, dirty
   return (
     <section className={editingFlow ? 'oneprd-project oneprd-project--flow' : 'oneprd-project'} aria-label={title}>
       <header>
+        {onBack && <button type="button" className="oneprd-button" onClick={onBack}
+          aria-label={locale.startsWith('zh') ? '返回' : 'Back'}>
+          <Icon name="arrow-left" size={14} />{locale.startsWith('zh') ? '返回' : 'Back'}
+        </button>}
         <h2 title={projectName}>{!editingFlow && projectName && projectName + ' · '}{title}</h2>
         {view === 'flow' && !viewerOnly && current && (
           <select className="oneprd-button" aria-label={locale.startsWith('zh') ? '流程页面' : 'Flow page'}
@@ -125,7 +121,6 @@ export function ProjectRequirements({ projectId, projectName, view, files, dirty
         </span>}
         {view === 'doc' && editable && <>
           {(project.dirty || project.saving) && <small role="status">{project.saving ? text.saving : text.dirty}</small>}
-          <TemplateButton state={project} />
         </>}
         <button type="button" className="oneprd-icon od-tooltip" aria-label={t('fileViewer.reload')} title={t('fileViewer.reload')}
           data-tooltip={t('fileViewer.reload')}
@@ -144,49 +139,21 @@ export function ProjectRequirements({ projectId, projectName, view, files, dirty
           host={null} view="flow" reloadKey={revision} workspaceContext={workspaceContext}
           onClose={() => { setFlowPath(''); setRevision(value => value + 1); }} />
       </div>}
-      {(view === 'doc' || overview) && missing.length > 0 && <details>
-        <summary>{copy.uncovered} · {missing.length}</summary>
-        <div>{missing.map((entry) => <div key={entry.path}>{pageLink(entry)}</div>)}</div>
-      </details>}
       {payload && !docs.length && (overview || !current) && view === 'flow' && <div className="oneprd-empty"><p>{copy.projectEmpty}</p><p>{text.emptyHint}</p></div>}
-      {view === 'doc' && <DocumentBook projectId={projectId} pages={entries} treeFiles={treeFiles}
-        flushPending={flushPending}
-        outline={<div className="oneprd-outline">{chapters(draft).map(key => {
-          const empty = !hasChapter(key, draft, docs);
-          if (empty && !editable) return null;
-          const zh = locale.startsWith('zh');
-          const label = labels[key][zh ? 0 : 1];
-          return <button type="button" key={key} aria-label={label} aria-current={writing === key || undefined}
-            title={empty ? (zh ? '添加章节 · ' : 'Add chapter · ') + label : label}
-            onClick={event => {
-              if (empty) return setWriting(key);
-              event.currentTarget.closest('.oneprd-book')?.querySelector('[data-chapter="' + key + '"]')?.scrollIntoView?.({ block: 'start' });
-            }}>
-            {label}{empty && <span aria-hidden="true">＋</span>}
-          </button>;
-        })}</div>}
+      {view === 'doc' && <DocumentBook projectId={projectId} pages={entries}
+        flushPending={flushPending} onSend={onSend} reload={revision}
         viewerOnly={viewerOnly} revision={revision + (refreshKey ?? 0)}>
         {(path, locate) => {
-          if (!path) return <ProjectChapters projectId={projectId} draft={draft} docs={docs} flushPending={flushPending}
-            editing={writing} onEdit={editable ? setWriting : undefined}
-            onSource={editable ? file => onOpen(file, 'doc') : undefined}
-            onChange={editable ? project.setDraft : undefined} onFlow={onFlow}
-            onSaved={(file, prd) => setPayload(current => current && ({ ...current,
-              pages: current.pages.map(page => page.path === file ? { ...page, prd } : page),
-            }))}
-            onLocate={({ page, rule }) => locate({ path: page.path, label: page.title + ' · ' + rule.title, anchor: rule.anchor })}
-            sources={docs.length > 0 && <details className="oneprd-pages">
-              <summary>{locale.startsWith('zh') ? '关联页面' : 'Linked pages'} · {docs.length}</summary>
-              {docs.map(entry => <header key={entry.path}>{pageLink(entry)}<span>{entry.prd.title}</span>{editLink(entry)}</header>)}
-            </details>} />;
-          const shown = path ? docs.filter(entry => entry.path === path) : docs;
-          if (!shown.length) return payload && <div className="oneprd-empty"><p>{copy.projectEmpty}</p><p>{text.emptyHint}</p></div>;
-          return <div className="oneprd-project-doc">
-            <section>
-              {shown.map((entry) => <header key={entry.path}>
-                {pageLink(entry)}<span>{entry.prd.title}</span>{editLink(entry)}
-              </header>)}
-            </section>
+          if (!path) {
+            if (!project.draft) return <p role="status">{project.error || '读取中…'}</p>;
+            const status = !editable ? text.readOnly : project.saving || project.dirty ? text.saving : '已自动保存';
+            return <BasicDoc key={projectId} projectId={projectId} draft={project.draft} editable={editable}
+              status={status} onSend={onSend} onChange={editable ? project.setDraft : undefined} />;
+          }
+          const shown = docs.filter(entry => entry.path === path);
+          if (!shown.length) return null;
+          const rules = shown.reduce((sum, entry) => sum + entry.prd.rules.length, 0);
+          return <div className="oneprd-project-doc oneprd-linked-prd">
             {PRD_CHAPTERS.map((key) => {
               const sources = shown.filter(({ prd }) => prd[key]?.trim());
               if (!sources.length) return null;
@@ -195,10 +162,9 @@ export function ProjectRequirements({ projectId, projectName, view, files, dirty
                 {sources.map((entry) => <div key={entry.path}>{pageLink(entry)}<div className="oneprd-markdown">{renderMarkdown(entry.prd[key]!)}</div></div>)}
               </section>;
             })}
-            <section>
-              <h3>{copy.rules} · {shown.reduce((sum, entry) => sum + entry.prd.rules.length, 0)}</h3>
+            {rules > 0 && <section>
+              <h3>{copy.rules} · {rules}</h3>
               {shown.map((entry) => <article key={entry.path}>
-                <header>{pageLink(entry)}</header>
                 {entry.prd.rules.map((rule) => <div key={rule.id}>
                   <strong>{rule.number}. {rule.title}</strong>
                   {rule.anchor && <button type="button" className="oneprd-link" onClick={() => locate({ path: entry.path, label: entry.title + ' · ' + rule.title, anchor: rule.anchor })}>
@@ -208,7 +174,7 @@ export function ProjectRequirements({ projectId, projectName, view, files, dirty
                   {rule.acceptance && <p>{text.acceptance} · {rule.acceptance}</p>}
                 </div>)}
               </article>)}
-            </section>
+            </section>}
           </div>;
         }}
       </DocumentBook>}

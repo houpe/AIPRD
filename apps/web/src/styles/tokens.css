@@ -257,6 +257,9 @@
   --accent-soft: #494949;
   --accent-tint: #353535;
   --accent-hover: #fafafa;
+  --selected: #ededed;
+  --selected-soft: color-mix(in srgb, #ededed 12%, transparent);
+  --select-ink: #fafafa;
   --brand: #7CC8E0;
   --brand-weak: #1E5A74;
   --brand-soft: #0E3241;
@@ -325,6 +328,9 @@
     --accent-soft: #494949;
     --accent-tint: #353535;
     --accent-hover: #fafafa;
+    --selected: #ededed;
+    --selected-soft: color-mix(in srgb, #ededed 12%, transparent);
+    --select-ink: #fafafa;
     --brand: #7CC8E0;
     --brand-weak: #1E5A74;
     --brand-soft: #0E3241;

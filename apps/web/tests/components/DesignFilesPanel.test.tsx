@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
@@ -84,7 +85,6 @@ function generateFiles(count: number): ProjectFile[] {
     "image",
     "sketch",
     "text",
-    "code",
     "pdf",
   ];
   return Array.from({ length: count }, (_, i) => {
@@ -295,35 +295,46 @@ describe("DesignFilesPanel sections", () => {
     ).toBeTruthy();
   });
 
-  it("splits stylesheets into their own tab with a Stylesheet subtitle", () => {
+  it("shows the 流程图 entry in the project tree and opens the flow view", () => {
+    const onOpenFlow = vi.fn();
+    renderPanel([file({ name: "home.html", kind: "html", mime: "text/html" })], { onOpenFlow });
+
+    const tree = screen.getByRole("navigation", { name: "项目页面" });
+    fireEvent.click(within(tree).getByRole("button", { name: "流程图" }));
+    expect(onOpenFlow).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides stylesheet and script files from tabs and listing", () => {
     renderPanel([
+      file({ name: "home.html", kind: "html", mime: "text/html" }),
       file({ name: "styles.css", kind: "code", mime: "text/css" }),
       file({ name: "app.ts", kind: "code", mime: "text/typescript" }),
     ]);
 
     const labels = tabLabels();
-    expect(labels.some((text) => text.includes("Stylesheets"))).toBe(true);
-    expect(labels.some((text) => text.includes("Scripts"))).toBe(true);
-
-    clickTab("cat:stylesheet");
-    const cssRow = screen.getByTestId("design-file-row-styles.css");
-    expect(cssRow.querySelector(".df-row-sub")?.textContent).toBe("Stylesheet");
-    clickTab("cat:code");
-    const tsRow = screen.getByTestId("design-file-row-app.ts");
-    expect(tsRow.querySelector(".df-row-sub")?.textContent).toBe("Script");
+    expect(labels.some((text) => text.includes("Stylesheets"))).toBe(false);
+    expect(labels.some((text) => text.includes("Scripts"))).toBe(false);
+    expect(screen.queryByTestId("design-files-tab-cat:stylesheet")).toBeNull();
+    expect(screen.queryByTestId("design-files-tab-cat:code")).toBeNull();
+    expect(
+      screen.getByTestId("design-files-tab-all").querySelector(".df-tab-count")?.textContent,
+    ).toBe("1");
+    expect(screen.queryByTestId("design-file-row-styles.css")).toBeNull();
+    expect(screen.queryByTestId("design-file-row-app.ts")).toBeNull();
+    expect(screen.getByTestId("design-file-row-home.html")).toBeTruthy();
   });
 
   it('shows the file size beside the modified time while preserving the type subtitle', () => {
     // Images now render as bare masonry cards without a meta strip, so the
-    // list-row size/subtitle contract is asserted on a stylesheet file, which
+    // list-row size/subtitle contract is asserted on a text file, which
     // still renders as a compact row.
     renderPanel([
-      file({ name: 'styles.css', kind: 'code', mime: 'text/css', size: 4096 }),
+      file({ name: 'notes.txt', kind: 'text', mime: 'text/plain', size: 4096 }),
     ]);
 
-    clickTab("cat:stylesheet");
-    const row = screen.getByTestId('design-file-row-styles.css');
-    expect(row.querySelector('.df-row-sub')?.textContent).toBe('Stylesheet');
+    clickTab("cat:text");
+    const row = screen.getByTestId('design-file-row-notes.txt');
+    expect(row.querySelector('.df-row-sub')?.textContent).toBe('Text');
     expect(row.querySelector('.df-row-size')?.textContent).toBe('4.0 KB');
   });
 

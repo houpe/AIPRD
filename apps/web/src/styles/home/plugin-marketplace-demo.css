@@ -168,6 +168,24 @@
   color: var(--text-strong);
   box-shadow: 0 1px 2px color-mix(in srgb, #000 7%, transparent);
 }
+/* Dark theme: the white active thumb/filter would stay a light island on the
+   dark entry surface; lift it off the track with the theme's subtle fill. */
+[data-theme="dark"] .plugin-marketplace__switch button.is-active,
+[data-theme="dark"] .plugin-marketplace__filters button.is-active,
+[data-theme="dark"] .plugin-marketplace__category-tags button.is-active,
+[data-theme="dark"] .plugin-marketplace__create-tabs button.is-active {
+  background: var(--bg-subtle);
+  box-shadow: 0 1px 2px color-mix(in srgb, #000 30%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .plugin-marketplace__switch button.is-active,
+  html:not([data-theme]) .plugin-marketplace__filters button.is-active,
+  html:not([data-theme]) .plugin-marketplace__category-tags button.is-active,
+  html:not([data-theme]) .plugin-marketplace__create-tabs button.is-active {
+    background: var(--bg-subtle);
+    box-shadow: 0 1px 2px color-mix(in srgb, #000 30%, transparent);
+  }
+}
 
 .plugin-marketplace__search {
   display: flex;

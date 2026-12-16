@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  DARK_DEFAULT_ACCENT_COLOR,
   DEFAULT_ACCENT_COLOR,
   applyAppearanceToDocument,
   normalizeAccentColor,
@@ -69,6 +70,15 @@ describe('applyAppearanceToDocument', () => {
     expect(document.documentElement.style.getPropertyValue('--accent-soft')).toContain('#10b981');
     expect(document.documentElement.style.getPropertyValue('--accent-tint')).toContain('#10b981');
     expect(document.documentElement.style.getPropertyValue('--accent-hover')).toContain('#10b981');
+  });
+
+  it('follows the theme for the default accent while keeping custom accents', () => {
+    applyAppearanceToDocument({ accentColor: DEFAULT_ACCENT_COLOR, theme: 'dark' });
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe(DARK_DEFAULT_ACCENT_COLOR);
+    expect(document.documentElement.style.getPropertyValue('--accent-strong')).toContain(DARK_DEFAULT_ACCENT_COLOR);
+
+    applyAppearanceToDocument({ accentColor: '#4F46E5', theme: 'dark' });
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#4f46e5');
   });
 
   it('replaces existing accent variables when the saved color changes', () => {

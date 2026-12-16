@@ -50,6 +50,30 @@
   border-right: 1px solid var(--border);
   overflow: auto;
 }
+.oneprd-doc-nav-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 4px 8px;
+  color: var(--text-strong);
+}
+.oneprd-doc-nav-head strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.oneprd-doc-reopen {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.oneprd-doc-reopen .oneprd-button { flex: 0 0 auto; }
 .oneprd-book button:disabled { opacity: .45; cursor: default; }
 .oneprd-reading, .oneprd-prototype, .oneprd-article-edit { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .oneprd-reader { min-height: 0; overflow: auto; flex: 1; }
@@ -76,11 +100,15 @@
   .oneprd-split { flex-basis: 48% !important; }
   .oneprd-split [role=separator] { width: 1px; cursor: default; pointer-events: none; }
 }
-.oneprd-book { position: relative; flex-wrap: wrap; }
+.oneprd-book { position: relative; }
+.oneprd-book:has(> .oneprd-split) { flex-wrap: wrap; }
 .oneprd-book > :is(nav, .oneprd-split, .oneprd-reading) { height: 100%; box-sizing: border-box; }
+.oneprd-book > nav { order: 1; }
+.oneprd-book > .oneprd-reading { order: 2; }
+.oneprd-book > .oneprd-split { order: 3; }
 @container (max-width: 550px) {
-  .oneprd-book > .oneprd-split { flex-basis: 100% !important; height: 45%; }
-  .oneprd-book > .oneprd-split + .oneprd-reading { flex-basis: 100%; height: 55%; }
+  .oneprd-book:has(> .oneprd-split) > .oneprd-split { flex-basis: 100% !important; height: 45%; }
+  .oneprd-book:has(> .oneprd-split) > .oneprd-reading { flex-basis: 100%; height: 55%; }
 }
 
 .oneprd-project {
@@ -203,6 +231,7 @@
 }
 .oneprd-book .oneprd-outline button:is(:hover, [aria-current]), .oneprd-chapters .oneprd-suggestion { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .oneprd-book .oneprd-outline span { color: var(--text-muted); margin-left: auto; }
+.oneprd-book .oneprd-outline button[aria-expanded='true'] { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .oneprd-chapters { padding-block: 12px 56px; }
 .oneprd-chapters section[data-chapter] { border: 0; padding-block: 8px; }
 .oneprd-chapters header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -468,7 +497,7 @@
 .oneprd-button--primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast, #fff);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
 }
 

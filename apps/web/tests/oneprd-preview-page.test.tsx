@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { oneprdPreviewUrl, previewSlug } from '../src/oneprd/preview-url';
 import { LiveCanvas } from '../src/oneprd/LiveCanvas';
-import { LinkedDoc } from '../src/oneprd/LinkedDoc';
+import { DocumentBook } from '../src/oneprd/DocumentBook';
 import { I18nProvider } from '../src/i18n';
 import {
   ProjectPreviewPage,
@@ -52,8 +52,8 @@ beforeEach(() => {
     if (url.includes('/oneprd/pages')) return Response.json(payload);
     if (url.includes('oneprd-canvas.json')) return Response.json([]);
     if (url.includes('oneprd-doc2.json')) return new Response(null, { status: 404 });
+    if (url.includes('oneprd-project.json')) return new Response(null, { status: 404 });
     if (url.endsWith('/files')) return Response.json({ file: {} });
-    if (url.includes('oneprd-documents.json')) return Response.json([{ id: 'a', title: '未命名文档', body: '草稿正文' }]);
     if (url.includes('/preview-url')) return Response.json({});
     return new Response('<button data-aiprd="submit">申请</button>');
   }));
@@ -85,69 +85,121 @@ it('画布2 从控件连到目标画板，随缩放更新并可删除', async ()
   }));
 });
 
-it('文档2 仅写独立文档，读取后可跨页定位控件', async () => {
-  const view = <I18nProvider initial="zh-CN"><LinkedDoc projectId="make" pages={payload.pages.map(page => page.path)} /></I18nProvider>;
+function book(readOnly = false) {
+  return <I18nProvider initial="zh-CN"><DocumentBook projectId="make" pages={payload.pages} revision={0} viewerOnly={readOnly}>
+    {() => <p>总览</p>}
+  </DocumentBook></I18nProvider>;
+}
+
+async function openPage(name: string) {
+  fireEvent.click(await screen.findByRole('button', { name }));
+  return screen.findByLabelText('文档正文');
+}
+
+it('页面功能说明按页面自动生成文章，插入控件并自动保存', async () => {
+  const view = book();
   const first = render(view);
-  await screen.findByText('自动保存');
-  const editor = await screen.findByRole('textbox');
-  editor.innerHTML = '<p><button data-page="preview/second.html" data-anchor="@#cart">购物车</button></p>';
-  fireEvent.input(editor);
-  await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/projects/make/files', expect.objectContaining({ method: 'POST' })), { timeout: 2500 });
+  const editor = await openPage('第一页');
+  expect(editor.querySelector('h1')?.textContent).toBe('第一页');
+  expect(editor.querySelectorAll('h2')).toHaveLength(6);
+  fireEvent.click(screen.getByRole('button', { name: '插入控件' }));
+  await waitFor(() => expect(document.querySelector('iframe[title="first.html"]')).toBeTruthy());
+  const frame = document.querySelector<HTMLIFrameElement>('iframe[title="first.html"]')!;
+  fireEvent(window, new MessageEvent('message', {
+    source: frame.contentWindow,
+    data: {
+      type: 'oneprd:edit',
+      anchor: '@#cart',
+      html: '<button>购物车</button>',
+      rect: { anchor: '@#cart', label: '购物车', x: 0, y: 0, width: 10, height: 10, count: 1, visible: true },
+    },
+  }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/projects/make/files', expect.objectContaining({ method: 'POST' })), { timeout: 3000 });
   const write = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'POST')!;
   const file = JSON.parse(String(write[1]?.body));
   expect(file.name).toBe('oneprd-doc2.json');
-  const { html } = JSON.parse(file.content);
-  expect(html).toContain('data-anchor="@#cart"');
+  const saved = JSON.parse(file.content);
+  expect(saved.articlePages).toEqual(['first.html']);
+  expect(saved.articles[0]).toContain('data-anchor="@#cart"');
+  expect(saved.articles[0]).toContain('购物车');
   first.unmount();
   const original = fetch;
-  vi.stubGlobal('fetch', (url: string) => url.includes('oneprd-doc2.json') ? Promise.resolve(Response.json({ html: html + '<script>bad()</script>' })) : original(url));
+  vi.stubGlobal('fetch', (url: string) => url.includes('oneprd-doc2.json')
+    ? Promise.resolve(Response.json({ articles: [saved.articles[0] + '<script>bad()</script>'], articlePages: saved.articlePages }))
+    : original(url));
   render(view);
-  fireEvent.click(await screen.findByText('购物车'));
-  expect(await screen.findByTitle('preview/second.html')).toBeTruthy();
-  expect(screen.getByRole('textbox').querySelector('script')).toBeNull();
+  const content = await openPage('第一页');
+  const chip = await within(content).findByRole('button', { name: '购物车' });
+  expect(content.querySelector('script')).toBeNull();
+  fireEvent.click(chip);
+  expect(await screen.findByText('已关联 · 购物车')).toBeTruthy();
 });
 
-it('文档2 用原 PRD 模板新建文章，切换后仍保存原文与控件', async () => {
-  const original = '<h1>购物流程</h1><button data-page="first.html" data-anchor="@#cart">购物车</button>';
-  let content = JSON.stringify({ html: original });
+it('页面功能说明右侧原型支持单独关闭', async () => {
+  render(book());
+  await openPage('第一页');
+  expect(await screen.findByText('页面原型 · 第一页')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '关闭页面原型' }));
+  expect(screen.queryByText('页面原型 · 第一页')).toBeNull();
+  expect(document.querySelector('iframe[title="first.html"]')).toBeNull();
+  expect(screen.getByRole('button', { name: '原型预览' }).getAttribute('aria-pressed')).toBe('false');
+});
+
+it('页面功能说明使用默认章节模板，切换页面后保留已写内容', async () => {
+  let content = JSON.stringify({
+    articles: ['<h1>第一页</h1><h2>交互说明</h2><p>已有交互</p>'],
+    articlePages: ['first.html'],
+  });
   const request = fetch;
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (url.includes('oneprd-doc2.json')) return new Response(content);
-    if (init?.method === 'POST') content = JSON.parse(String(init.body)).content;
+    if (url.includes('oneprd-doc2.json') && init?.method !== 'POST') return new Response(content);
+    if (init?.method === 'POST') {
+      const body = JSON.parse(String(init.body));
+      if (body.name === 'oneprd-doc2.json') content = body.content;
+      return Response.json({ file: { name: body.name } });
+    }
     return request(url, init);
   });
-  const view = render(<LinkedDoc projectId="make" pages={[]} />);
-  fireEvent.click(await screen.findByText('新建文章'));
-  fireEvent.change(screen.getByLabelText('文章标题'), { target: { value: '移动端需求' } });
-  fireEvent.change(screen.getByLabelText('文章模板'), { target: { value: 'mobile' } });
-  fireEvent.click(screen.getByText('创建'));
-  const editor = screen.getByRole('textbox');
-  expect(editor.querySelectorAll('h2')).toHaveLength(7);
-  expect(editor.textContent).toContain('埋点与指标');
+  const view = render(book());
+  const editor = await openPage('第一页');
+  await waitFor(() => expect(editor.textContent).toContain('已有交互'));
   editor.querySelector('p')!.textContent = '保留新稿';
   fireEvent.input(editor);
-  await screen.findByText('保存中…');
-  fireEvent.change(screen.getByLabelText('切换文章'), { target: { value: '0' } });
-  expect(await screen.findByText('购物车')).toHaveAttribute('data-anchor', '@#cart');
-  expect(screen.getByRole('textbox').textContent).toBe('购物流程购物车');
-  await waitFor(() => expect(JSON.parse(content).articles?.[1]).toContain('保留新稿'), { timeout: 2500 });
+  fireEvent.click(screen.getByRole('button', { name: '第二页' }));
+  await waitFor(() => expect(screen.getByLabelText('文档正文').querySelector('h1')?.textContent).toBe('第二页'));
+  const second = screen.getByLabelText('文档正文');
+  expect([...second.querySelectorAll('h2')].map(node => node.textContent)).toEqual(
+    ['页面目标', '交互说明', '业务规则', '异常处理', '验收标准', '待确认'],
+  );
+  await waitFor(() => expect(JSON.parse(content).articles?.[0]).toContain('保留新稿'), { timeout: 3000 });
+  fireEvent.click(screen.getByRole('button', { name: '第一页' }));
+  await waitFor(() => expect(screen.getByLabelText('文档正文').textContent).toContain('保留新稿'));
+  expect(screen.queryByText('新建文档')).toBeNull();
   view.unmount();
-  render(<LinkedDoc projectId="make" pages={[]} readOnly />);
-  expect(await screen.findByText('购物车')).toBeTruthy();
-  expect(screen.queryByText('新建文章')).toBeNull();
-  fireEvent.change(screen.getByLabelText('切换文章'), { target: { value: '1' } });
-  expect(screen.getByRole('textbox').textContent).toContain('保留新稿');
+  render(book(true));
+  const readonly = await openPage('第一页');
+  await waitFor(() => expect(readonly.textContent).toContain('保留新稿'));
+  expect(readonly).toHaveAttribute('contenteditable', 'false');
+  expect(screen.queryByRole('button', { name: '插入控件' })).toBeNull();
 });
 
-it('文档2 插表、增删行列后重新打开，保留表头、内容并支持只读', async () => {
-  let content = JSON.stringify({ html: '<p>需求</p>' });
+it('页面功能说明的表格增删行列后可保存并在只读模式回放', async () => {
+  let content = JSON.stringify({
+    articles: ['<h1>第一页</h1><p>需求</p>'],
+    articlePages: ['first.html'],
+  });
   const request = fetch;
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (url.includes('oneprd-doc2.json')) return new Response(content);
-    if (init?.method === 'POST') content = JSON.parse(String(init.body)).content;
+    if (url.includes('oneprd-doc2.json') && init?.method !== 'POST') return new Response(content);
+    if (init?.method === 'POST') {
+      const body = JSON.parse(String(init.body));
+      if (body.name === 'oneprd-doc2.json') content = body.content;
+      return Response.json({ file: { name: body.name } });
+    }
     return request(url, init);
   });
-  const view = render(<LinkedDoc projectId="make" pages={[]} />);
+  const view = render(book());
+  await openPage('第一页');
   fireEvent.click(await screen.findByLabelText('插入表格'));
   fireEvent.click(screen.getByLabelText('3 行 4 列'));
   fireEvent.click(await screen.findByText('下方插行'));
@@ -160,13 +212,38 @@ it('文档2 插表、增删行列后重新打开，保留表头、内容并支�
   const cell = screen.getAllByRole('cell')[0]!;
   cell.querySelector('p')!.textContent = '司机';
   fireEvent.input(cell);
-  await waitFor(() => expect(content).toContain('司机'), { timeout: 2500 });
+  await waitFor(() => expect(content).toContain('司机'), { timeout: 3000 });
   view.unmount();
-  render(<LinkedDoc projectId="make" pages={[]} readOnly />);
+  render(book(true));
+  await openPage('第一页');
   expect(await screen.findByText('司机')).toBeTruthy();
   expect(screen.getAllByRole('row')).toHaveLength(3);
   expect(screen.getAllByRole('row')[0]!.children).toHaveLength(4);
-  expect(screen.getByRole('textbox')).toHaveAttribute('contenteditable', 'false');
+  expect(screen.getByLabelText('文档正文')).toHaveAttribute('contenteditable', 'false');
+  expect(screen.queryByLabelText('插入表格')).toBeNull();
+});
+
+it('页面功能说明从审阅列表采纳和拒绝建议，保留邻近文字和脚注', async () => {
+  const html = '<h1>第一页</h1><p>请<span data-suggestion="交付">提交</span>后<span data-suggestion="退出">确认</span><sup data-footnote="请核对订单"></sup></p>';
+  const request = fetch;
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => url.includes('oneprd-doc2.json') && init?.method !== 'POST'
+    ? Promise.resolve(Response.json({ articles: [html], articlePages: ['first.html'] })) : request(url, init));
+  render(book());
+  const editor = await openPage('第一页');
+  await waitFor(() => expect(editor.textContent).toContain('请提交后确认'));
+  fireEvent.click(screen.getByText('更多'));
+  fireEvent.click(screen.getByText('审阅列表'));
+  fireEvent.click(screen.getByText('建议 · 交付'));
+  fireEvent.click(screen.getByText('采纳'));
+  fireEvent.click(screen.getByText('更多'));
+  fireEvent.click(screen.getByText('审阅列表'));
+  fireEvent.click(screen.getByText('建议 · 退出'));
+  fireEvent.click(screen.getByText('拒绝'));
+  expect(editor.textContent).toBe('第一页请交付后确认');
+  expect(editor.querySelector('[data-suggestion]')).toBeNull();
+  expect(screen.getByLabelText('文末脚注')).toHaveTextContent('请核对订单');
+  fireEvent.change(screen.getByLabelText('文档模式'), { target: { value: 'read' } });
+  expect(editor).toHaveAttribute('contenteditable', 'false');
   expect(screen.queryByLabelText('插入表格')).toBeNull();
 });
 
@@ -280,7 +357,7 @@ describe('ProjectPreviewPage', () => {
     fireEvent.click(within(child).getByRole('button', { name: '流程图' }));
     expect(screen.getByText('审批通过')).toBeTruthy();
     expect(screen.queryByText('填写申请')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '项目 PRD 文档' }));
+    fireEvent.click(screen.getByRole('button', { name: '基础信息' }));
     expect(screen.queryByLabelText('流程图预览')).toBeNull();
   });
 
@@ -289,10 +366,10 @@ describe('ProjectPreviewPage', () => {
     expect(await screen.findByRole('heading', { name: 'PRD 演示' })).toBeTruthy();
     expect(globalThis.fetch).toHaveBeenCalledWith('/api/projects/make/oneprd/pages');
 
-    // 项目文档分组提供项目级 PRD 文档入口（不需要额外的手工文档文件）。
+    // 文档汇总提供项目级基础信息文章入口。
     const docsGroup = screen.getByTestId('pv-group-docs');
-    expect(docsGroup.textContent).toContain('项目文档');
-    expect(within(docsGroup).getByRole('button', { name: '项目 PRD 文档' })).toBeTruthy();
+    expect(docsGroup.textContent).toContain('文档汇总');
+    expect(within(docsGroup).getByRole('button', { name: '基础信息' })).toBeTruthy();
     await waitFor(() => expect(document.title).toBe('第二页'));
 
     // 嵌套目录的 HTML 页面作为文件夹的子项渲染在树里。
@@ -357,44 +434,48 @@ describe('ProjectPreviewPage', () => {
   });
 });
 
-it('项目文档分组提供项目级 PRD 文档，点击显示背景、目标与需求规则', async () => {
+it('文档汇总显示基础信息文章，保留只读', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url.includes('/oneprd/pages')) return Response.json(payload);
-    if (url.includes('oneprd-documents.json')) return new Response('', { status: 404 });
+    if (url.includes('oneprd-project.json')) return Response.json({
+      html: '<h1>基础信息</h1><h2>背景与目标</h2><p>背景内容</p><h2>本期范围</h2><p>本期范围内容</p>',
+    });
     return new Response('<html></html>');
   }));
   render(<ProjectPreviewPage />);
   const docsGroup = await screen.findByTestId('pv-group-docs');
-  expect(within(docsGroup).queryByText('暂无文档')).toBeNull();
-  fireEvent.click(within(docsGroup).getByRole('button', { name: '项目 PRD 文档' }));
-  expect(await screen.findByRole('heading', { name: '项目 PRD 文档' })).toBeTruthy();
-  expect(screen.getByText('背景内容')).toBeTruthy();
-  expect(screen.getByText('目标内容')).toBeTruthy();
-  expect(screen.getByText('提交申请')).toBeTruthy();
-  expect(document.title).toBe('项目 PRD 文档');
+  fireEvent.click(within(docsGroup).getByRole('button', { name: '基础信息' }));
+  expect((await screen.findAllByRole('heading', { name: '基础信息' })).length).toBeGreaterThan(0);
+  const editor = await screen.findByRole('textbox', { name: '文档正文' });
+  await waitFor(() => expect(editor.textContent).toContain('背景内容'));
+  expect(editor.textContent).toContain('本期范围内容');
+  expect(editor).toHaveAttribute('contenteditable', 'false');
+  expect(screen.queryByRole('button', { name: '插入控件' })).toBeNull();
+  expect(document.title).toBe('基础信息');
 });
 
-it('预览可以打开自动保存的项目文档', async () => {
+it('预览目录不再展示旧的自定义文档', async () => {
   render(<ProjectPreviewPage />);
-  fireEvent.click(await screen.findByRole('button', { name: '未命名文档' }));
-  expect(screen.getByText('草稿正文')).toBeTruthy();
-  expect(window.location.search).toContain('document=a');
+  await screen.findByTestId('pv-group-docs');
+  expect(screen.queryByRole('button', { name: '未命名文档' })).toBeNull();
+  expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('oneprd-documents.json'))).toBe(false);
 });
 
-it('项目预览按模板显示已保存章节，保留隐藏内容且只读', async () => {
+it('项目预览读取基础信息文章，保留只读', async () => {
   window.history.replaceState({}, '', '/?projectId=make&document=prd:project');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url.includes('/oneprd/pages')) return Response.json(payload);
-    if (url.includes('oneprd-project.json')) return Response.json({ template: 'mobile', extras: ['metrics'],
-      sections: { scope: '本期范围内容', metrics: '上报成功次数', fields: '隐藏校验说明' } });
+    if (url.includes('oneprd-project.json')) return Response.json({
+      html: '<h1>基础信息</h1><h2>本期范围</h2><p>本期范围内容</p><h2>验收与测试</h2><p>上报成功次数</p>',
+    });
     return new Response(null, { status: 404 });
   }));
   render(<ProjectPreviewPage />);
   expect(await screen.findByText('本期范围内容')).toBeTruthy();
   expect(screen.getByText('上报成功次数')).toBeTruthy();
-  expect(screen.queryByText('隐藏校验说明')).toBeNull();
-  expect(screen.queryByText('交给 AI')).toBeNull();
-  expect(screen.queryByRole('textbox')).toBeNull();
+  const editor = screen.getByRole('textbox', { name: '文档正文' });
+  expect(editor).toHaveAttribute('contenteditable', 'false');
+  expect(screen.queryByRole('button', { name: '插入控件' })).toBeNull();
 });
 
 
@@ -413,7 +494,7 @@ it('lists .sketch.json sketches in the page tree and renders their preview', asy
         ],
       });
     }
-    if (String(url).includes('oneprd-documents.json')) return Response.json([]);
+    if (String(url).includes('oneprd-project.json')) return new Response(null, { status: 404 });
     return new Response('<html></html>');
   }));
   render(<ProjectPreviewPage />);

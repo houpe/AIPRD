@@ -10,6 +10,7 @@ import { setOneprdPicking, focusOneprd, probeOneprd, readOneprdMessage, type One
 import { oneprdEditorText } from './editor-i18n';
 import { badgeLayout } from './editor-model';
 import { AnnotationOverlay } from './AnnotationOverlay';
+import { useDesignRevision } from './design-preview';
 
 export type Target = { path: string; anchor: string; label: string };
 
@@ -34,6 +35,7 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
   const [source, setSource] = useState<string | null>();
   const [rects, setRects] = useState<OneprdRect[]>([]);
   const { path, anchor } = target;
+  const revision = useDesignRevision(projectId, path);
   const rect = rects.find(item => item.anchor === anchor);
   const edit = useRef(onEdit);
   const report = useRef(onRects);
@@ -62,8 +64,8 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
     const controller = new AbortController();
     const { signal } = controller;
     void Promise.all([
-      query ? fetch(appendResourceQuery(projectRawUrl(projectId, path), query), { signal })
-        .then(response => response.ok ? response.text() : null) : fetchProjectFileText(projectId, path, { signal, workspaceContext }),
+      query ? fetch(appendResourceQuery(projectRawUrl(projectId, path), query), { signal, cache: 'no-store' })
+        .then(response => response.ok ? response.text() : null) : fetchProjectFileText(projectId, path, { signal, workspaceContext, cache: 'no-store' }),
       fetchProjectPreviewBaseHref(projectId, path, workspaceContext),
     ]).then(([html, scope]) => {
       if (signal.aborted) return;
@@ -72,7 +74,7 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
       setSource(html === null ? null : buildSrcdoc(html, { baseHref, aiprdBridge: true, previewFocusGuard: true }));
     }).catch(() => { if (!signal.aborted) setSource(null); });
     return () => controller.abort();
-  }, [projectId, path, workspaceContext, query]);
+  }, [projectId, path, workspaceContext, query, revision]);
 
   useEffect(() => {
     const win = frame.current?.contentWindow;

@@ -594,7 +594,7 @@
   border: 1px solid var(--accent);
   border-radius: 8px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast, #fff);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;

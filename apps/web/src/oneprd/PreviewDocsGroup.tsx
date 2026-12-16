@@ -1,9 +1,10 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { Icon } from '../components/Icon';
+import { Icon, type IconName } from '../components/Icon';
 
 export type PreviewDocItem = {
   id: string;
   title: string;
+  icon?: IconName;
   path?: string;
   actions?: ReactNode;
   outline?: ReactNode;
@@ -15,16 +16,18 @@ export function PreviewDocsGroup({
   docs,
   label = '项目文档',
   emptyLabel = '暂无文档',
+  testId = 'pv-group-docs',
   children,
 }: {
   docs: PreviewDocItem[];
   label?: string;
   emptyLabel?: string;
+  testId?: string;
   children?: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   return (
-    <div className="pv-group" data-testid="pv-group-docs">
+    <div className="pv-group" data-testid={testId}>
       <div className="pv-group__head">
         <button
           type="button"
@@ -54,7 +57,7 @@ export function PreviewDocsGroup({
                   data-tooltip-placement="right"
                   onClick={item.onSelect}
                 >
-                  <Icon name="file-text" size={16} />
+                  <Icon name={item.icon ?? 'file-text'} size={16} />
                   <span className="pv-nav-item__name">{item.title}</span>
                 </button>
                 {item.actions}

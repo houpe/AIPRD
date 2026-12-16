@@ -113,7 +113,7 @@
   gap: 6px;
   padding: 7px 12px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast, #fff);
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   font-size: 12px;
@@ -1243,6 +1243,16 @@
 }
 .settings-cloud-signin-callout__button:hover {
   background: color-mix(in srgb, var(--text-strong) 88%, var(--brand, #87ea5c));
+}
+/* Dark theme: --text-strong is #fafafa, so this inverted pill turns light;
+   the brand cyan ink would wash out — use the dark brand-on ink instead. */
+[data-theme="dark"] .settings-cloud-signin-callout__button {
+  color: var(--brand-on);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .settings-cloud-signin-callout__button {
+    color: var(--brand-on);
+  }
 }
 /* The pill wrapper (AmrLoginPill's .amr-account-control root) carries the
    callout button's border + fill; the inner action <button> would otherwise

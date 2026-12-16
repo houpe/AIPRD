@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, Columns3, Rows3 } from 'lucide-react';
 import { DesignPalette } from './DesignPalette';
-import { toHex, type Layer } from './design-layers';
+import type { Layer } from './design-layers';
 import type { Change, Design } from './design-store';
 
 const alignments = [
@@ -92,10 +92,8 @@ export function DesignInspector({ zh, target, layers, selection, changes, tab, p
     {!page && <>
       <details className="op-section" open><summary>{text('描边与效果', 'Stroke and effects')}</summary>
         <div className="op-design-grid">
-          <label>{text('描边色', 'Stroke')}<input type="color" value={patch?.stroke ?? toHex(css.borderTopColor)}
-            onChange={e => update({ stroke: e.target.value, strokeWidth: parseFloat(css.borderTopWidth) || 1 })} /></label>
           <NumberField label={text('描边宽度', 'Stroke width')} min={0} value={parseFloat(css.borderTopWidth)}
-            onChange={strokeWidth => update({ strokeWidth, stroke: toHex(css.borderTopColor) })} />
+            onChange={strokeWidth => update({ strokeWidth, stroke: css.borderTopColor })} />
           {number(text('图层不透明度 %', 'Opacity %'), 'opacity', Number(css.opacity) * 100, 0, 100)}
           {number(text('模糊', 'Blur'), 'blur', parseFloat(css.filter.replace('blur(', '')), 0)}
         </div>
