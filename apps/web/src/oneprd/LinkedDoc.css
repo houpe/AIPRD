@@ -45,6 +45,7 @@
   white-space: nowrap;
 }
 .doc-head .linked-title { flex: 0 1 auto; min-width: 48px; max-width: 190px; }
+.doc-head .doc-title-select { flex: 0 1 auto; min-width: 72px; max-width: 190px; padding-inline: 8px; text-overflow: ellipsis; }
 .doc-head__tools { flex: 1 1 0; min-width: 0; display: flex; }
 .doc-head__actions { margin-left: 0; flex: none; }
 .doc-head > .oneprd-icon { flex: none; }

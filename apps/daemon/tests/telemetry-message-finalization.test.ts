@@ -109,6 +109,19 @@ describe('Langfuse message finalization gate', () => {
     expect(prompt).not.toContain('Treat these form answers as the active user turn');
   });
 
+  it('grill-me form answers continue the original approach with custom answers', () => {
+    const prompt = composeChatUserRequestForAgent(
+      '## user\ninitial brief',
+      '[form answers — grill-me]\n- 适用范围: 只覆盖管理员角色',
+    );
+
+    expect(prompt).toContain('The user has answered the grill-me form.');
+    expect(prompt).toContain(
+      'Apply these confirmed choices or custom answers to the original request and continue the chosen approach.',
+    );
+    expect(prompt).not.toContain('Treat these form answers as the active user turn');
+  });
+
   it.each([
     {
       header: '[form answers: task-type]',
@@ -264,6 +277,8 @@ describe('Langfuse message finalization gate', () => {
     expect(FORM_ANSWERED_GENERIC_OVERRIDE).not.toContain('turn 2 or later');
     expect(FORM_ANSWERED_GENERIC_OVERRIDE).toContain('Do not ask the same form again');
     expect(FORM_ANSWERED_GENERIC_OVERRIDE).toContain('new, materially');
+    expect(FORM_ANSWERED_GENERIC_OVERRIDE).toContain('`grill-me`');
+    expect(FORM_ANSWERED_GENERIC_OVERRIDE).toContain('custom answers');
     // Must NOT contain the artifact-build directive that only applies to
     // discovery / task-type — sending it for an unrelated form id would give
     // the model contradictory instructions.

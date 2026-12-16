@@ -2689,36 +2689,20 @@ export function WorkspaceTabsBar({
                 className={`entry-nav-rail__collapse-glyph${entryRailOpen ? '' : ' is-current'}`}
               />
             </button>
-            <button
-              type="button"
-              className="entry-nav-rail__search od-tooltip"
-              aria-label={t('common.search')}
-              aria-keyshortcuts={isMacPlatform() ? 'Meta+K' : 'Control+K'}
-              /* The rail revealed ⌘K by widening the control on hover; here the
-                 toggle sits right beside it and would get shoved sideways, so
-                 the shortcut rides the hover bubble instead — same as the
-                 toggle's own 收起侧栏 ⌘B. */
-              title={searchHint}
-              data-tooltip={searchHint}
-              data-tooltip-placement="bottom"
-              data-testid="entry-nav-search"
-              onClick={() => {
-                const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
-                trackEntryNavigationClick(analytics.track, {
-                  // Same event the control fired from inside the rail; only
-                  // `entry_from` is dropped, since neither of its two values
-                  // (sidebar / workspace_switcher) describes the chrome row.
-                  page_name:
-                    activeTab?.kind === 'entry' ? entryViewToTracking(activeTab.view) : 'project',
-                  area: 'entry_nav',
-                  element: 'search',
-                  target: 'search',
-                });
-                window.dispatchEvent(new CustomEvent(ENTRY_SEARCH_OPEN_EVENT));
-              }}
-            >
-              <Icon name="search" size={16} />
-            </button>
+            {onThemeChange ? (
+              <button
+                type="button"
+                className="workspace-theme-toggle od-tooltip"
+                aria-label={t('entry.accountToggleTheme')}
+                title={t('entry.accountToggleTheme')}
+                data-tooltip={t('entry.accountToggleTheme')}
+                data-tooltip-placement="bottom"
+                data-testid="entry-theme-toggle"
+                onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
+              >
+                <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+              </button>
+            ) : null}
           </div>
         ) : null}
         {/* #5517 drops the top-right "+"; new tab stays reachable through
@@ -2874,6 +2858,7 @@ function displayTabFor(
     brands: t('entry.navBrands'),
     integrations: t('entry.navIntegrations'),
     community: t('pluginsHome.title'),
+    'my-shares': '我的分享',
     drafts: t('entry.navDrafts'),
     'all-projects': t('entry.navAllProjects'),
     members: t('entry.navMembers'),
@@ -2892,6 +2877,7 @@ function displayTabFor(
     brands: 'blocks',
     integrations: 'link',
     community: 'globe',
+    'my-shares': 'share',
     drafts: 'file',
     'all-projects': 'folder',
     members: 'users',

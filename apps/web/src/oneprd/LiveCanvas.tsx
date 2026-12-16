@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Maximize, Minus, Play, Plus, RotateCcw, Sparkles, Spline, Square, X } from 'lucide-react';
+import { AiEditMarks } from './AiEditMarks';
 import { CanvasLinks, useCanvasLinks } from './CanvasLinks';
 import { PrototypePane } from './PrototypePane';
 import { AiNote, type EditTarget } from './QuickNote';
-import { EditQueue, useEditQueue } from './EditQueue';
+import { EditQueue, createEditItem, useEditQueue, useEditRun } from './EditQueue';
 import './PreviewCanvas.css';
 import './LiveCanvas.css';
 
@@ -17,17 +18,19 @@ function zoomAt(camera: Camera, factor: number, left: number, top: number) {
   return { left: left - (left - camera.left) * ratio, top: top - (top - camera.top) * ratio, zoom };
 }
 
-export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose }: {
+export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, runInFlight = false }: {
   projectId: string;
   pages: { path: string; title: string; version?: number }[];
   onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
   onClose?: () => void;
   query: string;
   onOpen: (path: string) => void;
+  runInFlight?: boolean;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<(left: number, top: number) => void>();
   const queue = useEditQueue();
+  useEditRun(queue, runInFlight);
   const graph = useCanvasLinks(projectId, query);
   const [link, setLink] = useState<{ source: string; anchor: string } | null>(null);
   const [linking, setLinking] = useState(false);
@@ -71,6 +74,17 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose }:
   }
   const view = camera ?? fit(true);
   const { left, top, zoom: scale } = view;
+  const pageKey = pages.map(page => page.path).join('|');
+  const editAnchors = useMemo(() => queue.items.flatMap(item => item.anchor ? [{ path: item.path, anchor: item.anchor }] : []), [queue.items]);
+  const pinsByPage = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const path of pageKey ? pageKey.split('|') : []) {
+      const anchors = new Set(graph.pins.get(path) ?? []);
+      for (const item of editAnchors) if (item.path === path) anchors.add(item.anchor);
+      map.set(path, [...anchors]);
+    }
+    return map;
+  }, [editAnchors, graph.pins, pageKey]);
   const selected = note && boards.find(board => board.page.path === note.path);
   const rect = note?.target?.rect;
   const position = selected && rect ? {
@@ -78,6 +92,29 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose }:
     width: rect.width * scale, height: rect.height * scale,
   } : undefined;
   const zoom = (factor: number) => setCamera(zoomAt(view, factor, size.width / 2, size.height / 2));
+  const clearEdit = (id: string) => queue.update(current => {
+    const items = current.items.filter(item => item.id !== id);
+    return items.length === current.items.length ? current : { ...current, items };
+  });
+  async function submitEdit(prompt: string, draft: boolean, text?: string) {
+    if (!onSend) {
+      await navigator.clipboard.writeText(prompt);
+      return true;
+    }
+    const target = note?.target;
+    const path = note?.path;
+    const accepted = await onSend(prompt, draft);
+    if (!accepted || !target?.anchor || !path) return accepted;
+    const live = graph.points[path]?.find(rect => rect.anchor === target.anchor && rect.visible && rect.count === 1);
+    const rect = live ?? target.rect;
+    queue.update(current => ({
+      ...current,
+      items: [...current.items, createEditItem({
+        path, note: text ?? prompt, prompt, anchor: target.anchor, rect, status: 'sent',
+      })],
+    }));
+    return true;
+  }
   const center = (path: string) => {
     const board = boards.find(item => item.page.path === path);
     if (!board) return;
@@ -113,7 +150,7 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose }:
     const node = viewport.current;
     if (!node) return;
     function wheel(event: WheelEvent) {
-      if (event.target instanceof Element && event.target.closest('.oneprd-note')) return;
+      if (event.target instanceof Element && event.target.closest('.oneprd-note,.oneprd-ai-mark')) return;
       event.preventDefault();
       const rect = node!.getBoundingClientRect();
       setCamera(current => zoomAt(current ?? { left, top, zoom: scale }, Math.exp(-event.deltaY * 0.002), event.clientX - rect.left, event.clientY - rect.top));
@@ -156,7 +193,7 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose }:
       <button className="pvc-tool-btn" type="button" title="适应画布" aria-label="适应画布" onClick={() => setCamera(fit())}><Maximize size={14} /><span>适应画布</span></button>
     </div>
     <div className="live-stage" tabIndex={0} ref={viewport} onPointerDown={event => {
-      if (event.button !== 0 || !event.isPrimary || (event.target as Element).closest('button,.oneprd-note')) return;
+      if (event.button !== 0 || !event.isPrimary || (event.target as Element).closest('button,.oneprd-note,.oneprd-ai-mark')) return;
       const path = (event.target as Element).closest<HTMLElement>('[data-board]')?.dataset.board;
       const board = boards.find(item => item.page.path === path);
       const { clientX, clientY } = event;
@@ -178,6 +215,22 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose }:
         const playing = page.path === running;
         const screenX = view.left + left * view.zoom;
         const screenY = view.top + top * view.zoom;
+        const pins = pinsByPage.get(page.path) ?? [];
+        const marks = queue.items.flatMap(item => {
+          if (item.path !== page.path) return [];
+          const live = item.anchor
+            ? graph.points[page.path]?.find(rect => rect.anchor === item.anchor && rect.visible && rect.count === 1)
+            : undefined;
+          const rect = live ?? item.rect;
+          if (!rect || rect.visible === false || rect.width <= 0 || rect.height <= 0) return [];
+          return [{ item, rect: {
+            ...rect,
+            x: rect.x * view.zoom,
+            y: rect.y * view.zoom,
+            width: rect.width * view.zoom,
+            height: rect.height * view.zoom,
+          } }];
+        });
         if (!playing && (screenX > size.width || screenY > size.height + 34 ||
           screenX + width * view.zoom < 0 || screenY + height * view.zoom < 0)) return null;
         const label = playing ? '停止' : '运行';
@@ -199,7 +252,7 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose }:
           <div className="live-frame" ref={node => { if (node) node.inert = !playing && !selecting; }} style={{ width, height, transform: 'scale(' + view.zoom + ')' }}>
             <PrototypePane key={[page.version, reload[page.path]].join(':')} projectId={projectId} query={query}
               target={{ path: page.path, anchor: '', label: page.title }} picking={selecting}
-              pins={graph.pins.get(page.path)} onRects={rects => graph.measure(page.path, rects)}
+              pins={pins} onRects={rects => graph.measure(page.path, rects)}
               highlight={link?.source === page.path ? link.anchor : note?.path === page.path ? note.target?.anchor : undefined}
               onEdit={target => {
                 if (!target) { stopLink(); setPicking(false); return; }
@@ -212,13 +265,14 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose }:
                 setNote({ path: page.path, target });
               }} />
           </div>
+          {marks.length > 0 && <AiEditMarks marks={marks} bounds={{ width: width * view.zoom, height: height * view.zoom }} onClear={clearEdit} />}
         </article>;
       })}
       <CanvasLinks state={graph} boards={boards} view={view} width={width} height={height} editable={!!onSend && !selecting} />
       {note && <AiNote path={note.path} target={note.target} stage={size} rect={position} copyOnly={!onSend}
-        onSubmit={onSend ?? (async prompt => { await navigator.clipboard.writeText(prompt); return true; })}
+        onSubmit={submitEdit}
         onStage={item => {
-          queue.update(state => ({ ...state, items: [...state.items, item] }));
+          queue.update(state => ({ ...state, items: [...state.items, createEditItem({ ...item, status: 'draft' })] }));
           setNote(null);
         }} onClose={() => { setNote(null); setPicking(false); }} />}
       {!note && onSend && queue.items.length > 0 && <EditQueue queue={queue} send={onSend} />}

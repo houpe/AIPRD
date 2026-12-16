@@ -73,13 +73,13 @@ describe("registerInviteDeeplink protocol-client registration", () => {
 
   it("claims the scheme for a packaged macOS app", async () => {
     await registerOn("darwin", true);
-    expect(electron.setAsDefaultProtocolClient).toHaveBeenCalledWith("opendesign");
+    expect(electron.setAsDefaultProtocolClient).toHaveBeenCalledWith("onedesign");
   });
 
   it("claims the scheme for a packaged Windows app via the stable launcher path", async () => {
     const launcher = "C:\\Users\\qa\\AppData\\Local\\OpenDesign\\OpenDesign.exe";
     await registerOn("win32", true, launcher);
-    expect(electron.setAsDefaultProtocolClient).toHaveBeenCalledWith("opendesign", launcher);
+    expect(electron.setAsDefaultProtocolClient).toHaveBeenCalledWith("onedesign", launcher);
   });
 
   it("still wires the deeplink dispatcher on a source/dev run", async () => {

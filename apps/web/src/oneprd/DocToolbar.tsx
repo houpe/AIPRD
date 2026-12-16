@@ -79,9 +79,12 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zo
   function startTableDrag(event: React.PointerEvent<HTMLSpanElement>) {
     if (event.button !== 0) return;
     event.preventDefault();
+    const handle = event.currentTarget;
+    const pointerId = event.pointerId;
     const bar = tableBar.current;
     const host = bar?.offsetParent as HTMLElement | null;
     if (!bar || !host) return;
+    handle.setPointerCapture(pointerId);
     const hostBox = host.getBoundingClientRect();
     const barBox = bar.getBoundingClientRect();
     const start = { x: barBox.left - hostBox.left, y: barBox.top - hostBox.top, px: event.clientX, py: event.clientY };
@@ -95,6 +98,7 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zo
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', stop);
       window.removeEventListener('pointercancel', stop);
+      if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
       document.body.style.removeProperty('cursor');
       document.body.style.removeProperty('user-select');
     };
@@ -180,7 +184,7 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zo
   const tableHost = editor.view.dom.closest('.linked-body');
   const tableBarNode = editing && table && !panel && <div ref={tableBar} className="doc-row doc-table-row doc-table-float" role="toolbar" aria-label="表格工具"
     style={tablePos ? { left: tablePos.x, top: tablePos.y, right: 'auto' } : undefined}>
-    <span className="doc-drag-handle" title="拖动移动表格工具" onPointerDown={startTableDrag}><Table2 size={15} /></span>
+    <span className="doc-drag-handle" title="拖动移动表格工具" onMouseDown={event => event.preventDefault()} onPointerDown={startTableDrag}><Table2 size={15} /></span>
     <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addRowBefore().run()}>上方插行</button>
     <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addRowAfter().run()}>下方插行</button>
     <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => run().addColumnBefore().run()}>左侧插列</button>

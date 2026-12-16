@@ -142,13 +142,13 @@ export function ProjectRequirements({ projectId, projectName, onBack, view, file
         flushPending={flushPending} onSend={onSend} reload={revision}
         viewerOnly={viewerOnly} revision={revision + (refreshKey ?? 0)}
         projectName={projectName} onBack={onBack} onReload={reload}>
-        {(path, locate) => {
+        {(path, locate, openNav) => {
           if (!path) {
             const status = editable ? project.saving ? text.saving : project.dirty ? text.dirty : '' : '';
             return <BasicDoc key={projectId} projectId={projectId} draft={project.draft} editable={editable}
               status={status} notice={project.notice}
               loadStatus={project.error || '读取中…'}
-              projectName={projectName} onBack={onBack} onReload={reload}
+              projectName={projectName} onBack={onBack} onReload={reload} onOpenNav={openNav}
               onSend={onSend} onChange={editable ? project.setDraft : undefined} />;
           }
           const shown = docs.filter(entry => entry.path === path);

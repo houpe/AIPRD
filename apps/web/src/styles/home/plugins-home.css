@@ -196,7 +196,7 @@
   color: var(--accent-contrast, #fff);
 }
 .plugins-home__chip--saved.is-active .plugins-home__chip-count {
-  color: white;
+  color: var(--accent-contrast);
   opacity: 0.85;
 }
 
@@ -309,7 +309,7 @@
   color: var(--accent-contrast, #fff);
 }
 .plugins-home__pill.is-active .plugins-home__pill-count {
-  color: white;
+  color: var(--accent-contrast);
   opacity: 0.85;
 }
 .plugins-home__pill-count {
@@ -328,7 +328,7 @@
   color: var(--accent-contrast, #fff);
 }
 .plugins-home__pill--all.is-active .plugins-home__pill-count {
-  color: white;
+  color: var(--accent-contrast);
   opacity: 0.85;
 }
 .plugins-home__pill--sub-all {

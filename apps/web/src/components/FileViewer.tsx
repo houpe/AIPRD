@@ -303,6 +303,7 @@ import { dispatchOneprd } from '../oneprd/composer';
 import { Sparkles } from 'lucide-react';
 import { OneprdTabs, type OneprdTab } from '../oneprd/OneprdTabs';
 import { prdDeliveryText } from '../oneprd/PrdDelivery.i18n';
+import { OneprdShareDialog } from '../oneprd/OneprdShareDialog';
 import {
   LocalizedExportError,
   exportFailureToast,
@@ -8780,9 +8781,9 @@ function HtmlViewer({
   const manualLabel = locale.startsWith('zh') ? '手动编辑' : 'Manual edit';
   const [oneprdHost, setOneprdHost] = useState<HTMLDivElement | null>(null);
   const [oneprdActionsHost, setOneprdActionsHost] = useState<HTMLDivElement | null>(null);
-  const [pickHost, setPickHost] = useState<HTMLDivElement | null>(null);
   const [oneprdView, setOneprdView] = useState<OneprdTab>('rules');
   const [oneprdCount, setOneprdCount] = useState(0);
+  const [oneprdShareOpen, setOneprdShareOpen] = useState(false);
   // for hint managing hint box state
   const [openHintBox, setOpenHintBox] = useState(true);
   const [manualEditMode, setManualEditModeRaw] = useState(false);
@@ -16221,7 +16222,6 @@ function HtmlViewer({
       return !(wasOpenOnThisSurface && unifiedActionTab === nextTab);
     });
   };
-  const openShareMenu = () => openUnifiedActionMenu('share', 'share_dropdown');
   const openDownloadMenu = () => openUnifiedActionMenu('export', 'download_dropdown');
   const captureExportImageSnapshot = useCallback(async (
     options?: { wholeDeck?: boolean; context?: HtmlVersionExportContext | null },
@@ -16952,8 +16952,6 @@ function HtmlViewer({
       : shareLinkFeedback === 'failed'
         ? t('useEverywhere.copyFailed')
         : t('fileViewer.copyShareLink');
-  const shareMenuLabel = t('fileViewer.shareLabel');
-  const shareHint = viewerOnly ? viewerOnlyDisabledTitle : !rawCanShare || streaming ? shareUnavailableHint : undefined;
   const deployMenuLabel = t('fileViewer.deployModalTitle') || 'Deploy';
   const isSocialShareDeployModal = deployModalIntent === 'social-share';
   const deployModalKicker = isSocialShareDeployModal
@@ -17537,11 +17535,11 @@ function HtmlViewer({
             count={oneprdCount}
             canDesign={!viewerOnly && !effectiveDeck}
             onView={activateOneprdTool}
+            onShare={file.kind === 'html' && !viewerOnly ? () => setOneprdShareOpen(true) : undefined}
           />
           {showPreviewToolbarControls && !designing ? (
             <div className="viewer-toolbar-oneprd-slot" data-testid="oneprd-actions-slot">
               <div className="oneprd-actions oneprd-actions--toolbar" data-testid="oneprd-actions">
-                <div className="oneprd-action-host" ref={setPickHost} />
                 <button
                   className="oneprd-button oneprd-edit od-tooltip"
                   data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : locale.startsWith('zh') ? '单击选中，双击编辑文字和样式' : 'Click to select, double-click to edit text and styles'}
@@ -17708,6 +17706,13 @@ function HtmlViewer({
           ) : null}
 
           <div className="viewer-toolbar-more" ref={toolbarMoreRef}>
+            {oneprdShareOpen ? (
+              <OneprdShareDialog
+                projectId={projectId}
+                path={file.path || file.name}
+                onClose={() => setOneprdShareOpen(false)}
+              />
+            ) : null}
             <button
               ref={toolbarMoreTriggerRef}
               type="button"
@@ -17985,20 +17990,6 @@ function HtmlViewer({
                       <span>{t('fileViewer.unifiedExportTab')}</span>
                     </button>
                   ) : null}
-                  <button
-                    type="button"
-                    className="viewer-toolbar-more-item chrome-action-unified od-tooltip"
-                    aria-haspopup="menu"
-                    aria-expanded={deployMenuOpen && unifiedActionTab === 'share'}
-                    aria-label={shareMenuLabel}
-                    data-tooltip={shareHint ?? shareMenuLabel}
-                    disabled={viewerOnly || !rawCanShare}
-                    title={shareHint}
-                    onClick={openShareMenu}
-                  >
-                    <RemixIcon name="share-forward-line" size={15} />
-                    <span>{shareMenuLabel}</span>
-                  </button>
                   {!viewerOnly && (rawCanShare || rawCanDownload) && (
                     fileMenu === 'handoff' ? (
                       <HandoffButton
@@ -18626,11 +18617,10 @@ function HtmlViewer({
                 path={file.name}
                 host={oneprdHost}
                 actionsHost={oneprdActionsHost}
-                pickHost={pickHost}
                 reloadKey={reloadKey}
                 active={oneprdOpen && !editingAi && !designing}
+                runInFlight={motionPreviewMuted}
                 onElementEdit={editingAi && !viewerOnly && workspaceActive ? onElementEdit : undefined}
-                onQuickEdit={oneprdOpen && workspaceActive && oneprdView === 'rules' && quickEdit ? quickEdit : undefined}
                 view={oneprdView}
                 flowNode={oneprdRequest?.nodeId}
                 onView={setOneprdView}

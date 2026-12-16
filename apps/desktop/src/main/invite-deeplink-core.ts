@@ -1,7 +1,13 @@
 // Pure core of the desktop invite hand-off — no electron import, so it is unit
 // testable. The electron scheme registration lives in `invite-deeplink.ts`.
 
-export const INVITE_DEEPLINK_SCHEME = "opendesign";
+export const INVITE_DEEPLINK_SCHEME = "onedesign";
+/** 上游 Open Design 的 scheme，仍然兼容接收（例如老版本安装包发出的回跳）。 */
+export const LEGACY_INVITE_DEEPLINK_SCHEME = "opendesign";
+const DEEPLINK_SCHEMES = [INVITE_DEEPLINK_SCHEME, LEGACY_INVITE_DEEPLINK_SCHEME];
+function matchScheme(url: URL): boolean {
+  return DEEPLINK_SCHEMES.some((scheme) => url.protocol === `${scheme}:`);
+}
 const INVITE_DEEPLINK_HOST = "workspace";
 const INVITE_DEEPLINK_PATH = "/invite/continue";
 const WORKSPACE_OPEN_DEEPLINK_PATH = "/open";
@@ -34,7 +40,7 @@ function parseInviteDeeplink(url: string): ParsedInviteDeeplink | null {
   } catch {
     return null;
   }
-  if (parsed.protocol !== `${INVITE_DEEPLINK_SCHEME}:`) return null;
+  if (!matchScheme(parsed)) return null;
   if (parsed.host !== INVITE_DEEPLINK_HOST) return null;
   if (parsed.pathname.replace(/\/+$/, "") !== INVITE_DEEPLINK_PATH) return null;
   const q = parsed.searchParams;
@@ -61,7 +67,7 @@ export function isWorkspaceOpenDeeplink(url: string): boolean {
     return false;
   }
   return (
-    parsed.protocol === `${INVITE_DEEPLINK_SCHEME}:` &&
+    matchScheme(parsed) &&
     parsed.host === INVITE_DEEPLINK_HOST &&
     parsed.pathname.replace(/\/+$/, "") === WORKSPACE_OPEN_DEEPLINK_PATH
   );
@@ -76,7 +82,7 @@ function isAuthCallbackDeeplink(url: string): boolean {
     return false;
   }
   return (
-    parsed.protocol === `${INVITE_DEEPLINK_SCHEME}:` &&
+    matchScheme(parsed) &&
     parsed.host === AUTH_DEEPLINK_HOST &&
     parsed.pathname.replace(/\/+$/, "") === AUTH_DEEPLINK_PATH
   );
@@ -188,9 +194,9 @@ export function createInviteDeeplinkDispatcher(
   };
 }
 
-/** Extract an `opendesign://` url from a process argv list, if present. */
+/** Extract an `onedesign://` (or legacy `opendesign://`) url from argv, if present. */
 export function findDeeplinkArg(argv: readonly string[]): string | null {
-  return argv.find((arg) => arg.startsWith(`${INVITE_DEEPLINK_SCHEME}://`)) ?? null;
+  return argv.find((arg) => DEEPLINK_SCHEMES.some((scheme) => arg.startsWith(`${scheme}://`))) ?? null;
 }
 
 /**

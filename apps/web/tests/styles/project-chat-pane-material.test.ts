@@ -177,7 +177,8 @@ describe('composer agent popover (AvatarMenu.tsx + styles/shell.css)', () => {
     expect(avatarMenuSource).toMatch(/closest\('\.composer-shell'\)/);
     expect(avatarMenuSource).toMatch(/new ResizeObserver\(updatePosition\)/);
     expect(avatarMenuSource).toMatch(/resizeObserver\?\.disconnect\(\)/);
-    expect(avatarMenuSource).toMatch(/Math\.min\(208, Math\.max\(0, maxRight - minLeft\)\)/);
+    expect(avatarMenuSource).toMatch(/desiredWidth = useRailLayout \? 460 : 208/);
+    expect(avatarMenuSource).toMatch(/Math\.min\(desiredWidth, Math\.max\(0, maxRight - minLeft\)\)/);
     expect(avatarMenuSource).not.toMatch(/Math\.min\(208, window\.innerWidth - margin \* 2\)/);
   });
 

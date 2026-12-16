@@ -61,6 +61,7 @@ import { EditProvider } from '../oneprd/EditQueue';
 import { LiveCanvas } from '../oneprd/LiveCanvas';
 import { oneprdEditorText } from '../oneprd/editor-i18n';
 import { oneprdPreviewUrl } from '../oneprd/preview-url';
+import { OneprdShareDialog } from '../oneprd/OneprdShareDialog';
 import { projectFileLabel } from '../oneprd/page-library';
 import { ProjectRequirements } from '../oneprd/ProjectRequirements';
 import { downloadDesignSystemArchive, downloadProjectArchive } from '../runtime/exports';
@@ -1597,6 +1598,7 @@ export function FileWorkspace({
   const [projectShareAccess, setProjectShareAccess] = useState<'private' | 'workspace'>('private');
   const [, setProjectShareAccessMenuOpen] = useState(false);
   const [projectShareConfirm, setProjectShareConfirm] = useState<'private' | 'workspace' | null>(null);
+  const [oneprdShareOpen, setOneprdShareOpen] = useState(false);
   const [projectShareBusy, setProjectShareBusy] = useState(false);
   const [pageCreatorOpen, setPageCreatorOpen] = useState(false);
   const [pageCreatorQuery, setPageCreatorQuery] = useState('');
@@ -2733,17 +2735,21 @@ export function FileWorkspace({
   const fileDeletePendingRef = useRef(false);
   async function confirmFileDelete(filePaths: readonly string[], message: string): Promise<boolean> {
     const generation = currentWorkspaceAccountGeneration();
-    let activeCount: number | null;
+    let activeCount: number | null = null;
+    let shareCheckFailed = false;
     try {
       activeCount = await activeFileSharesBeforeDelete(projectId, filePaths, workspaceContext);
     } catch {
-      alert(t('ds.actionFailed'));
-      return false;
+      // Local/offline sessions cannot read cloud share state; warn instead of
+      // permanently blocking deletion of HTML files.
+      shareCheckFailed = true;
     }
     if (generation !== currentWorkspaceAccountGeneration()) return false;
-    const warning = activeCount !== null && activeCount > 0
-      ? `\n\n${t('designs.deleteActiveShares', { count: activeCount })}`
-      : '';
+    const warning = shareCheckFailed
+      ? `\n\n${t('workspace.deleteFileShareCheckFailed')}`
+      : activeCount !== null && activeCount > 0
+        ? `\n\n${t('designs.deleteActiveShares', { count: activeCount })}`
+        : '';
     return confirm(`${message}${warning}`) && generation === currentWorkspaceAccountGeneration();
   }
 
@@ -2959,6 +2965,14 @@ export function FileWorkspace({
     } finally {
       setPageCreating(false);
     }
+  }
+
+  function openCopyPageTab() {
+    if (!isOpenDesignHostAvailable()) {
+      setLauncherToast({ message: t('workspace.copyPageDesktopOnly'), tone: 'error' });
+      return;
+    }
+    openBrowserTab();
   }
 
   async function handleCopiedPageCapture(capture: CopiedPageCapture): Promise<boolean> {
@@ -4163,13 +4177,7 @@ export function FileWorkspace({
     createPage: () => setPageCreatorOpen(true),
     createSketch: () => void startNewSketch(),
     createDocument: () => void createMarkdownDocument(),
-    copyPage: () => {
-      if (!isOpenDesignHostAvailable()) {
-        setLauncherToast({ message: t('workspace.copyPageDesktopOnly'), tone: 'error' });
-        return;
-      }
-      openBrowserTab();
-    },
+    copyPage: openCopyPageTab,
     uploadDesignFiles: () => fileInputRef.current?.click(),
     // Terminal needs only the project id — spawn the PTY here and hand the
     // resulting session id back so the launcher opens a terminal:<id> tab.
@@ -4265,6 +4273,27 @@ export function FileWorkspace({
           <span className="tab-icon" aria-hidden><Icon name="eye" size={14} /></span>
           <span className="ws-tab-label">{oneprdEditorText(locale).docPreview}</span>
         </button>
+      ) : null}
+      {/* 分享常驻在右上角，不收进「更多」：把整个项目的 PRD 预览分享到 AxureShare。 */}
+      {!initialMaterializationPending ? (
+        <button
+          type="button"
+          className="ws-tab oneprd-preview-tab od-tooltip"
+          data-tooltip={locale.startsWith('zh') ? '把整个项目的 PRD 预览分享到 AxureShare' : 'Share the project preview to AxureShare'}
+          data-tooltip-placement="bottom"
+          data-testid="workspace-oneprd-share"
+          onClick={() => setOneprdShareOpen(true)}
+        >
+          <span className="tab-icon" aria-hidden><Icon name="share" size={14} /></span>
+          <span className="ws-tab-label">{locale.startsWith('zh') ? '分享' : 'Share'}</span>
+        </button>
+      ) : null}
+      {oneprdShareOpen ? (
+        <OneprdShareDialog
+          projectId={projectId}
+          path={/\.html?$/i.test(activeTab) ? activeTab : ''}
+          onClose={() => setOneprdShareOpen(false)}
+        />
       ) : null}
       {/* Pure portal host. Whatever file is open owns these actions and
           portals them in; with no file open there is nothing to act on, so
@@ -4607,6 +4636,7 @@ export function FileWorkspace({
       <PendingSaves.Provider value={pendingSaves.current}>
       <div className="ws-body">
         {extraView === 'canvas' && <LiveCanvas key={'canvas2:' + projectId} projectId={projectId} query="" onSend={viewerOnly ? undefined : onElementEdit}
+          runInFlight={runInFlight}
           pages={files.filter(file => /\.html?$/i.test(file.name)).map(file => ({
             path: file.name, title: file.name.replace(/\.html?$/i, ''), version: file.mtime,
           }))}
@@ -4825,6 +4855,7 @@ export function FileWorkspace({
               });
               openBrowserTab();
             }}
+            onCopyPage={openCopyPageTab}
             onCreateDesignSystem={() => {
               trackFileManagerClick(analytics.track, {
                 page_name: 'file_manager',

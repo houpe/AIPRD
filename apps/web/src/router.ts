@@ -26,6 +26,7 @@ export type EntryHomeView =
   // sub-section); the rest are team-workspace slots (project spaces + members +
   // board + workspace settings) whose views are provided by other lanes.
   | 'community'
+  | 'my-shares'
   | 'drafts'
   | 'all-projects'
   | 'members'
@@ -146,6 +147,9 @@ export function parseRoute(pathname: string): Route {
     // stays visible alongside the gallery.
     return { kind: 'home', view: 'community' };
   }
+  if (parts[0] === 'my-shares' && !parts[1]) {
+    return { kind: 'home', view: 'my-shares' };
+  }
   if (parts[0] === 'drafts' && !parts[1]) {
     return { kind: 'home', view: 'drafts' };
   }
@@ -188,6 +192,7 @@ export function buildPath(route: Route): string {
     }
     if (route.view === 'integrations') return '/integrations';
     if (route.view === 'community') return '/community';
+    if (route.view === 'my-shares') return '/my-shares';
     if (route.view === 'drafts') return '/drafts';
     if (route.view === 'all-projects') return '/all-projects';
     if (route.view === 'members') return '/members';

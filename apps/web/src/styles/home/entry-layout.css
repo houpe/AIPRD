@@ -1320,6 +1320,15 @@
   padding: 0;
   justify-content: center;
 }
+/* 顶部这一排的主题按钮跟收起侧栏同尺寸、紧挨着（dock 里的 .workspace-theme-toggle 带 64px 宽和 10px 左边距）。 */
+.entry-nav-rail__search-row .workspace-theme-toggle {
+  width: 34px;
+  height: 34px;
+  margin-left: 0;
+  padding: 0;
+  border-radius: var(--radius-large, 8px);
+  justify-content: center;
+}
 .entry-nav-rail__collapse {
   appearance: none;
   cursor: pointer;
@@ -1489,6 +1498,10 @@
   margin: 2px 0 4px;
   padding: 0 10px;
   color: var(--text-strong);
+}
+/* 首页顶部的工作区头像和姓名不再展示；账号入口保留在导航栏底部。 */
+.entry-nav-rail__team-wrap {
+  display: none;
 }
 .entry-nav-rail__team-avatar {
   width: 24px;
@@ -1771,12 +1784,88 @@ body[data-web-modal-scroll-lock] .entry-main--scroll {
      topbar's vertical footprint (12px top + 32px chip). */
   --entry-topbar-h: 44px;
 }
+/* Home ground (pen.dev-style): a restrained 24px dot field across the whole
+   home column plus one soft glow behind the headline, so the eye lands on the
+   question before the dots. Scoped to the ACTIVE home view — every other view
+   keeps its flat surface, and so does the dock composer.
+   Hosted on `.entry-main__inner` (not the scroll card): on the home shell the
+   card is forced transparent for macOS vibrancy (EntryShell.module.css
+   `.memberFrame`), so a background painted on it is discarded. The inner
+   column is the one box that fills the scroll port AND keeps its own paint. */
+.entry-main__inner:has(> .entry-main__view-home[data-active='true']) {
+  position: relative;
+  isolation: isolate;
+  --home-dot: rgba(16, 16, 20, 0.075);
+  --home-glow: rgba(255, 255, 255, 0.94);
+}
+/* Light ground sits on a pure #fff surface, so the white glow has no headroom
+   and was erasing the dots around the headline. Light theme gets a cooler,
+   weaker glow plus more ink per dot. */
+[data-theme="light"] .entry-main__inner:has(> .entry-main__view-home[data-active='true']) {
+  --home-dot: rgba(16, 16, 20, 0.16);
+  --home-glow: rgba(226, 232, 246, 0.2);
+}
+[data-theme="dark"] .entry-main__inner:has(> .entry-main__view-home[data-active='true']) {
+  --home-dot: rgba(255, 255, 255, 0.07);
+  --home-glow: rgba(255, 255, 255, 0.055);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .entry-main__inner:has(> .entry-main__view-home[data-active='true']) {
+    --home-dot: rgba(255, 255, 255, 0.07);
+    --home-glow: rgba(255, 255, 255, 0.055);
+  }
+}
+.entry-main__inner:has(> .entry-main__view-home[data-active='true'])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  /* Dots stop short of the scroll port's bottom edge so the field reads as a
+     texture that fades out, and the composer's translucent tray never shows
+     dots through its own fill. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
+  background:
+    radial-gradient(ellipse 55% 380px at 50% 210px, var(--home-glow) 0%, transparent 72%) no-repeat,
+    radial-gradient(var(--home-dot) 1px, transparent 1.4px) 0 0 / 24px 24px;
+}
+/* The scroll card starts 44px below the window top — that band is the tab
+   chrome row, and the field above stops at the card, so the top of the column
+   read as a blank strip. Paint the same grid over the chrome row while home is
+   the active view: the layer starts where the card's own field starts (so the
+   rail keeps its flat ground and both grids stay in phase across the seam),
+   and the chrome's controls stay above it (`.workspace-tabs-strip` is
+   z-index 1). */
+.workspace-shell:has(.entry-main__view-home[data-active='true']) > .workspace-tabs-chrome.app-chrome-header::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 12px;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(rgba(16, 16, 20, 0.16) 1px, transparent 1.4px) 0 0 / 24px 24px;
+}
+.workspace-shell:has(.entry-main__view-home[data-active='true']):has(.entry--rail-open) > .workspace-tabs-chrome.app-chrome-header::after {
+  left: 236px;
+}
+[data-theme="dark"] .workspace-shell:has(.entry-main__view-home[data-active='true']) > .workspace-tabs-chrome.app-chrome-header::after {
+  background: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.4px) 0 0 / 24px 24px;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .workspace-shell:has(.entry-main__view-home[data-active='true']) > .workspace-tabs-chrome.app-chrome-header::after {
+    background: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.4px) 0 0 / 24px 24px;
+  }
+}
+/* 暗色下整块半透明灰卡片压在 #0d0d0d 底上会变成一块突兀的灰板：改成和底色同色，只留描边。 */
 [data-theme="dark"] .entry-main--scroll {
-  --entry-content-surface: rgba(53, 53, 53, 0.85);
+  --entry-content-surface: var(--bg);
 }
 @media (prefers-color-scheme: dark) {
   html:not([data-theme]) .entry-main--scroll {
-    --entry-content-surface: rgba(53, 53, 53, 0.85);
+    --entry-content-surface: var(--bg);
   }
 }
 /* Rail collapsed: its track is 0-wide and its column is clipped away, so the
@@ -6431,6 +6520,29 @@ body[data-web-modal-scroll-lock] .entry-main--scroll {
   font-weight: 700;
   flex: 0 0 24px;
 }
+.entry-nav-rail__account-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
+.entry-nav-rail__dingtalk-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 6px;
+  color: var(--text-strong);
+}
+.entry-nav-rail__account-trigger:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
 .entry-nav-rail__account-name {
   flex: 0 1 auto;
   min-width: 0;
@@ -7067,6 +7179,8 @@ body[data-web-modal-scroll-lock] .entry-main--scroll {
 .entry-nav-rail__account-head-avatar {
   /* Its own row now; the 6px separates it from the name under it (the flex
      gap above carries the name→email 2px). */
+  position: relative;
+  overflow: hidden;
   margin-bottom: 6px;
   width: 34px;
   height: 34px;
@@ -7077,6 +7191,15 @@ body[data-web-modal-scroll-lock] .entry-main--scroll {
   place-items: center;
   font-size: 14px;
   font-weight: 700;
+}
+.entry-nav-rail__account-head-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
 }
 .entry-nav-rail__account-head-name {
   font-size: 14px;

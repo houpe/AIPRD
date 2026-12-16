@@ -9,6 +9,7 @@ import { DesignSystemPicker } from '../src/components/DesignSystemPicker';
 import { streamViaDaemon } from '../src/providers/daemon';
 import {
   ONEPRD_EVENT,
+  OneprdToggle,
   buildPrdRun,
   chapterReply,
   dispatchOneprd,
@@ -92,10 +93,27 @@ function sseResponse(text: string): Response {
 }
 
 describe('useOneprdComposer', () => {
+  it('需求生成方式随本次请求发送，默认先澄清，发送后恢复先澄清', () => {
+    const { result } = renderHook(() => useOneprdComposer({ projectId: 'p1' }));
+    expect(result.current.buildRun()).toMatchObject({ mode: 'generate', approach: 'clarify' });
+    act(() => {
+      result.current.setMode('generate');
+      result.current.setSettings({ approach: 'direct' });
+    });
+    expect(result.current.buildRun()).toMatchObject({ approach: 'direct' });
+    act(() => result.current.startRun(result.current.buildRun()!));
+    expect(result.current.buildRun()).toMatchObject({ approach: 'clarify' });
+  });
+
   it('首页澄清后直接生成，保留预设和交付物，单章指令只生效一次', () => {
     const { result } = renderHook(() => useOneprdComposer({ projectId: 'p1' }));
     act(() => result.current.startRun({ mode: 'generate', approach: 'clarify', outputs: ['review'], preset: 'ztocc-jt' }));
-    expect(result.current.buildRun()).toEqual({ mode: 'generate', outputs: ['review'], preset: 'ztocc-jt' });
+    expect(result.current.buildRun()).toEqual({
+      mode: 'generate',
+      approach: 'clarify',
+      outputs: ['review'],
+      preset: 'ztocc-jt',
+    });
     act(() => {
       dispatchOneprd('context', contextDetail());
       dispatchOneprd('sync', contextDetail({ prompt: '单章\n依据', section: 'plan' }));
@@ -107,10 +125,10 @@ describe('useOneprdComposer', () => {
     expect(result.current.buildRun('单章\n依据')?.section).toBeUndefined();
   });
 
-  it('普通对话默认关闭，不携带 oneprd', () => {
+  it('默认携带 oneprd 生成，并默认先澄清', () => {
     const { result } = renderHook(() => useOneprdComposer({ projectId: 'p1' }));
-    expect(result.current.mode).toBe('off');
-    expect(result.current.buildRun()).toBeUndefined();
+    expect(result.current.mode).toBe('generate');
+    expect(result.current.buildRun()).toEqual({ mode: 'generate', approach: 'clarify' });
     expect(buildPrdRun('off', contextDetail(), 'ztocc-jt')).toBeUndefined();
   });
 
@@ -123,6 +141,7 @@ describe('useOneprdComposer', () => {
     });
     expect(result.current.buildRun()).toEqual({
       mode: 'generate',
+      approach: 'clarify',
       path: 'index.html',
       base: BASE_A,
       preset: 'ztocc-jt',
@@ -151,7 +170,7 @@ describe('useOneprdComposer', () => {
     act(() => {
       dispatchOneprd('context', contextDetail({ projectId: 'other' }));
     });
-    expect(result.current.mode).toBe('off');
+    expect(result.current.mode).toBe('generate');
     expect(result.current.context).toBeNull();
 
     act(() => {
@@ -240,6 +259,30 @@ describe('useOneprdComposer', () => {
 
     window.removeEventListener(ONEPRD_EVENT.proposal, onProposal);
     window.removeEventListener(ONEPRD_EVENT.refresh, onRefresh);
+  });
+});
+
+describe('OneprdToggle', () => {
+  it('不再显示「同时生成 PRD」开关，需求生成方式默认选中先澄清', () => {
+    const onSettings = vi.fn();
+    render(
+      <I18nProvider initial="zh-CN">
+        <OneprdToggle
+          mode="generate"
+          onModeChange={vi.fn()}
+          hasFile={false}
+          settings={{}}
+          onSettings={onSettings}
+        />
+      </I18nProvider>,
+    );
+    expect(screen.queryByTestId('oneprd-toggle-generate')).toBeNull();
+    expect(screen.queryByText('同时生成 PRD')).toBeNull();
+    expect(screen.getByRole('button', { name: /先澄清/ })).toBeTruthy();
+    const radios = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[name="prd-approach"]'),
+    );
+    expect(radios.map((radio) => radio.checked)).toEqual([false, true, false]);
   });
 });
 
@@ -340,12 +383,13 @@ describe('chat 请求体', () => {
       handlers,
       projectId: 'p1',
       conversationId: 'c1',
-      oneprd: { mode: 'generate', preset: 'ztocc-jt' },
+      oneprd: { mode: 'generate', preset: 'ztocc-jt', approach: 'clarify' },
     });
     const [, init] = fetchMock.mock.calls[0] as unknown as [RequestInfo | URL, RequestInit];
     const body = JSON.parse(String(init.body));
     expect(body.oneprd.mode).toBe('generate');
     expect(body.oneprd.preset).toBe('ztocc-jt');
+    expect(body.oneprd.approach).toBe('clarify');
     expect(body.projectId).toBe('p1');
     expect(body.conversationId).toBe('c1');
 

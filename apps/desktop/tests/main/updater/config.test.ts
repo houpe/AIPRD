@@ -12,6 +12,25 @@ function makeRoot(): string {
 }
 
 describe("desktop updater config", () => {
+  it("does not auto-check or auto-download updates by default", () => {
+    const root = makeRoot();
+    try {
+      const config = resolveDesktopUpdaterConfig({
+        currentVersion: "1.2.3-beta.4",
+        downloadRoot: root,
+        env: {
+          [DESKTOP_UPDATE_ENV.ENABLED]: "1",
+        },
+        source: SIDECAR_SOURCES.PACKAGED,
+      });
+
+      expect(config.autoCheck).toBe(false);
+      expect(config.autoDownload).toBe(false);
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
   it("defaults counted beta internal builds to the beta update channel", () => {
     const root = makeRoot();
     try {

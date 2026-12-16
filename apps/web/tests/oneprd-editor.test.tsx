@@ -7,6 +7,7 @@ import { I18nProvider } from '../src/i18n';
 import { ONEPRD_EVENT } from '../src/oneprd/composer';
 import { buildDrawing, readDrawing } from '../src/oneprd/drawio-model';
 import { prdDirty } from '../src/oneprd/editor-model';
+import { buildElementEditPrompt } from '../src/oneprd/flow-model';
 import { OneprdEditor } from '../src/oneprd/OneprdEditor';
 import { OneprdTabs, type OneprdTab } from '../src/oneprd/OneprdTabs';
 
@@ -230,6 +231,29 @@ afterEach(() => {
 });
 
 describe('oneprd editor', () => {
+  it('AI 编辑提示词带上页面需求与匹配规则', () => {
+    const prompt = buildElementEditPrompt({
+      note: '改红色', path: 'preview/index.html',
+      target: { anchor: '@#hero', html: '<div id="hero">标题</div>' },
+      prd: prd({ testCases: '点击加一 [r1]\n重复点击', rules: [
+        { id: 'r1', number: 1, title: '加一', detail: '点击按钮加一', acceptance: '数字加一', status: 'confirmed', anchor: '@#hero' },
+        { id: 'r2', number: 2, title: '无关规则', detail: '其他说明', acceptance: '', status: 'draft', anchor: 'a2' },
+      ] }),
+    });
+    expect(prompt).toContain('改红色');
+    expect(prompt).toContain('preview/index.html');
+    expect(prompt).toContain('让用户点一下就加一');
+    expect(prompt).toContain('验证需求清单');
+    expect(prompt).toContain('点击按钮加一');
+    expect(prompt).toContain('数字加一');
+    expect(prompt).not.toContain('其他说明');
+    expect(prompt).toContain('CSS: #hero');
+    expect(prompt).toContain('<div id="hero">标题</div>');
+    expect(prompt).toContain('→ 开始');
+    expect(prompt).toContain('测试集 · 点击加一 [r1]');
+    expect(prompt).toContain('只改用户要求涉及的元素');
+  });
+
   it('AI 编辑带上选中元素和文件，发送失败可重试，成功后退出', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
@@ -242,6 +266,8 @@ describe('oneprd editor', () => {
       <OneprdEditor projectId="p1" path="preview/index.html" host={host} reloadKey={0} active={false}
         onElementEdit={send} onClose={close} />
     </I18nProvider>);
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     const data = { type: 'oneprd:edit', anchor: '@#hero', html: '<div id="hero">标题</div>' };
     act(() => { window.dispatchEvent(new MessageEvent('message', { data, source: frame.contentWindow })); });
     const field = await screen.findByLabelText('修改意见');
@@ -252,6 +278,8 @@ describe('oneprd editor', () => {
     expect(send.mock.calls[0]![0]).toContain('改红色');
     expect(send.mock.calls[0]![0]).toContain('preview/index.html');
     expect(send.mock.calls[0]![0]).toContain(data.html);
+    expect(send.mock.calls[0]![0]).toContain('让用户点一下就加一');
+    expect(send.mock.calls[0]![0]).toContain('点击按钮加一');
     expect(send.mock.calls[0]![1]).toBe(false);
     expect(close).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '发送到输入框' }));
@@ -308,18 +336,16 @@ describe('oneprd editor', () => {
     expect(calls.some((call) => call.init?.method === 'POST')).toBe(false);
   });
 
-  it('点选新建规则打开浮层，取消后不留空规则', async () => {
+  it('从角标清单打开需求浮层，修改内容与分类后写回草稿', async () => {
     mount();
-    const frame = document.querySelector('iframe')!;
-    const post = vi.spyOn(frame.contentWindow!, 'postMessage');
     openDoc();
     await screen.findByDisplayValue('加一');
     fireEvent.click(screen.getByRole('tab', { name: /预览/ }));
-    fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
-    sendPicked('a7');
-    expect(post).toHaveBeenCalledWith(expect.objectContaining({ selected: 'a7', on: false }), '*');
-    expect(screen.getByRole('tab', { name: /预览/ }).getAttribute('aria-selected')).toBe('true');
+    sendRects([rect('a1')]);
+    fireEvent.click(await screen.findByRole('button', { name: '规则 1' }));
+    fireEvent.click(within(document.getElementById('oneprd-overlay-r1') as HTMLElement).getByRole('button', { name: '编辑' }));
     const note = await screen.findByLabelText('标注内容');
+    expect((note as HTMLTextAreaElement).value).toBe('点击按钮加一');
     expect(screen.queryByRole('combobox', { name: '标注分类' })).toBeNull();
     const more = screen.getByRole('button', { name: '更多选项' });
     fireEvent.click(more);
@@ -327,21 +353,21 @@ describe('oneprd editor', () => {
     fireEvent.click(more);
     fireEvent.click(more);
     expect(screen.getByDisplayValue('待确认')).toBeTruthy();
-    fireEvent.change(note, { target: { value: '先填再清空' } });
-    fireEvent.change(note, { target: { value: '  ' } });
+    fireEvent.change(note, { target: { value: '更新后的内容' } });
     fireEvent.keyDown(note, { key: 'Escape' });
-    expect(calls.some(call => call.init?.method === 'POST')).toBe(false);
-    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ selected: '', on: false }), '*');
-    expect(screen.queryByLabelText('标注内容')).toBeNull();
-    expect(screen.queryByRole('button', { name: '取消点选' })).toBeNull();
+    await waitFor(() => expect(screen.queryByLabelText('标注内容')).toBeNull());
+    openDoc();
+    expect((screen.getByLabelText('文档 1') as HTMLTextAreaElement).value).toBe('更新后的内容');
   });
 
-  it('在同一元素补充独立 Markdown 标注', async () => {
+  it('浮层里支持 Markdown 预览', async () => {
     mount();
     openDoc();
     await screen.findByDisplayValue('加一');
-    fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
-    sendPicked('a1');
+    fireEvent.click(screen.getByRole('tab', { name: /预览/ }));
+    sendRects([rect('a1')]);
+    fireEvent.click(await screen.findByRole('button', { name: '规则 1' }));
+    fireEvent.click(within(document.getElementById('oneprd-overlay-r1') as HTMLElement).getByRole('button', { name: '编辑' }));
     fireEvent.change(await screen.findByLabelText('标注内容'), { target: { value: '**确认**' } });
     fireEvent.click(within(screen.getByRole('dialog')).getByText('预览'));
     expect(screen.getByText('确认').tagName).toBe('STRONG');
@@ -612,11 +638,8 @@ describe('oneprd editor', () => {
     expect(seen.at(-1)).toBe('');
   });
 
-  it('老版本只有 HTML 时不是损坏，能首次点选标注并带原基线保存', async () => {
+  it('老版本只有 HTML 时不是损坏，显示空状态', async () => {
     respond = (url, init) => {
-      if (url.endsWith('/versions') && init?.method === 'POST') {
-        return ok({ version: version('v2', 2, { contentDigest: 'digest-2' }) });
-      }
       if (url.endsWith('/versions')) {
         return ok({ file: { name: 'index.html' }, versions: [version('v1', 1)], prdBase });
       }
@@ -629,19 +652,6 @@ describe('oneprd editor', () => {
     openDoc();
     expect(await screen.findByText('该文件还没有需求')).toBeTruthy();
     expect(screen.queryByText('需求数据损坏，暂不展示清单')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
-    sendPicked('a7');
-    fireEvent.change(await screen.findByLabelText('标注内容'), { target: { value: '提交前确认' } });
-    expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '关闭' }));
-    await waitFor(() => expect(calls.some((call) => call.init?.method === 'POST')).toBe(true));
-    const post = calls.find((call) => call.init?.method === 'POST');
-    const body = JSON.parse(String(post?.init?.body)) as {
-      prdBase: PrdBase;
-      oneprd: ProjectPrd;
-    };
-    expect(body.prdBase).toEqual(prdBase);
-    expect(body.oneprd.rules.map((rule) => rule.anchor)).toEqual(['a7']);
   });
 
   it('需求数据读不出来时才报损坏', async () => {
@@ -784,7 +794,7 @@ describe('oneprd editor', () => {
     expect(screen.getByText('a1')).toBeTruthy();
   });
 
-  it('iframe ready 后重发探测，Esc 取消点选不会新建规则', async () => {
+  it('iframe ready 后重发探测，未进入 AI 编辑时忽略元素修改消息', async () => {
     mount();
     openDoc();
     await screen.findByDisplayValue('加一');
@@ -800,15 +810,12 @@ describe('oneprd editor', () => {
       expect.objectContaining({ type: 'oneprd:probe' }),
       '*',
     );
-
-    fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
     act(() => {
       window.dispatchEvent(
-        new MessageEvent('message', { data: { type: 'oneprd:cancel' }, source: frame.contentWindow }),
+        new MessageEvent('message', { data: { type: 'oneprd:edit', anchor: 'a7', html: '<button>提交</button>' }, source: frame.contentWindow }),
       );
     });
-    sendPicked('a7');
-    expect(screen.queryByText('a7')).toBeNull();
+    expect(screen.queryByLabelText('修改意见')).toBeNull();
   });
 
   it('保存后基线以自己的新版本为准，别人再保存不会被我覆盖', async () => {
@@ -906,10 +913,12 @@ describe('oneprd editor', () => {
       return defaultRespond(url, init);
     };
     mount('首页.html');
-    const pick = await screen.findByRole('button', { name: '点选元素' });
-    await waitFor(() => expect(pick.hasAttribute('disabled')).toBe(false));
-    fireEvent.click(pick);
-    sendPicked('@#flashZone');
+    openDoc();
+    await screen.findByDisplayValue('加一');
+    fireEvent.click(screen.getByRole('tab', { name: /预览/ }));
+    sendRects([rect('a1')]);
+    fireEvent.click(await screen.findByRole('button', { name: '规则 1' }));
+    fireEvent.click(within(document.getElementById('oneprd-overlay-r1') as HTMLElement).getByRole('button', { name: '编辑' }));
     const dialog = within(await screen.findByRole('dialog'));
     fireEvent.change(dialog.getByLabelText('标注内容'), { target: { value: '222222' } });
     fireEvent.click(dialog.getByRole('button', { name: '关闭' }));
@@ -926,8 +935,10 @@ describe('oneprd editor', () => {
     mount();
     openDoc();
     await screen.findByDisplayValue('加一');
-    fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
-    sendPicked('a7');
+    fireEvent.click(screen.getByRole('tab', { name: /预览/ }));
+    sendRects([rect('a1')]);
+    fireEvent.click(await screen.findByRole('button', { name: '规则 1' }));
+    fireEvent.click(within(document.getElementById('oneprd-overlay-r1') as HTMLElement).getByRole('button', { name: '编辑' }));
     const dialog = within(await screen.findByRole('dialog'));
     fireEvent.change(dialog.getByLabelText('标注内容'), { target: { value: '重试后保留' } });
     fireEvent.click(dialog.getByRole('button', { name: '关闭' }));
@@ -943,45 +954,19 @@ describe('oneprd editor', () => {
     mount();
     openDoc();
     await screen.findByDisplayValue('加一');
-    fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
-    sendPicked('a7');
+    fireEvent.click(screen.getByRole('tab', { name: /预览/ }));
+    sendRects([rect('a1')]);
+    fireEvent.click(await screen.findByRole('button', { name: '规则 1' }));
+    fireEvent.click(within(document.getElementById('oneprd-overlay-r1') as HTMLElement).getByRole('button', { name: '编辑' }));
     const note = await screen.findByLabelText('标注内容');
     fireEvent.change(note, { target: { value: '第一句' } });
     fireEvent.change(note, { target: { value: '最后一句' } });
     await screen.findByText('已保存 v2', {}, { timeout: 2500 });
     const posts = calls.filter(call => call.init?.method === 'POST');
     expect(posts).toHaveLength(1);
-    expect(JSON.parse(String(posts[0]?.init?.body)).oneprd.rules.at(-1)).toMatchObject({ detail: '最后一句', status: 'draft' });
+    expect(JSON.parse(String(posts[0]?.init?.body)).oneprd.rules[0]).toMatchObject({ detail: '最后一句', status: 'confirmed' });
     expect(screen.getByLabelText('标注内容')).toBe(note);
     expect(screen.queryByText('未保存')).toBeNull();
-  });
-
-  it('首次从空保存后仍能同步整份，再次改动只同步新改动', async () => {
-    const prompts: string[] = [];
-    const listener = (event: Event) => {
-      prompts.push(((event as CustomEvent).detail as { prompt?: string }).prompt ?? '');
-    };
-    window.addEventListener(ONEPRD_EVENT.sync, listener);
-    respond = (url, init) => {
-      if (url.endsWith('/versions') && init?.method === 'POST') return ok({ version: version('v2', 2) });
-      if (url.endsWith('/versions')) return ok({ file: { name: 'index.html' }, versions: [version('v1', 1)], prdBase });
-      if (url.endsWith('/versions/v1')) return ok({ version: version('v1', 1), content: '<html></html>' });
-      return defaultRespond(url, init);
-    };
-    mount();
-    openDoc();
-    await screen.findByText('该文件还没有需求');
-    fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
-    sendPicked('a7');
-    fireEvent.change(await screen.findByLabelText('标注内容'), { target: { value: '提交确认' } });
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '关闭' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    openDoc();
-    await waitFor(() => expect(calls.some((call) => call.init?.method === 'POST')).toBe(true));
-    // 首次保存前是 null，保存后仍应把这次已存的规则算进同步。
-    fireEvent.click(screen.getByRole('button', { name: '同步到对话' }));
-    expect(prompts.at(-1)).toContain('规则1');
-    window.removeEventListener(ONEPRD_EVENT.sync, listener);
   });
 
   it('保存后再改动只同步新改动，不重发上次已存的内容', async () => {
@@ -1017,8 +1002,9 @@ describe('oneprd editor', () => {
     fireEvent.click(screen.getByRole('button', { name: '编辑流程' }));
     fireEvent.click(screen.getByRole('tab', { name: /预览/ }));
     expect(screen.queryByRole('complementary', { name: '需求清单' })).toBeNull();
-    // 点选中切走再切回，点选态要清掉。
-    fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
+    // 重绑态下切走再切回，点选态要清掉。
+    fireEvent.click(await screen.findByRole('button', { name: '规则 1' }));
+    fireEvent.click(within(document.getElementById('oneprd-overlay-r1') as HTMLElement).getByRole('button', { name: '重绑' }));
     expect(screen.getByRole('button', { name: '取消点选' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '编辑章节' }));
     fireEvent.click(screen.getByRole('tab', { name: /预览/ }));
@@ -1327,7 +1313,7 @@ describe('PRD 文档章节与工具条', () => {
     open.mockRestore();
   });
 
-  it('复制 Markdown 带上三章，分享切到版本历史', async () => {
+  it('复制 Markdown 带上三章，分享打开 AxureShare 分享弹窗', async () => {
     const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     mount();
@@ -1340,8 +1326,14 @@ describe('PRD 文档章节与工具条', () => {
     expect(md).toContain('## AI 理想态');
     expect(md).toContain('点一次就立刻看到结果');
     expect(await screen.findByText('已复制 Markdown')).toBeTruthy();
+    // 分享不再跳版本历史：先确认 AxureShare 登录状态，未登录就给出登录入口。
+    respond = (url, init) => url.includes('/oneprd/share/config')
+      ? ok({ loggedIn: false, baseUrl: 'https://axure.example', username: null })
+      : defaultRespond(url, init);
     fireEvent.click(screen.getByTestId('oneprd-doc-share'));
-    expect(screen.getByRole('tab', { name: '版本历史' }).getAttribute('aria-selected')).toBe('true');
+    const dialog = await screen.findByRole('dialog', { name: '分享' });
+    expect(await within(dialog).findByRole('button', { name: '登录 AxureShare' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: '版本历史' }).getAttribute('aria-selected')).toBe('false');
   });
 
   it('导出 Word 生成 .doc 下载', async () => {

@@ -445,6 +445,9 @@ importers:
       '@typescript/native':
         specifier: npm:typescript@7.0.2
         version: typescript@7.0.2
+      esbuild:
+        specifier: 0.28.0
+        version: 0.28.0
       jsdom:
         specifier: 29.1.1
         version: 29.1.1

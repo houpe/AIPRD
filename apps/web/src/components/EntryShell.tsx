@@ -109,8 +109,6 @@ import {
   requiresAmrReauthentication,
 } from './entry-rail-account-state';
 import { LibrarySection } from './LibrarySection';
-import { UpdaterPopup } from './UpdaterPopup';
-import { WhatsNewPopup } from './WhatsNewPopup';
 import { DeepSeekHarnessSetupDialog } from './DeepSeekHarnessSetupDialog';
 import type { HomeAmrBalanceGateBlock } from './HomeAmrBalanceGateDialogs';
 import { AmrConcurrencyDialog } from './AmrConcurrencyDialog';
@@ -153,6 +151,7 @@ import {
 } from './agentModelSelection';
 import { AgentIcon } from './AgentIcon';
 import { CommunityView } from './CommunityView';
+import { MySharesPage } from '../oneprd/OneprdShareDialog';
 import { TeamSlotPlaceholder } from './TeamSlotPlaceholder';
 import {
   notifyTeamProjectsChanged,
@@ -169,12 +168,6 @@ import {
   workspaceBillingSummaryForContext,
 } from '../collab/useWorkspaceContext';
 import { useWorkspaceInvalidation } from '../collab/workspace-events';
-import { resolvePlanLabelTier } from '../collab/team-plan';
-import { resolveDeepSeekV4FlashCampaignAudience } from '../campaigns/deepseek-v4-flash';
-import { useDeepSeekV4FlashCampaignVisibility } from '../campaigns/use-deepseek-v4-flash-campaign';
-import { WorkbenchCampaignBadge } from './WorkbenchCampaignBadge';
-import { canRenderProductionCampaignBadge, ProductionCampaignBadge } from './ProductionCampaignBadge';
-import { ProductionCampaignHover } from './ProductionCampaignHover';
 import {
   beginWorkspaceScopedRead,
   workspaceIdentityCacheKey,
@@ -664,7 +657,6 @@ export function EntryShell({
   agentsLoading = false,
   amrLoggedIn = null,
   amrSessionState,
-  amrAccountPlan = null,
   amrAccountId = null,
   amrRegistrationStatus = null,
   onRegistrationInviteActiveChange,
@@ -739,15 +731,7 @@ export function EntryShell({
       usesOpenDesignCloud
       && requiresAmrReauthentication(amrSessionState, workspaceContextState.failure)
     );
-  useEffect(() => {
-    // The entry shell is an authenticated surface. Both an explicit signed-out
-    // status and a definitive credential rejection return to the existing
-    // Cloud identity gate. Passive reauthentication preserves the saved model
-    // source and Home's locally persisted, not-yet-sent draft.
-    const selectedCloudIdentityRejected = usesOpenDesignCloud && amrLoggedIn === false;
-    if ((!selectedCloudIdentityRejected && !amrAuthRequired) || view === 'onboarding') return;
-    navigate({ kind: 'home', view: 'onboarding' }, { replace: true });
-  }, [amrAuthRequired, amrLoggedIn, usesOpenDesignCloud, view]);
+  // 身份由钉钉门槛负责：不再因 AMR 云身份未登录把用户弹回引导页。
   // Cloud account entry removed: 账号连接由后端对接（钉钉），本地不再渲染
   // 同步/自动恢复/登录卡片，也不向用户声称云端连接状态。
   const accountFooterNotice: ReactNode = null;
@@ -891,36 +875,6 @@ export function EntryShell({
     // new read. Unrelated composer renders must not schedule recovery requests.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [homeFundingIdentity, workspaceBillingResponse]);
-  const [goPlanSunsetMessagePending, setGoPlanSunsetMessagePending] = useState(false);
-  const deepSeekCampaignVisibility = useDeepSeekV4FlashCampaignVisibility();
-  // Same personal-vs-team accountPlan rule as App's `resolvedAmrPlan`.
-  const deepSeekCampaignPlan = resolvePlanLabelTier({
-    billing: workspaceBilling,
-    context: workspaceContext,
-    accountPlan:
-      workspaceLoading || workspaceContext?.workspaceType === 'team'
-        ? null
-        : amrAccountPlan?.trim() || null,
-  });
-  const resolvedDeepSeekV4FlashCampaignAudience = resolveDeepSeekV4FlashCampaignAudience({
-    // Subscription is the only campaign segmentation axis. In particular,
-    // `resolvePlanLabelTier` turns the backend-confirmed unsubscribed state into
-    // `free`; wallet balance / historical recharge never upgrades this audience.
-    plan: deepSeekCampaignPlan,
-    loggedIn: amrLoggedIn,
-    now: deepSeekCampaignVisibility.now,
-  });
-  const deepSeekV4FlashCampaignAudience = goPlanSunsetMessagePending
-    ? 'unknown'
-    : resolvedDeepSeekV4FlashCampaignAudience;
-  const topRightCampaignAudience =
-    deepSeekV4FlashCampaignAudience === 'unknown'
-      ? null
-      : deepSeekV4FlashCampaignAudience;
-  // The CMS touchpoints this rail hosts are home placements (`opend.home.*`).
-  // The rail itself rides every entry view, so the home view — not the rail —
-  // is what decides whether they may be on screen.
-  const homeCampaignHostsVisible = view === 'home';
   const workspaceBalanceUsd = workspaceBillingBalanceUsd(
     workspaceBillingResponse,
     workspaceContext,
@@ -1356,8 +1310,6 @@ export function EntryShell({
         return;
       }
       if ((event.metaKey || event.ctrlKey) && (event.key === 'k' || event.key === 'K')) {
-        event.preventDefault();
-        setProjectSearchOpen(true);
         return;
       }
       const primary = isMacPlatform()
@@ -1430,19 +1382,6 @@ export function EntryShell({
     scrollContainer.scrollTop = 0;
   }, [view]);
   const analytics = useAnalytics();
-  // 产品拍板 D5: the campaign modal's paid 立即使用 performs the REAL switch —
-  // daemon execution mode + Cloud agent (amr) + DeepSeek V4 Flash — through
-  // the same persistence callbacks the InlineModelSwitcher writes through.
-  // Mode must flip first: a paid user still on BYOK (`mode === 'api'`) would
-  // otherwise keep the BYOK provider even after agent/model ids change.
-  const applyDeepSeekCampaignModel = useCallback(
-    (agentId: string, modelId: string) => {
-      onModeChange('daemon');
-      onAgentChange(agentId);
-      onAgentModelChange(agentId, { model: modelId });
-    },
-    [onAgentChange, onAgentModelChange, onModeChange],
-  );
   function changeView(next: EntryViewKind) {
     const navElement = navElementForView(next);
     if (navElement) {
@@ -2002,23 +1941,6 @@ export function EntryShell({
   // rail footer. Socials live in the account menu, while settings stays
   // reachable through either the account menu or the signed-out rail item.
   //
-  // The updater host has no topbar to live in any more (the rail toggle is the
-  // pinned Home tab in the workspace tabs bar), so the rail owns it: it rides
-  // the floating account row immediately after the avatar chip, falling back
-  // to the rail footer in the signed-out shell. `EntryNavRail` decides which —
-  // the shell only supplies the host, which renders nothing until the real
-  // updater reports a downloaded, unopened installer.
-  const updaterSlot = (
-    <UpdaterPopup
-      allowSilentUpdates={config.allowSilentUpdates}
-      silentUpdatePreferenceReady={daemonAppConfigReady}
-      onAllowSilentUpdatesChange={
-        onSilentUpdatePreferenceChange
-          ?? ((allowSilentUpdates) => onConfigPersist({ ...config, allowSilentUpdates }))
-      }
-    />
-  );
-
   // #5517 removes the entry top-bar settings cog: the nav-rail account menu owns
   // the settings entry (EntryNavRail onOpenSettings), so the top strip no longer
   // carries a redundant one.
@@ -2157,10 +2079,6 @@ export function EntryShell({
     skillsLoading,
     connectors,
     promptTemplates,
-    deepSeekV4FlashCampaignAudience,
-    onDeepSeekV4FlashCampaignUseNow: applyDeepSeekCampaignModel,
-    deepSeekV4FlashCampaignMetricsConsent: config.telemetry?.metrics === true,
-    deepSeekV4FlashCampaignInstallationId: config.installationId ?? null,
   };
 
   return (
@@ -2194,30 +2112,9 @@ export function EntryShell({
           }}
           onOpenSearch={() => setProjectSearchOpen(true)}
           open={railOpen}
-          topRightSlot={<>
-            {topRightCampaignAudience || (homeCampaignHostsVisible && amrLoggedIn === true) ? (
-            <>
-              {topRightCampaignAudience ? (
-                <WorkbenchCampaignBadge
-                  audience={topRightCampaignAudience}
-                  page="home"
-                  metricsConsent={config.telemetry?.metrics === true}
-                  installationId={config.installationId}
-                  loggedIn={amrLoggedIn}
-                />
-              ) : null}
-              {homeCampaignHostsVisible
-                && canRenderProductionCampaignBadge(amrLoggedIn === true, amrAccountId) ? <ProductionCampaignBadge authenticated sessionSubject={amrAccountId} /> : null}
-              {/* The requirements-specific hover entry is its own authorized
-                  touchpoint, beside—not renamed from—the account badge. */}
-              {homeCampaignHostsVisible ? (
-                <ProductionCampaignHover
-                  authenticated={amrLoggedIn === true}
-                  sessionSubject={amrAccountId}
-                />
-              ) : null}
-            </>
-          ) : null}</>}
+          // oneDesign：不接入上游 AMR 运营投放（套餐角标 / 活动悬停 /
+          // 远程 touchpoint），右上角保持干净。
+          topRightSlot={null}
           context={railWorkspaceContext}
           billing={workspaceBilling}
           billingResponse={workspaceBillingResponse}
@@ -2228,7 +2125,7 @@ export function EntryShell({
           onInvite={() => changeView('members')}
           onSignInCloud={() => navigate({ kind: 'home', view: 'onboarding' })}
           onSignedOut={onSignedOut}
-          updaterSlot={updaterSlot}
+          amrProfile={amrProfile}
           // A loading or unavailable workspace read is not proof of sign-out.
           // Keep the account slot neutral until Cloud answers successfully;
           // only a successful null context (or known local sign-out) may show
@@ -2250,12 +2147,7 @@ export function EntryShell({
           recentProjectOwnerMemberIds={teamProjectOwnerMemberIds}
           onRecentProjectShared={markProjectShared}
           onRecentProjectShareFailed={markProjectShareFailed}
-          priorityAnnouncementActive={view === 'home' && goPlanSunsetMessagePending}
-          onPriorityAnnouncementPendingChange={setGoPlanSunsetMessagePending}
-          priorityAnnouncementCurrentPlanId={deepSeekCampaignPlan}
-          priorityAnnouncementAmrProfile={amrProfile}
           workspaceQuotaStatus={amrRegistrationStatus}
-          priorityAnnouncementMetricsConsent={config.telemetry?.metrics === true}
         />
         {projectSearchOpen ? (
           <ProjectSearchModal
@@ -2272,7 +2164,6 @@ export function EntryShell({
               the workspace tabs bar (entryRailBridge), the updater popup host
               lives in the rail footer, and everything below is fixed-position
               or portalled so it occupies no layout space here. */}
-          <WhatsNewPopup active={view === 'home' && !goPlanSunsetMessagePending} />
           {/* The campaign badge lives in EntryNavRail's top-right cluster so it
               stays beside the account module across every entry tab. */}
           <div
@@ -2546,6 +2437,7 @@ export function EntryShell({
                 </div>
               )
             ) : null}
+            {view === 'my-shares' ? <MySharesPage /> : null}
             {view === 'members' ? (
               <TeamSlotPlaceholder icon="users" title={t('entry.navMembers')} />
             ) : null}
@@ -2663,6 +2555,7 @@ function OnboardingView({
     void readDingTalkStatus().then((status) => {
       if (cancelled || !status.loggedIn) return;
       if (status.nick) setDingTalkUser({ nick: status.nick });
+      continueAfterDingTalkLogin();
     });
     return () => {
       cancelled = true;
@@ -3370,14 +3263,8 @@ function OnboardingView({
   }
 
   function continueAfterDingTalkLogin(): void {
-    if (config.onboardingCompleted === true && hasRestorableModelSourceConfig) {
-      clearOnboardingSessionId();
-      onFinish();
-      return;
-    }
-    setRuntime('local');
-    void scanCliAgents({ preferExisting: true });
-    setStep(2);
+    clearOnboardingSessionId();
+    onFinish();
   }
 
   function startHydratedAmrLoginPoll(): void {

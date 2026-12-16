@@ -1,4 +1,4 @@
-import { openExternalUrl } from "../providers/registry";
+import { openExternalTarget, openExternalUrl } from "../providers/registry";
 import { CodingPlanUsage } from './CodingPlanUsage';
 import { WorkspaceQuotaPopover } from './WorkspaceQuotaPopover';
 import { workspaceQuotaView } from '../collab/workspace-quota-view';
@@ -115,8 +115,6 @@ import {
   amrWorkspaceUrl,
 } from '../runtime/amr-guidance';
 import { useWorkspaceInvalidation } from '../collab/workspace-events';
-import { resolveDeepSeekV4FlashCampaignAudience } from '../campaigns/deepseek-v4-flash';
-import { useDeepSeekV4FlashCampaignVisibility } from '../campaigns/use-deepseek-v4-flash-campaign';
 import type { EntryHomeView } from '../router';
 import type {
   AccountMenuClickProps,
@@ -136,7 +134,6 @@ import {
   stableAnalyticsErrorCode,
   workspaceAnalyticsDimensions,
 } from '../analytics/workspace';
-import { WorkbenchCampaignBadge } from './WorkbenchCampaignBadge';
 import { workspaceChromeAccountActionsHost } from './workspaceChromeActions';
 
 /** Gap the account menu keeps from the rail card's top edge — the same inset
@@ -148,8 +145,6 @@ const ACCOUNT_MENU_CARD_INSET = 11;
 const ACCOUNT_MENU_MIN_HEIGHT = 200;
 
 const REPO_URL = 'https://github.com/nexu-io/open-design';
-const GITHUB_HELP_URL = `${REPO_URL}/issues/new`;
-const GITHUB_FEATURE_URL = `${REPO_URL}/pulls`;
 const X_URL = 'https://x.com/OpenDesignHQ';
 const CONTACT_EMAIL_URL = 'mailto:support@open-design.ai';
 const externalLinkProps = { target: '_blank', rel: 'noreferrer noopener' } as const;
@@ -321,13 +316,8 @@ interface Props {
   /** Opens one of those projects — the pull-first opener, so a shared project
    *  that is not local yet still lands. */
   onOpenRecentProject?: (id: string) => void | Promise<unknown>;
-  /** One-off targeted announcement coordination owned by the Home shell. */
-  priorityAnnouncementActive?: boolean;
-  onPriorityAnnouncementPendingChange?: (pending: boolean) => void;
-  priorityAnnouncementCurrentPlanId?: string | null;
-  priorityAnnouncementAmrProfile?: string | null;
+  amrProfile?: string | null;
   workspaceQuotaStatus?: Pick<VelaLoginStatus, 'profile' | 'consoleOrigin'> | null;
-  priorityAnnouncementMetricsConsent?: boolean;
 }
 
 interface NavButtonProps {
@@ -982,6 +972,8 @@ function formatBillingTier(tier: string, t: ReturnType<typeof useI18n>['t']): st
 
 interface EntryTopRightClusterProps {
   amrProfile?: string | null;
+  dingTalkAvatarUrl?: string | null;
+  dingTalkNick?: string | null;
   /** Analytics page the cluster reports from: the entry views map through
    *  `entryViewToTracking`, the workspace mount reports 'project'. */
   page: TrackingWorkspacePage;
@@ -1006,12 +998,7 @@ interface EntryTopRightClusterProps {
   accountHost?: HTMLElement | null;
   onOpenSettings?: (section?: EntrySettingsSection) => void;
   onSignedOut?: () => void | Promise<void>;
-  priorityAnnouncementActive?: boolean;
-  onPriorityAnnouncementPendingChange?: (pending: boolean) => void;
-  priorityAnnouncementCurrentPlanId?: string | null;
-  priorityAnnouncementAmrProfile?: string | null;
   workspaceQuotaStatus?: Pick<VelaLoginStatus, 'profile' | 'consoleOrigin'> | null;
-  priorityAnnouncementMetricsConsent?: boolean;
 }
 
 /**
@@ -1031,6 +1018,8 @@ interface EntryTopRightClusterProps {
  */
 export function EntryTopRightCluster({
   amrProfile,
+  dingTalkAvatarUrl,
+  dingTalkNick,
   page,
   context,
   billing,
@@ -1042,12 +1031,7 @@ export function EntryTopRightCluster({
   accountHost,
   onOpenSettings,
   onSignedOut,
-  priorityAnnouncementActive,
-  onPriorityAnnouncementPendingChange,
-  priorityAnnouncementCurrentPlanId,
-  priorityAnnouncementAmrProfile,
   workspaceQuotaStatus,
-  priorityAnnouncementMetricsConsent,
 }: EntryTopRightClusterProps) {
   const { t, locale } = useI18n();
   const analytics = useAnalytics();
@@ -1074,7 +1058,8 @@ export function EntryTopRightCluster({
 
   // Account identity (real). No email field on the context → the head shows the
   // avatar + name only.
-  const displayName = context?.displayName?.trim() || '';
+  const displayName = dingTalkNick?.trim() || context?.displayName?.trim() || '';
+  const accountAvatarUrl = dingTalkAvatarUrl?.trim() || null;
   const accountName = displayName || t('app.brand');
   const accountInitial = accountName.charAt(0).toUpperCase() || '·';
 
@@ -1497,7 +1482,7 @@ export function EntryTopRightCluster({
                   <WorkspaceQuotaPopover
                     view={quotaView}
                     context={context}
-                    profile={workspaceQuotaStatus?.profile ?? priorityAnnouncementAmrProfile}
+                    profile={workspaceQuotaStatus?.profile ?? amrProfile}
                     consoleOrigin={workspaceQuotaStatus?.consoleOrigin}
                     badgeTier={planTier}
                     planLabel={tierLabel}
@@ -1567,6 +1552,14 @@ export function EntryTopRightCluster({
                       row owns that signal, and duplicating it on the avatar
                       pointed at two different things with one mark. */}
                   <span className="entry-nav-rail__account-avatar" aria-hidden>
+                    {accountAvatarUrl ? (
+                      <img
+                        src={accountAvatarUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                      />
+                    ) : null}
                     {accountInitial}
                   </span>
                   {/* The rail is wide enough to name the identity, so the
@@ -1630,68 +1623,22 @@ export function EntryTopRightCluster({
                       }
                     >
                       <div className="entry-nav-rail__account-head">
-                        <span className="entry-nav-rail__account-head-avatar" aria-hidden>{accountInitial}</span>
+                        <span className="entry-nav-rail__account-head-avatar" aria-hidden>
+                          {accountAvatarUrl ? (
+                            <img
+                              src={accountAvatarUrl}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                            />
+                          ) : null}
+                          {accountInitial}
+                        </span>
                         <span className="entry-nav-rail__account-head-name">{accountName}</span>
                         {accountEmail ? (
                           <span className="entry-nav-rail__account-head-email">{accountEmail}</span>
                         ) : null}
                       </div>
-                      {/* 账单 leads the menu: it is the only account-level
-                          destination left here, and it opens the membership
-                          surface in B's console — the same place the 额度 row
-                          and the 升级 pill land, so plan, seats and balance
-                          are never split across two destinations. Gated on
-                          the URL: without a console to reach, the row would
-                          be a dead click. */}
-                      {accountBillingUrl ? (
-                        <a
-                          className="entry-nav-rail__menu-item"
-                          role="menuitem"
-                          href={accountBillingUrl}
-                          {...externalLinkProps}
-                          data-testid="entry-account-billing"
-                          onClick={(event) => {
-                            event.preventDefault();
-                            void openExternalUrl(accountBillingUrl);
-                            trackAccountAction('billing');
-                            closeAccountMenu();
-                          }}
-                        >
-                          <RemixIcon name="wallet-line" size={15} /> {t('entry.accountBilling')}
-                        </a>
-                      ) : null}
-                      {/* #5517's account menu went 设置 → GitHub 帮助 → 功能建议 →
-                          社交行, with no theme row, no language submenu, and no
-                          divider in between. Both of those controls still have
-                          a home in 设置·通用 (theme segmented control + language
-                          picker), so dropping the duplicates here costs no
-                          capability. 设置 itself left too: it is a rail item
-                          under 插件 on this branch, and repeating it here would
-                          be the same dialog twice in one column. */}
-                      <a
-                        className="entry-nav-rail__menu-item"
-                        role="menuitem"
-                        href={GITHUB_HELP_URL}
-                        {...externalLinkProps}
-                        onClick={() => {
-                          trackAccountAction('github_help');
-                          closeAccountMenu();
-                        }}
-                      >
-                        <Icon name="comment" size={15} /> {t('entry.accountGithubHelp')}
-                      </a>
-                      <a
-                        className="entry-nav-rail__menu-item"
-                        role="menuitem"
-                        href={GITHUB_FEATURE_URL}
-                        {...externalLinkProps}
-                        onClick={() => {
-                          trackAccountAction('feature_request');
-                          closeAccountMenu();
-                        }}
-                      >
-                        <Icon name="sparkles" size={15} /> {t('entry.accountFeatureRequest')}
-                      </a>
                       <div className="entry-nav-rail__menu-divider" />
                       <button
                         type="button"
@@ -1759,11 +1706,6 @@ export function EntryTopRightCluster({
           onOpenChange={setMessageCenterOpen}
           onUnreadCountChange={setMessageUnreadCount}
           onOpenNotificationSettings={onOpenSettings ? () => onOpenSettings('notifications') : undefined}
-          priorityAnnouncementActive={priorityAnnouncementActive}
-          onPriorityAnnouncementPendingChange={onPriorityAnnouncementPendingChange}
-          priorityAnnouncementCurrentPlanId={priorityAnnouncementCurrentPlanId}
-          priorityAnnouncementAmrProfile={priorityAnnouncementAmrProfile}
-          priorityAnnouncementMetricsConsent={priorityAnnouncementMetricsConsent}
         />
       ) : null}
     </>
@@ -1818,24 +1760,6 @@ export function WorkspaceTopRightAccountCluster({
   // ACCOUNT read (`workspaceId: null` by contract). Same rule as EntryShell.
   const billing = workspaceBillingSummaryForContext(billingResponse, context);
   const balanceUsd = workspaceBillingBalanceUsd(billingResponse, context);
-  const deepSeekCampaignVisibility = useDeepSeekV4FlashCampaignVisibility();
-  const campaignPlan = resolvePlanLabelTier({
-    billing,
-    context,
-    accountPlan:
-      contextLoading || context?.workspaceType === 'team'
-        ? null
-        : amrAccountPlan,
-  });
-  const deepSeekCampaignAudience = resolveDeepSeekV4FlashCampaignAudience({
-    plan: campaignPlan,
-    loggedIn: amrLoggedIn,
-    now: deepSeekCampaignVisibility.now,
-  });
-  const campaignAudience =
-    deepSeekCampaignAudience === 'unknown'
-      ? null
-      : deepSeekCampaignAudience;
   return (
     <EntryTopRightCluster
       amrProfile={amrProfile}
@@ -1845,18 +1769,8 @@ export function WorkspaceTopRightAccountCluster({
       billing={billing}
       billingResponse={billingResponse}
       balanceUsd={balanceUsd}
-      // No CMS touchpoint here: every placement the app authorizes is a home
-      // placement (`opend.home.*`), and a project workbench is not home. The
-      // built-in campaign pill is product chrome, not a CMS host, and stays.
-      leadingSlot={campaignAudience ? (
-        <WorkbenchCampaignBadge
-          audience={campaignAudience}
-          page="project"
-          metricsConsent={metricsConsent}
-          installationId={installationId}
-          loggedIn={amrLoggedIn}
-        />
-      ) : null}
+      // oneDesign：不展示上游套餐/活动角标。
+      leadingSlot={null}
       updaterSlot={updaterSlot}
       onOpenSettings={onOpenSettings}
       onSignedOut={onSignedOut}
@@ -1978,6 +1892,12 @@ function RailSocialRow({
   );
 }
 
+type DingTalkSession = {
+  loggedIn: boolean;
+  nick: string;
+  avatarUrl: string | null;
+};
+
 export function EntryNavRail({
   view,
   onViewChange,
@@ -2008,12 +1928,8 @@ export function EntryNavRail({
   recentProjectOwnerMemberIds,
   onRecentProjectShared,
   onRecentProjectShareFailed,
-  priorityAnnouncementActive,
-  onPriorityAnnouncementPendingChange,
-  priorityAnnouncementCurrentPlanId,
-  priorityAnnouncementAmrProfile,
+  amrProfile,
   workspaceQuotaStatus,
-  priorityAnnouncementMetricsConsent,
 }: Props) {
   const { t } = useI18n();
   const analytics = useAnalytics();
@@ -2079,25 +1995,92 @@ export function EntryNavRail({
     (context?.workspaceType === 'personal' ? 'Personal workspace' : '') ||
     context?.workspaceId ||
     '';
-  // 钉钉登录后的姓名优先展示；没有钉钉会话时退回登录账号名 / 工作区名。
-  const [dingTalkName, setDingTalkName] = useState("");
+  // 钉钉登录后的姓名和头像优先展示；没有钉钉会话时退回登录账号名 / 工作区名。
+  const [dingTalk, setDingTalk] = useState<DingTalkSession>({ loggedIn: false, nick: '', avatarUrl: null });
+  const [dingTalkBusy, setDingTalkBusy] = useState(false);
+  const [confirmDingTalkOut, setConfirmDingTalkOut] = useState(false);
+  const dingTalkPollRef = useRef<number | null>(null);
+
+  async function readDingTalkSession(): Promise<DingTalkSession | null> {
+    try {
+      const res = await fetch('/api/auth/dingtalk/status');
+      if (!res.ok) return null;
+      const body = (await res.json()) as {
+        loggedIn?: boolean;
+        user?: { nick?: string; avatarUrl?: string | null };
+      };
+      const loggedIn = body?.loggedIn === true;
+      return {
+        loggedIn,
+        nick: loggedIn && typeof body.user?.nick === 'string' ? body.user.nick.trim() : '',
+        avatarUrl: loggedIn && typeof body.user?.avatarUrl === 'string' ? body.user.avatarUrl : null,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async function startDingTalkLogin(): Promise<void> {
+    if (dingTalkBusy) return;
+    setDingTalkBusy(true);
+    try {
+      const res = await fetch('/api/auth/dingtalk/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      if (!res.ok) throw new Error('start failed');
+      const body = (await res.json()) as { url?: string };
+      if (!body?.url) throw new Error('missing url');
+      const opened = await openExternalTarget(body.url);
+      if (!opened) throw new Error('open failed');
+      if (dingTalkPollRef.current == null) {
+        dingTalkPollRef.current = window.setInterval(() => {
+          void readDingTalkSession().then((session) => {
+            if (!session?.loggedIn) return;
+            if (dingTalkPollRef.current != null) {
+              window.clearInterval(dingTalkPollRef.current);
+              dingTalkPollRef.current = null;
+            }
+            setDingTalk(session);
+            setDingTalkBusy(false);
+            window.dispatchEvent(new Event('od:dingtalk-auth-changed'));
+          });
+        }, 1500);
+      }
+    } catch {
+      setDingTalkBusy(false);
+    }
+  }
+
+  async function signOutDingTalk(): Promise<void> {
+    if (dingTalkBusy) return;
+    setDingTalkBusy(true);
+    try {
+      const res = await fetch('/api/auth/dingtalk/logout', { method: 'POST' });
+      if (!res.ok) return;
+      setDingTalk({ loggedIn: false, nick: '', avatarUrl: null });
+      setConfirmDingTalkOut(false);
+      window.dispatchEvent(new Event('od:dingtalk-auth-changed'));
+    } finally {
+      setDingTalkBusy(false);
+    }
+  }
+
   useEffect(() => {
     let cancelled = false;
-    void fetch("/api/auth/dingtalk/status")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { loggedIn?: boolean; user?: { nick?: string } } | null) => {
-        if (cancelled) return;
-        const nick = body?.loggedIn === true && typeof body.user?.nick === "string"
-          ? body.user.nick.trim()
-          : "";
-        if (nick) setDingTalkName(nick);
-      })
-      .catch(() => {});
+    void readDingTalkSession().then((session) => {
+      if (!cancelled && session) setDingTalk(session);
+    });
     return () => {
       cancelled = true;
+      if (dingTalkPollRef.current != null) {
+        window.clearInterval(dingTalkPollRef.current);
+        dingTalkPollRef.current = null;
+      }
     };
   }, []);
-  const displayName = dingTalkName || (context?.displayName?.trim() ?? "") || workspaceName;
+  const displayName = dingTalk.nick || (context?.displayName?.trim() ?? "") || workspaceName;
   const workspaceInitial = displayName.charAt(0).toUpperCase() || "W";
   const activeWorkspaceItems = identityWorkspaceItems.filter(
     (item) => item.memberStatus !== 'removed' && item.lifecycleState !== 'deleted',
@@ -2318,7 +2301,17 @@ export function EntryNavRail({
         {context ? (
           <div className="entry-nav-rail__team-wrap">
             <div className="entry-nav-rail__team" data-testid="workspace-switcher">
-              <span className="entry-nav-rail__team-avatar" aria-hidden>{workspaceInitial}</span>
+              <span className="entry-nav-rail__team-avatar" aria-hidden>
+                {dingTalk.loggedIn && dingTalk.avatarUrl ? (
+                  <img
+                    src={dingTalk.avatarUrl}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                  />
+                ) : null}
+                {workspaceInitial}
+              </span>
               <MarqueeLabel className="entry-nav-rail__team-name" text={displayName} />
             </div>
           </div>
@@ -2360,6 +2353,15 @@ export function EntryNavRail({
             testId="entry-nav-community"
           >
             <Icon name="globe" size={16} />
+          </NavButton>
+          <NavButton
+            active={view === 'my-shares'}
+            ariaLabel="我的分享"
+            label="我的分享"
+            onClick={() => selectView('my-shares')}
+            testId="entry-nav-my-shares"
+          >
+            <Icon name="share" size={16} />
           </NavButton>
         </div>
 
@@ -2420,16 +2422,6 @@ export function EntryNavRail({
             >
               <Icon name="settings" size={16} />
             </NavButton>
-            {onThemeChange ? (
-              <NavButton
-                ariaLabel={t('entry.accountToggleTheme')}
-                label={t('entry.accountToggleTheme')}
-                onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
-                testId="entry-theme-toggle"
-              >
-                <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-              </NavButton>
-            ) : null}
             {/* 最近项目 sits under 设置 (per product) — the last thing in the
                 destination list, because it is a list of CONTENT rather than a
                 place to go. */}
@@ -2514,16 +2506,6 @@ export function EntryNavRail({
             >
               <Icon name="settings" size={16} />
             </NavButton>
-            {onThemeChange ? (
-              <NavButton
-                ariaLabel={t('entry.accountToggleTheme')}
-                label={t('entry.accountToggleTheme')}
-                onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
-                testId="entry-theme-toggle"
-              >
-                <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-              </NavButton>
-            ) : null}
             {/* 最近项目 under 设置, exactly as on the signed-in branch
                 (OPEND-3140). Without a cloud identity the catalog EntryShell
                 hands over IS the local project list, so the local shell gets
@@ -2561,15 +2543,59 @@ export function EntryNavRail({
       ) : (
         <div className="entry-nav-rail__footer">
           {footerNotice}
-          {/* A01 keeps the signed-out footer focused on its sign-in card.
-              Settings already has a navigation entry; do not add a duplicate
-              local identity or message-centre row above the card. Existing
-              community links remain outside this local-row correction. */}
           <div
             className="entry-nav-rail__account-dock entry-nav-rail__account-dock--local"
             data-testid="entry-nav-local-account-dock"
           >
             <RailSocialRow page={analyticsPage} dimensions={workspaceDimensions} />
+            <div className="entry-nav-rail__account" data-testid="entry-nav-dingtalk-account">
+              {dingTalk.loggedIn ? (
+                <>
+                  <div className="entry-nav-rail__dingtalk-identity">
+                    <span className="entry-nav-rail__account-avatar" aria-hidden>
+                      {dingTalk.avatarUrl ? (
+                        <img
+                          src={dingTalk.avatarUrl}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                        />
+                      ) : null}
+                      {(dingTalk.nick || '钉').charAt(0).toUpperCase()}
+                    </span>
+                    <span className="entry-nav-rail__account-name" title={dingTalk.nick}>
+                      {dingTalk.nick || '已登录'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="entry-nav-rail__account-bell"
+                    aria-label="退出登录"
+                    title="退出登录"
+                    data-testid="entry-nav-dingtalk-logout"
+                    onClick={() => setConfirmDingTalkOut(true)}
+                  >
+                    <Icon name="log-out" size={15} />
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="entry-nav-rail__account-trigger"
+                  aria-label="登录"
+                  title="使用钉钉登录"
+                  data-testid="entry-nav-dingtalk-login"
+                  disabled={dingTalkBusy}
+                  onClick={() => void startDingTalkLogin()}
+                >
+                  <span className="entry-nav-rail__account-avatar entry-nav-rail__account-avatar--local" aria-hidden>
+                    <Icon name={dingTalkBusy ? 'spinner' : 'log-in'} size={14} />
+                  </span>
+                  <span className="entry-nav-rail__account-name">{dingTalkBusy ? '等待登录…' : '登录'}</span>
+                  <Icon name="log-in" size={15} />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -2584,14 +2610,17 @@ export function EntryNavRail({
           open={messageCenterOpen}
           onOpenChange={setMessageCenterOpen}
           onOpenNotificationSettings={onOpenSettings ? () => onOpenSettings('notifications') : undefined}
-          priorityAnnouncementActive={priorityAnnouncementActive}
-          onPriorityAnnouncementPendingChange={onPriorityAnnouncementPendingChange}
-          priorityAnnouncementCurrentPlanId={priorityAnnouncementCurrentPlanId}
-          priorityAnnouncementAmrProfile={priorityAnnouncementAmrProfile}
-          priorityAnnouncementMetricsConsent={priorityAnnouncementMetricsConsent}
         />
       )}
 
+      {confirmDingTalkOut ? (
+        <SignOutConfirmDialog
+          email={dingTalk.nick || null}
+          busy={dingTalkBusy}
+          onCancel={() => setConfirmDingTalkOut(false)}
+          onConfirm={() => void signOutDingTalk()}
+        />
+      ) : null}
       <InviteDialog
         open={inviteOpen}
         onClose={() => setInviteOpen(false)}
@@ -2606,7 +2635,9 @@ export function EntryNavRail({
           project route can mount the same cluster without the rail (see
           `EntryTopRightCluster`). */}
       <EntryTopRightCluster
-        amrProfile={priorityAnnouncementAmrProfile}
+        amrProfile={amrProfile}
+        dingTalkAvatarUrl={dingTalk.avatarUrl}
+        dingTalkNick={dingTalk.nick}
         page={analyticsPage}
         context={context}
         billing={billing}
@@ -2618,12 +2649,7 @@ export function EntryNavRail({
         accountHost={accountHost}
         onOpenSettings={onOpenSettings}
         onSignedOut={onSignedOut}
-        priorityAnnouncementActive={priorityAnnouncementActive}
-        onPriorityAnnouncementPendingChange={onPriorityAnnouncementPendingChange}
-        priorityAnnouncementCurrentPlanId={priorityAnnouncementCurrentPlanId}
-        priorityAnnouncementAmrProfile={priorityAnnouncementAmrProfile}
         workspaceQuotaStatus={workspaceQuotaStatus}
-        priorityAnnouncementMetricsConsent={priorityAnnouncementMetricsConsent}
       />
     </nav>
     </>

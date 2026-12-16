@@ -82,8 +82,6 @@ import { projectsForWorkspaceChrome } from './runtime/workspace-chrome-projects'
 import { AmrArtifactUpgradeGate } from './components/AmrArtifactUpgradeGate';
 import { DingTalkLoginGate } from './components/DingTalkLoginGate';
 import { TooltipLayer } from './components/TooltipLayer';
-import { UpdateDialog } from './components/UpdateDialog';
-import { UpdaterPopup } from './components/UpdaterPopup';
 import {
   clearSavedWorkspaceTabs,
   openWorkspaceTab,
@@ -113,8 +111,6 @@ import {
   type SettingsHighlight,
 } from './components/SettingsDialog';
 import { PrivacyConsentModal } from './components/PrivacyConsentModal';
-import { TestCampaignModal, observeTestRuntimeIdentity } from './components/TestCampaignModal';
-import { ProductionCampaignModal } from './components/ProductionCampaignModal';
 import {
   clearHomeComposerAttachments,
   stashHomeComposerAttachments,
@@ -2142,13 +2138,6 @@ function AppInner() {
   }, []);
 
 
-  const testRuntimeAuthenticated = isAmrSessionAuthenticated(amrLoginStatus);
-  const testRuntimeOwner = amrLoginStatus?.user?.id ?? null;
-  useEffect(() => {
-    // Home hosts unmount on navigation; identity changes elsewhere still
-    // spend their in-process replay grants, including a change back later.
-    observeTestRuntimeIdentity(testRuntimeAuthenticated, testRuntimeOwner, locale);
-  }, [testRuntimeAuthenticated, testRuntimeOwner, locale]);
   // Inline AMR auth can invalidate the caller identity and intentionally tear
   // down ProjectView before the login poll reports success. Keep only the
   // exact failed-turn continuation above that authorization lifetime; the
@@ -2527,37 +2516,8 @@ function AppInner() {
     if (status) applyAmrLoginStatus(status, { restartOnSignIn: true });
   }, [applyAmrLoginStatus]);
 
-  useEffect(() => {
-    const usesOpenDesignCloud =
-      config.mode === 'daemon'
-      && config.agentId === AMR_AGENT_ID;
-    const cloudIdentityRejected =
-      workspaceContextState.failure === 'reauth-required'
-      || (
-        usesOpenDesignCloud
-        && (
-          amrLoginStatus?.loggedIn === false
-          || amrLoginStatus?.sessionState === 'reauth_required'
-        )
-      );
-    // Keep this exact file route only when its public URL was witnessed under
-    // the authenticated workspace. Project reads still fail closed below;
-    // the signed-out surface exposes that URL and no mutation authority.
-    if (observedPublicShareLink && route.kind === 'project'
-      && route.projectId === observedPublicShareLink.projectId
-      && route.fileName === observedPublicShareLink.filePath) return;
-    if (!cloudIdentityRejected) return;
-    if (route.kind === 'home' && route.view === 'onboarding') return;
-    loginReturnRouteRef.current = route;
-    navigate({ kind: 'home', view: 'onboarding' }, { replace: true });
-  }, [
-    amrLoginStatus,
-    config.agentId,
-    observedPublicShareLink,
-    config.mode,
-    route,
-    workspaceContextState.failure,
-  ]);
+  // 身份由钉钉门槛（DingTalkLoginGate）负责：这里不再因 AMR 云身份未登录
+  // 把用户弹回引导页，否则钉钉登录完成后会被立刻重定向回欢迎页。
 
   // Bootstrap — detect daemon, then fan out independent fetches so each
   // entry-view tab can render the moment its own data lands. Earlier this
@@ -3330,6 +3290,15 @@ function AppInner() {
     },
     [],
   );
+
+  // 本地版默认用 opencode：配置里还留着 amr（或没选）时，等本机 opencode 探测到就切过去。
+  useEffect(() => {
+    if (!daemonConfigLoaded || agentsLoading) return;
+    if (config.mode !== 'daemon') return;
+    if (config.agentId && config.agentId !== 'amr') return;
+    if (!agents.some((agent) => agent.id === 'opencode' && agent.available)) return;
+    handleAgentChange('opencode');
+  }, [agents, agentsLoading, config.agentId, config.mode, daemonConfigLoaded, handleAgentChange]);
 
   // OPEND-3205: this action changes the runtime in the current project. Do not
   // optimistically acknowledge a daemon write or arm a Settings-return retry.
@@ -6314,13 +6283,6 @@ function AppInner() {
             workspaceQuotaStatus={amrLoginStatus}
             onOpenSettings={openSettings}
             onSignedOut={handleActiveCloudSignOut}
-            updaterSlot={
-              <UpdaterPopup
-                allowSilentUpdates={config.allowSilentUpdates}
-                silentUpdatePreferenceReady={daemonAppConfigReady}
-                onAllowSilentUpdatesChange={handleSilentUpdatePreferenceChange}
-              />
-            }
             workspaceContextOverride={
               activeProject?.workspaceId
                 ? activeProjectWorkspaceContext
@@ -6356,24 +6318,9 @@ function AppInner() {
           dockLine
         />
       )}
-      {/* Every placement these hosts may render is a home placement
-          (`opend.home.*`), so the home view is where they belong: not over a
-          project workbench, not over another entry tab, and — since account
-          restoration can finish while login is still up — not over onboarding. */}
-      {route.kind === 'home' && route.view === 'home' && (
-        <>
-          <TestCampaignModal
-            authenticated={isAmrSessionAuthenticated(amrLoginStatus)}
-            sessionSubject={amrLoginStatus?.user?.id ?? null}
-          />
-          <ProductionCampaignModal
-            authenticated={isAmrSessionAuthenticated(amrLoginStatus)}
-            sessionSubject={amrLoginStatus?.user?.id ?? null}
-          />
-        </>
-      )}
+      {/* oneDesign：不接入上游 AMR 的运营投放（礼物角标 / 套餐弹窗 / 远程
+          touchpoint）。挂载点整体不渲染，避免服务端下发的活动再次出现在首页。 */}
       <TooltipLayer />
-      <UpdateDialog />
       <AmrArtifactUpgradeGate
         cloudModelSelected={config.mode === 'daemon' && config.agentId === 'amr'}
         homeVisible={route.kind === 'home' && route.view === 'home'}

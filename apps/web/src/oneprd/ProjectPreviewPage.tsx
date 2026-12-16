@@ -278,18 +278,19 @@ function FlowPreview({ prd, title }: { prd: ProjectPrd; title: string }) {
   );
 }
 
+// The shared page runs this component from embedded data: it cannot use the
+// query string, so the share bootstrap hands its params over a global.
+const shareParams = () => (window as { __ONEPRD_SHARE_PARAMS__?: Record<string, string> }).__ONEPRD_SHARE_PARAMS__;
+const readParam = (key: string) => new URLSearchParams(window.location.search).get(key) ?? shareParams()?.[key] ?? null;
+
 export function ProjectPreviewPage() {
-  const [projectId] = useState(
-    () => new URLSearchParams(window.location.search).get('projectId') ?? '',
-  );
-  const [requestedPage] = useState(
-    () => new URLSearchParams(window.location.search).get('page') ?? null,
-  );
-  const [docId, setDocId] = useState(() => new URLSearchParams(window.location.search).get('document'));
+  const [projectId] = useState(() => readParam('projectId') ?? '');
+  const [requestedPage] = useState(() => readParam('page'));
+  const [docId, setDocId] = useState(() => readParam('document'));
   const projectDoc = docId === 'prd:project';
   const [payload, setPayload] = useState<PreviewPayload | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [canvas, setCanvas] = useState(() => new URLSearchParams(window.location.search).get('view'));
+  const [canvas, setCanvas] = useState(() => readParam('view'));
   const canvasOpen = canvas === 'canvas';
   const live = canvas === 'canvas2';
   const [draft, setDraft] = useState<ProjectDraft>();

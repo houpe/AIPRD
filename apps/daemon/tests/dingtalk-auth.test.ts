@@ -136,6 +136,28 @@ describe('dingtalk auth routes', () => {
     expect(((await status.json()) as { loggedIn: boolean }).loggedIn).toBe(true);
   });
 
+  it('clears the local session on logout', async () => {
+    const startRes = await postJson(`${harness.baseUrl}/api/auth/dingtalk/start`, {});
+    const state = new URL(((await startRes.json()) as { url: string }).url).searchParams.get('state')!;
+    harness.setRemote(() =>
+      new Response(
+        JSON.stringify({
+          user: { sub: 'union-1', nick: '小明', avatarUrl: 'https://example.com/avatar.png' },
+          expiresAt: 1_700_000_000_000 + 30 * 24 * 3600 * 1000,
+        }),
+        { status: 200 },
+      ),
+    );
+    await postJson(`${harness.baseUrl}/api/auth/dingtalk/complete`, { token: GOOD_TOKEN, state });
+
+    const logout = await postJson(`${harness.baseUrl}/api/auth/dingtalk/logout`, {});
+    expect(logout.status).toBe(200);
+    expect(await logout.json()).toEqual({ loggedIn: false });
+
+    const status = await fetch(`${harness.baseUrl}/api/auth/dingtalk/status`);
+    expect(await status.json()).toEqual({ loggedIn: false });
+  });
+
   it('clears the local session when the auth server rejects a re-verification', async () => {
     const startRes = await postJson(`${harness.baseUrl}/api/auth/dingtalk/start`, {});
     const state = new URL(((await startRes.json()) as { url: string }).url).searchParams.get('state')!;

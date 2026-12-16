@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowUp, ChevronDown, ChevronUp, MessageSquarePlus, X } from 'lucide-react';
-import type { StudioRule } from '@open-design/contracts/studio';
+import type { ProjectPrd, StudioRule } from '@open-design/contracts/studio';
 import { useI18n } from '../i18n';
 import { renderMarkdown } from '../runtime/markdown';
 import type { OneprdBridgeMessage, OneprdRect } from './bridge';
 import { oneprdEditorText } from './editor-i18n';
+import { buildElementEditPrompt } from './flow-model';
 
 export const categories = ['interaction', 'business', 'exception', 'question'] as const;
 export function categoryNames(zh: boolean) {
@@ -33,13 +34,15 @@ function notePosition({ rect, stage }: NotePosition, height = 300) {
 
 export type EditTarget = Extract<OneprdBridgeMessage, { type: 'edit' }>;
 
-export function AiNote({ target, path, rect, stage, onSubmit, onStage, onClose, copyOnly }: NotePosition & {
+export function AiNote({ target, path, prd, rect, stage, onSubmit, onStage, onClose, onDismiss, copyOnly }: NotePosition & {
   target: EditTarget | null;
+  prd?: ProjectPrd | null;
   copyOnly?: boolean;
   path: string;
-  onStage: (item: { note: string; prompt: string; path: string }) => void;
-  onSubmit: (prompt: string, draft: boolean) => Promise<boolean>;
+  onStage: (item: { note: string; prompt: string; path: string; anchor?: string; rect?: OneprdRect }) => void;
+  onSubmit: (prompt: string, draft: boolean, note?: string) => Promise<boolean>;
   onClose: () => void;
+  onDismiss?: () => void;
 }) {
   const { locale, t } = useI18n();
   const zh = locale.startsWith('zh');
@@ -50,17 +53,15 @@ export function AiNote({ target, path, rect, stage, onSubmit, onStage, onClose, 
   const valid = !busy && !!note.trim();
   async function submit(draft: boolean, stageOnly = false) {
     if (!valid) return;
-    const prompt = [
-      note.trim(), '',
-      (zh ? '文件' : 'File') + ': ' + path,
-      ...(target ? ['CSS: ' + target.anchor.slice(1),
-      target.truncated ? (zh ? '元素 HTML（已截断）' : 'Element HTML (truncated)') : 'HTML',
-      '```html', target.html, '```'] : []),
-    ].join('\n');
-    if (stageOnly) return onStage({ path, note: note.trim(), prompt });
+    const prompt = buildElementEditPrompt({
+      note: note.trim(), path, target: target ?? undefined, prd, zh,
+    });
+    if (stageOnly) return onStage({
+      path, note: note.trim(), prompt, anchor: target?.anchor, rect: target?.rect,
+    });
     setBusy(true);
     setFailed(false);
-    const accepted = await onSubmit(prompt, draft).catch(() => false);
+    const accepted = await onSubmit(prompt, draft, note.trim()).catch(() => false);
     setBusy(false);
     if (accepted) onClose();
     else setFailed(true);
@@ -73,7 +74,7 @@ export function AiNote({ target, path, rect, stage, onSubmit, onStage, onClose, 
       if (event.nativeEvent.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape' && !busy) {
         event.stopPropagation();
-        onClose();
+        (onDismiss ?? onClose)();
       }
     }}>
     {!target && <strong>{zh ? '问 Agent' : 'Ask Agent'} · {path}</strong>}
@@ -89,7 +90,7 @@ export function AiNote({ target, path, rect, stage, onSubmit, onStage, onClose, 
       value={note} disabled={busy} onChange={event => setNote(event.target.value)} />
     {failed && <span role="alert">{t('chat.annotationFailed')}</span>}
     <footer>
-      <button type="button" className="oneprd-icon" disabled={busy} aria-label={closeLabel} title={closeLabel + ' (Esc)'} onClick={onClose}><X size={15} /></button>
+      <button type="button" className="oneprd-icon" disabled={busy} aria-label={closeLabel} title={closeLabel + ' (Esc)'} onClick={onDismiss ?? onClose}><X size={15} /></button>
       {!copyOnly && <button type="button" className="oneprd-link" disabled={!valid} onClick={() => void submit(false, true)}>{zh ? '暂存' : 'Queue'} ⇧↵</button>}
       {!copyOnly && <button type="button" className="oneprd-icon" disabled={!valid} title={t('chat.annotationAddToInput')} aria-label={t('chat.annotationAddToInput')} onClick={() => void submit(true)}><MessageSquarePlus size={15} /></button>}
       <button type="button" className="oneprd-button oneprd-button--primary" aria-label={sendLabel} title={sendLabel + ' (Enter)'} disabled={!valid} onClick={() => void submit(false)}>{copyOnly ? sendLabel : <ArrowUp size={15} />}</button>

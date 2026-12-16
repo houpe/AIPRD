@@ -20,7 +20,7 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
   projectName?: string;
   onBack?: () => void;
   onReload?: () => void;
-  children: (path: string, locate: (target: Target) => void) => ReactNode;
+  children: (path: string, locate: (target: Target) => void, openNav?: () => void) => ReactNode;
 }) {
   const { locale } = useI18n();
   const zh = locale.startsWith('zh');
@@ -63,6 +63,7 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
     ? { path: choice.page, title: selected?.title || selectedArticle?.title || choice.page }
     : null;
   const directory = zh ? '文档目录' : 'Documents';
+  const openNav = nav ? undefined : () => setNav(true);
   return <div className="oneprd-book">
     {nav && <nav className="pv-tree" aria-label={directory}>
       <div className="oneprd-doc-nav-head">
@@ -110,12 +111,7 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
       </div>
     </nav>}
     <div className="oneprd-reading">
-      {!nav && <div className="oneprd-doc-reopen">
-        <button type="button" className="oneprd-button" onClick={() => setNav(true)}>
-          <Icon name="panel-left" size={16} />{directory}
-        </button>
-      </div>}
-      {activeBasic ? children('', locate) : null}
+      {activeBasic ? children('', locate, openNav) : null}
       {choice.kind === 'page' && linked.loading ? <p role="status">{zh ? '正在加载页面文档…' : 'Loading page notes…'}</p> : null}
       {choice.kind === 'page' && !linked.loading && chosen ? <LinkedDoc
         key={chosen.path + (orphan ? ':orphan' : '')}
@@ -128,6 +124,8 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
         projectName={projectName}
         onBack={onBack}
         onReload={onReload}
+        onOpenNav={openNav}
+        onSwitchPage={next => { if (next !== chosen.path) void choose({ kind: 'page', page: next }); }}
         onSend={onSend}
         onRelink={page => setChoice({ kind: 'page', page })}
         onRemoved={() => setChoice({ kind: 'basic' })}

@@ -9,7 +9,7 @@ import type { AutosaveNotice } from './useAutosave';
 import './LinkedDoc.css';
 
 export function BasicDoc({ projectId, draft, editable, preview = false, status, notice,
-  projectName, onBack, onReload, onSend, onChange, loadStatus }: {
+  projectName, onBack, onReload, onOpenNav, onSend, onChange, loadStatus }: {
   projectId: string;
   draft?: ProjectDraft;
   editable: boolean;
@@ -19,6 +19,7 @@ export function BasicDoc({ projectId, draft, editable, preview = false, status, 
   projectName?: string;
   onBack?: () => void;
   onReload?: () => void;
+  onOpenNav?: () => void;
   onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
   onChange?: (draft: ProjectDraft) => void;
   loadStatus?: string;
@@ -49,6 +50,8 @@ export function BasicDoc({ projectId, draft, editable, preview = false, status, 
   return <section className={preview ? 'linked-doc basic-doc basic-doc--preview' : 'linked-doc basic-doc'} aria-label="基础信息">
     {!preview && <header className="doc-head">
       <div className="doc-head__lead">
+        {onOpenNav && <button type="button" className="oneprd-icon od-tooltip" aria-label="文档目录" title="文档目录"
+          data-tooltip="文档目录" data-tooltip-placement="bottom" onClick={onOpenNav}><Icon name="panel-left" size={16} /></button>}
         {onBack && <button type="button" className="oneprd-icon od-tooltip" aria-label="返回" title="返回"
           data-tooltip="返回" data-tooltip-placement="bottom" onClick={onBack}><Icon name="arrow-left" size={15} /></button>}
         {projectName && <span className="doc-head__crumb" title={projectName + ' · PRD 文档'}>{projectName} · PRD 文档</span>}

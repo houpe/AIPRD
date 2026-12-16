@@ -71,6 +71,8 @@ import { apiProtocolLabel } from '../utils/apiProtocol';
 import { isVisibleLocalCliAgent } from '../utils/visibleAgents';
 import { AgentIcon } from './AgentIcon';
 import { Icon } from './Icon';
+import { ModelBrandIcon } from './ModelBrandIcon';
+import { ModelCatalogBrowser, shouldUseModelRail } from './ModelCatalogBrowser';
 import { modelProviderIconSrc } from './modelProviderIcon';
 import { PlanBadge } from './PlanBadge';
 import {
@@ -813,6 +815,8 @@ export function InlineModelSwitcher({
       })),
     [currentAgent, inlineAgentModelOptions],
   );
+  const compactUseRail =
+    compact && shouldUseModelRail(inlineAgentModelOptions);
 
   // The compact list caps at six visible rows and scrolls, so a longer catalog
   // used to open on row one with the model actually in effect below the fold —
@@ -1225,12 +1229,14 @@ export function InlineModelSwitcher({
                 then the BYOK link glyph) when the vendor has no mark. */}
             <span className="inline-switcher__chip-icon" aria-hidden="true">
               {chipModelIconSrc ? (
-                <img
+                <ModelBrandIcon
+                  modelId={
+                    config.mode === 'daemon'
+                      ? currentModelId
+                      : config.model.trim() || null
+                  }
+                  size={18}
                   className="inline-switcher__chip-model-logo"
-                  src={chipModelIconSrc}
-                  alt=""
-                  width={18}
-                  height={18}
                 />
               ) : config.mode === 'daemon' && currentAgent ? (
                 <AgentIcon id={currentAgent.id} size={18} />
@@ -1278,7 +1284,7 @@ export function InlineModelSwitcher({
       {open ? (
         <div
           ref={popoverRef}
-          className={`inline-switcher__popover${popoverPlacement?.up ? ' inline-switcher__popover--up' : ''}`}
+          className={`inline-switcher__popover${popoverPlacement?.up ? ' inline-switcher__popover--up' : ''}${compactUseRail ? ' inline-switcher__popover--rail' : ''}`}
           role="menu"
           data-testid="inline-model-switcher-popover"
           style={popoverPlacement ? { maxHeight: `${popoverPlacement.maxHeight}px`, overflowY: 'auto' } : undefined}
@@ -1455,6 +1461,43 @@ export function InlineModelSwitcher({
             // the execution settings entry below.
             <div className="inline-switcher__row">
               {currentAgent && compactModelRows.length > 0 ? (
+                compactUseRail ? (
+                  <ModelCatalogBrowser
+                    models={inlineAgentModelOptions}
+                    value={currentModelId ?? ''}
+                    agentId={currentAgent.id}
+                    searchPlaceholder={t('designs.searchPlaceholder')}
+                    emptyLabel={t('homeHero.footer.noMatches')}
+                    searchTestId="inline-model-switcher-model-search"
+                    listTestId="inline-model-switcher-compact-model-list"
+                    companyTestIdPrefix="inline-model-switcher-company-"
+                    rowTestId={(m) => `inline-model-switcher-compact-model-${m.id}`}
+                    lockTestId={(m) => `inline-model-switcher-compact-model-lock-${m.id}`}
+                    isLocked={(m) => !agentModelIsSelectable(currentAgent, m.id)}
+                    lockedTitle={() => t('settings.amrModelUpgradeHint')}
+                    onSelect={(m) => {
+                      if (!applyAgentModel(m.id)) {
+                        if (amrCanUpgrade || campaignNeedsUpgrade) {
+                          openAmrModelUpgrade();
+                        }
+                        return;
+                      }
+                      trackExecutionSettingsPopoverClick(analytics.track, {
+                        page_name: 'home',
+                        area: 'execution_settings_popover',
+                        element: 'model_dropdown',
+                        execution_mode: 'local_cli',
+                        model_id: modelIdForTracking(m.id),
+                      });
+                      setOpen(false);
+                    }}
+                    onLockedSelect={(m) => {
+                      if (!applyAgentModel(m.id) && (amrCanUpgrade || campaignNeedsUpgrade)) {
+                        openAmrModelUpgrade();
+                      }
+                    }}
+                  />
+                ) : (
                 <div
                   className="inline-switcher__agent-grid"
                   role="radiogroup"
@@ -1510,19 +1553,11 @@ export function InlineModelSwitcher({
                             className="inline-switcher__agent-logo"
                             aria-hidden="true"
                           >
-                            {(() => {
-                              const src = modelProviderIconSrc(m.id);
-                              return src ? (
-                                <img
-                                  src={src}
-                                  alt=""
-                                  width={16}
-                                  height={16}
-                                />
-                              ) : (
-                                <AgentIcon id={currentAgent.id} size={16} />
-                              );
-                            })()}
+                            {modelProviderIconSrc(m.id) ? (
+                              <ModelBrandIcon modelId={m.id} size={16} />
+                            ) : (
+                              <AgentIcon id={currentAgent.id} size={16} />
+                            )}
                           </span>
                           <span className="inline-switcher__agent-name">
                             {modelVersionLabel(m.id, m.label)}
@@ -1541,6 +1576,7 @@ export function InlineModelSwitcher({
                     );
                   })}
                 </div>
+                )
               ) : (
                 <span className="inline-switcher__hint">
                   {t('inlineSwitcher.openSettingsForModel')}

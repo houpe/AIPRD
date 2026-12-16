@@ -15,7 +15,12 @@ function jsonResponse(status: number, body: unknown): Response {
 }
 
 describe("findDeeplinkArg", () => {
-  it("finds the opendesign url in an argv list", () => {
+  it("finds the onedesign url in an argv list", () => {
+    const current = VALID.replace("opendesign://", "onedesign://");
+    expect(findDeeplinkArg(["/path/to/app", current])).toBe(current);
+  });
+
+  it("still finds the legacy opendesign url", () => {
     expect(findDeeplinkArg(["/path/to/app", VALID])).toBe(VALID);
     expect(findDeeplinkArg(["/path/to/app", "--some-flag"])).toBeNull();
   });

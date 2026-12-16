@@ -174,6 +174,10 @@ export function resolveToolDevConfig(options: ToolDevOptions = {}): ToolDevConfi
       desktop: {
         ...desktop,
         get electronBinaryPath() {
+          // oneDesign：允许用独立注册了 onedesign:// scheme 的 app bundle 启动开发态桌面端，
+          // 例如 ~/Applications/oneDesign Dev.app/Contents/MacOS/oneDesign Dev。
+          const override = process.env.OD_DESKTOP_BINARY;
+          if (override) return override;
           if (cachedElectronBinaryPath == null) cachedElectronBinaryPath = resolveElectronBinaryPath(WORKSPACE_ROOT);
           return cachedElectronBinaryPath;
         },

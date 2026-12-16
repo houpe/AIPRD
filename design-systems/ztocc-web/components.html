@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>中通冷链 · 官网组件示例</title>
+    <meta name="description" content="中通冷链官网组件示例：品牌导航、主视觉、产品与行业区块、咨询表单与页脚" />
+    <style>
+      :root {
+        --bg: #FFFFFF;
+        --surface: #FFFFFF;
+        --surface-warm: #F3F9FE;
+        --fg: #303133;
+        --fg-2: rgba(0, 0, 0, 0.8);
+        --muted: #909399;
+        --meta: var(--muted);
+        --border: #DCDFE6;
+        --border-soft: #EBEEF5;
+        --font-display: "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+        --font-body: "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --accent: #00BEBE;
+        --accent-on: #FFFFFF;
+        --accent-hover: #4ED5CC;
+        --accent-active: #00BEBE;
+        --success: #00B90B;
+        --warn: #FF7300;
+        --danger: #F00000;
+        --text-xs: 12px;
+        --text-sm: 12px;
+        --text-base: 14px;
+        --text-lg: 16px;
+        --text-xl: 18px;
+        --text-2xl: 20px;
+        --text-3xl: 24px;
+        --text-4xl: 30px;
+        --leading-body: 1.5714;
+        --leading-tight: 1.25;
+        --tracking-display: 0;
+        --space-1: 4px;
+        --space-2: 8px;
+        --space-3: 12px;
+        --space-4: 16px;
+        --space-5: 20px;
+        --space-6: 24px;
+        --space-8: 32px;
+        --space-12: 40px;
+        --section-y-desktop: 64px;
+        --section-y-tablet: 48px;
+        --section-y-phone: 32px;
+        --radius-sm: 4px;
+        --radius-md: 4px;
+        --radius-lg: 8px;
+        --radius-pill: 9999px;
+        --elev-flat: none;
+        --elev-ring: 0 0 0 1px var(--border-soft);
+        --elev-raised: none;
+        --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+        --motion-fast: 150ms;
+        --motion-base: 300ms;
+        --ease-standard: cubic-bezier(0.645, 0.045, 0.355, 1);
+        --container-max: 1200px;
+        --container-gutter-desktop: 24px;
+        --container-gutter-tablet: 16px;
+        --container-gutter-phone: 12px;
+      }
+
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body { margin: 0; }
+      body { background: var(--bg); color: var(--fg-2); font-family: var(--font-body); font-size: var(--text-base); line-height: var(--leading-body); }
+      h1, h2, h3, p { margin: 0; }
+      h1, h2, h3 { font-family: var(--font-display); color: var(--fg); line-height: var(--leading-tight); }
+      img { display: block; }
+      button, input { font: inherit; }
+      button { cursor: pointer; }
+
+      .container { width: min(100% - (2 * var(--container-gutter-phone)), var(--container-max)); margin-inline: auto; }
+      @media (min-width: 768px) { .container { width: min(100% - (2 * var(--container-gutter-tablet)), var(--container-max)); } }
+      @media (min-width: 1200px) { .container { width: min(100% - (2 * var(--container-gutter-desktop)), var(--container-max)); } }
+
+      .site-header { height: 68px; background: var(--accent); color: var(--accent-on); }
+      .header-inner { display: flex; align-items: center; height: 100%; gap: var(--space-6); }
+      .brand img { width: 180px; height: 40px; object-fit: contain; }
+      .site-nav { flex: 1; display: flex; align-items: center; gap: var(--space-6); }
+      .nav-link { color: var(--accent-on); text-decoration: none; font-size: var(--text-base); font-weight: 500; padding: var(--space-2) 0; border-bottom: 2px solid transparent; transition: border-color var(--motion-fast) ease; }
+      .nav-link:hover, .nav-link.active { border-bottom-color: var(--accent-on); }
+      .nav-link:focus-visible, .btn:focus-visible, .input:focus-visible, a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+      .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); height: var(--space-12); padding: var(--space-2) 15px; /* official */ border: 1px solid transparent; border-radius: var(--radius-sm); font-size: var(--text-base); line-height: var(--leading-tight); text-decoration: none; white-space: nowrap; transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease, border-color var(--motion-fast) ease; }
+      .btn-primary { background: var(--accent); color: var(--accent-on); }
+      .btn-primary:hover { background: var(--accent-hover); }
+      .btn-primary:active { background: var(--accent-active); }
+      .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--fg-2); }
+      .btn-secondary:hover { border-color: var(--accent); color: var(--accent); background: var(--surface-warm); }
+      .btn-light { background: var(--accent-on); color: var(--accent); }
+      .btn-light:hover { background: var(--surface-warm); }
+
+      .hero { padding-block: var(--section-y-phone); background: var(--bg); border-bottom: 1px solid var(--border-soft); }
+      @media (min-width: 768px) { .hero { padding-block: var(--section-y-tablet); } }
+      @media (min-width: 1200px) { .hero { padding-block: var(--section-y-desktop); } }
+      .hero-grid { display: grid; gap: var(--space-8); align-items: center; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+      .eyebrow { color: var(--accent); font-size: var(--text-sm); font-weight: 600; }
+      .hero h1 { margin-top: var(--space-2); font-size: var(--text-4xl); font-weight: 700; --type-tracking: var(--tracking-display); }
+      .lead { margin-top: var(--space-4); color: var(--fg-2); font-size: var(--text-lg); }
+      .hero-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-6); }
+      .hero-panel { display: grid; gap: var(--space-4); padding: var(--space-6); border-radius: var(--radius-lg); background: #00263C; color: var(--accent-on); box-shadow: var(--elev-ring); }
+      .hero-panel h2 { color: var(--accent-on); font-size: var(--text-xl); font-weight: 600; }
+      .feature-list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+      .feature-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); background: color-mix(in srgb, var(--accent-on) 8%, transparent); }
+      .feature-item strong { display: block; font-size: var(--text-base); font-weight: 600; }
+      .feature-item span { color: color-mix(in srgb, var(--accent-on) 72%, transparent); font-size: var(--text-xs); }
+      .icon { flex: none; fill: currentColor; vertical-align: middle; }
+
+      .section { padding-block: var(--section-y-phone); border-bottom: 1px solid var(--border-soft); }
+      .section-alt { background: var(--surface-warm); }
+      @media (min-width: 768px) { .section { padding-block: var(--section-y-tablet); } }
+      @media (min-width: 1200px) { .section { padding-block: var(--section-y-desktop); } }
+      .section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-6); }
+      .section-head h2 { font-size: var(--text-2xl); font-weight: 600; line-height: var(--leading-body); }
+      .section-head p { color: var(--muted); font-size: var(--text-base); }
+      .card-grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+
+      .card { display: grid; gap: var(--space-3); padding: var(--space-5); border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--surface); transition: border-color var(--motion-fast) ease, box-shadow var(--motion-base) var(--ease-standard); }
+      .card:hover { border-color: var(--accent-hover); }
+      .feature-icon { display: grid; place-items: center; width: var(--space-12); height: var(--space-12); border-radius: var(--radius-md); background: var(--surface-warm); color: var(--accent); }
+      .card h3 { font-size: var(--text-xl); font-weight: 600; }
+      .card p { color: var(--fg-2); font-size: var(--text-base); }
+      .product-code { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--meta); }
+      .tag { display: inline-flex; align-items: center; height: var(--space-6); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--surface-warm); color: var(--accent); font-size: var(--text-xs); box-shadow: var(--elev-raised); }
+      .tag-success { background: color-mix(in srgb, var(--success) 12%, var(--surface)); color: var(--success); }
+      .tag-warn { background: color-mix(in srgb, var(--warn) 12%, var(--surface)); color: var(--warn); }
+      .tag-danger { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); color: var(--danger); }
+      .link-action { color: var(--accent); text-decoration: none; font-size: var(--text-base); transition: color var(--motion-fast) ease; }
+      .link-action:hover { color: var(--accent-hover); }
+
+      .cta { padding-block: var(--section-y-phone); background: #00263C; color: var(--accent-on); }
+      @media (min-width: 768px) { .cta { padding-block: var(--section-y-tablet); } }
+      @media (min-width: 1200px) { .cta { padding-block: var(--section-y-desktop); } }
+      .cta-grid { display: grid; gap: var(--space-6); align-items: center; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+      .cta h2 { color: var(--accent-on); font-size: var(--text-3xl); font-weight: 600; }
+      .cta p { margin-top: var(--space-2); color: color-mix(in srgb, var(--accent-on) 76%, transparent); }
+      .contact-form { display: grid; gap: var(--space-3); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); color: var(--fg-2); box-shadow: var(--elev-flat); }
+      .field { display: grid; gap: var(--space-1); }
+      .field-label { color: var(--fg); font-size: var(--text-base); }
+      .input { width: 100%; height: var(--space-12); padding: var(--space-2) 15px; /* official */ border: 0; border-radius: var(--radius-sm); background: var(--surface); color: var(--fg-2); font-size: var(--text-base); box-shadow: 0 0 0 1px var(--border) inset; transition: box-shadow 200ms var(--ease-standard); }
+      .input::placeholder { color: var(--muted); }
+      .input:focus { outline: none; box-shadow: 0 0 0 1px var(--accent) inset; }
+      .field-error { color: var(--danger); font-size: var(--text-xs); }
+      .form-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+
+      .site-footer { background: #00263C; color: var(--accent-on); padding-block: var(--space-8) var(--space-6); }
+      .footer-grid { display: grid; gap: var(--space-6); grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+      .footer-brand { display: grid; gap: var(--space-3); }
+      .footer-brand img { width: 180px; height: 40px; object-fit: contain; }
+      .footer-brand p { color: color-mix(in srgb, var(--accent-on) 70%, transparent); font-size: var(--text-sm); }
+      .footer-col h3 { color: var(--accent-on); font-size: var(--text-base); font-weight: 600; margin-bottom: var(--space-3); }
+      .footer-col ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+      .footer-col a { color: color-mix(in srgb, var(--accent-on) 76%, transparent); text-decoration: none; font-size: var(--text-sm); transition: color var(--motion-fast) ease; }
+      .footer-col a:hover { color: var(--accent-hover); }
+      .footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid color-mix(in srgb, var(--accent-on) 18%, transparent); color: color-mix(in srgb, var(--accent-on) 64%, transparent); font-size: var(--text-xs); }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#home" aria-label="中通冷链官网首页">
+          <img src="assets/brand/ztocc-logo.png" width="180" height="40" alt="中通冷链" />
+        </a>
+        <nav class="site-nav" aria-label="主导航">
+          <a class="nav-link active" href="#home">首页</a>
+          <a class="nav-link" href="#product">产品服务</a>
+          <a class="nav-link" href="#industry">行业方案</a>
+          <a class="nav-link" href="#about">关于我们</a>
+          <a class="nav-link" href="#contact">联系我们</a>
+        </nav>
+        <a class="btn btn-light" href="#contact">预约咨询</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" id="home" aria-label="主视觉">
+        <div class="container hero-grid">
+          <div>
+            <p class="eyebrow">中通冷链 · 全链路温控物流</p>
+            <h1>冷链运输全程温控<br />仓干配一体服务</h1>
+            <p class="lead">面向生鲜、医药、餐饮与商超的冷链物流服务，连接产地、仓储与门店</p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="#product">查看产品</a>
+              <a class="btn btn-secondary" href="#contact">预约咨询</a>
+            </div>
+          </div>
+          <aside class="hero-panel" aria-label="核心能力">
+            <h2>核心能力</h2>
+            <ul class="feature-list">
+              <li class="feature-item">
+                <svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M192 96h448l192 192v640H192V96z m512 96v128h128l-128-128z"/></svg>
+                <div><strong>全程温控</strong><span>仓储与运输温度可视</span></div>
+              </li>
+              <li class="feature-item">
+                <svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M128 192h768v160H128V192z m0 240h352v400H128V432z m432 0h336v400H560V432z"/></svg>
+                <div><strong>仓干配一体</strong><span>仓储干线配送协同</span></div>
+              </li>
+              <li class="feature-item">
+                <svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M512 96l384 192v448L512 928 128 736V288L512 96z m0 96L224 320v384l288 144 288-144V320L512 192z"/></svg>
+                <div><strong>网络覆盖</strong><span>直营仓与加盟仓协同</span></div>
+              </li>
+            </ul>
+          </aside>
+        </div>
+      </section>
+
+      <section class="section" id="product" aria-label="产品服务">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>产品服务</h2>
+              <p>面向不同货主需求的冷链产品矩阵</p>
+            </div>
+            <a class="link-action" href="#contact">了解方案</a>
+          </div>
+          <div class="card-grid">
+            <article class="card">
+              <span class="feature-icon"><svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M192 96h448l192 192v640H192V96z m512 96v128h128l-128-128z"/></svg></span>
+              <span class="product-code">产品 01</span>
+              <h3>鲸确达</h3>
+              <p>精准时效的冷链运输服务，覆盖干线运输与落地配送</p>
+              <span class="tag tag-success">时效稳定</span>
+            </article>
+            <article class="card">
+              <span class="feature-icon"><svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M128 192h768v160H128V192z m0 240h352v400H128V432z m432 0h336v400H560V432z"/></svg></span>
+              <span class="product-code">产品 02</span>
+              <h3>鲸速达</h3>
+              <p>面向高时效场景的冷链快运，减少中转停留</p>
+              <span class="tag">快速直达</span>
+            </article>
+            <article class="card">
+              <span class="feature-icon"><svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M512 96l384 192v448L512 928 128 736V288L512 96z m0 96L224 320v384l288 144 288-144V320L512 192z"/></svg></span>
+              <span class="product-code">产品 03</span>
+              <h3>鲸惠达</h3>
+              <p>高性价比的冷链零担与整车服务，灵活匹配货量</p>
+              <span class="tag">成本可控</span>
+            </article>
+            <article class="card">
+              <span class="feature-icon"><svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M160 192h704v640H160V192z m64 64v512h576V256H224z"/></svg></span>
+              <span class="product-code">产品 04</span>
+              <h3>鲸小包</h3>
+              <p>面向小件与样品寄递的冷链小包服务</p>
+              <span class="tag tag-warn">一件起发</span>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt" id="industry" aria-label="行业方案">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2>行业方案</h2>
+              <p>按行业温度与时效要求定制的冷链方案</p>
+            </div>
+          </div>
+          <div class="card-grid">
+            <article class="card">
+              <h3>生鲜配送</h3>
+              <p>产地预冷、冷链干线到门店配送的全程保鲜方案</p>
+            </article>
+            <article class="card">
+              <h3>医药冷链</h3>
+              <p>面向药品与医疗器械的温控运输与仓储方案</p>
+            </article>
+            <article class="card">
+              <h3>连锁餐饮</h3>
+              <p>中央厨房到门店的定温配送与分仓覆盖方案</p>
+            </article>
+            <article class="card">
+              <h3>商超零售</h3>
+              <p>面向商超与生鲜门店的多温区配送方案</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta" id="contact" aria-label="预约咨询">
+        <div class="container cta-grid">
+          <div>
+            <h2>预约冷链顾问</h2>
+            <p>留下联系方式，获取产品与行业方案说明</p>
+          </div>
+          <form class="contact-form">
+            <label class="field">
+              <span class="field-label">联系方式</span>
+              <input class="input" type="text" placeholder="请输入手机号" aria-invalid="true" aria-describedby="contact-error" />
+              <span class="field-error" id="contact-error">参数不能为空</span>
+            </label>
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">预约咨询</button>
+              <button class="btn btn-secondary" type="button">返回顶部</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <img src="assets/brand/ztocc-logo.png" width="180" height="40" alt="中通冷链" />
+            <p>中通冷链全链路温控物流服务</p>
+          </div>
+          <div class="footer-col">
+            <h3>产品服务</h3>
+            <ul>
+              <li><a href="#product">鲸确达</a></li>
+              <li><a href="#product">鲸速达</a></li>
+              <li><a href="#product">鲸惠达</a></li>
+              <li><a href="#product">鲸小包</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h3>行业方案</h3>
+            <ul>
+              <li><a href="#industry">生鲜配送</a></li>
+              <li><a href="#industry">医药冷链</a></li>
+              <li><a href="#industry">连锁餐饮</a></li>
+              <li><a href="#industry">商超零售</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h3>关于我们</h3>
+            <ul>
+              <li><a href="#about">企业介绍</a></li>
+              <li><a href="#contact">联系我们</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>中通冷链版权所有</span>
+          <span>全链路温控物流服务</span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

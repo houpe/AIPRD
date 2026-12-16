@@ -28,6 +28,7 @@ function stubStatus(loggedIn: boolean) {
 }
 
 it('renders the login screen when the daemon reports logged out', async () => {
+  vi.stubGlobal('location', { hostname: 'od.example.com' });
   stubStatus(false);
   render(<DingTalkLoginGate><div>workspace ready</div></DingTalkLoginGate>);
   await waitFor(() => {
@@ -37,6 +38,7 @@ it('renders the login screen when the daemon reports logged out', async () => {
 });
 
 it('renders the app immediately when already logged in', async () => {
+  vi.stubGlobal('location', { hostname: 'od.example.com' });
   stubStatus(true);
   render(<DingTalkLoginGate><div>workspace ready</div></DingTalkLoginGate>);
   await waitFor(() => {
@@ -44,8 +46,8 @@ it('renders the app immediately when already logged in', async () => {
   });
 });
 
-it('bypasses the gate in local development on localhost', async () => {
-  vi.stubEnv('NODE_ENV', 'development');
+it('bypasses the gate on localhost in any environment', async () => {
+  vi.stubEnv('NODE_ENV', 'production');
   const fetchSpy = vi.fn(async () => new Response('{}', { status: 404 }));
   vi.stubGlobal('fetch', fetchSpy as unknown as typeof fetch);
   render(<DingTalkLoginGate><div>workspace ready</div></DingTalkLoginGate>);

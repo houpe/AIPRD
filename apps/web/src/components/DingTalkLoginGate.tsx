@@ -5,15 +5,15 @@ import { openExternalTarget } from '../providers/registry';
 import styles from './DingTalkLoginGate.module.css';
 
 // 钉钉登录门槛：未登录时只显示登录卡片。登录走后端鉴权服务（onedesign.ztocc.work），
-// 浏览器完成钉钉 OAuth 后经 opendesign:// deeplink 把 token 交回本地 daemon，
+// 浏览器完成钉钉 OAuth 后经 onedesign:// deeplink 把 token 交回本地 daemon，
 // 这里轮询 /api/auth/dingtalk/status 直到登录态就绪。
 const POLL_INTERVAL_MS = 1500;
 
 type GateState = 'checking' | 'login' | 'ready';
 
-/** 本地开发环境（next dev + localhost）跳过钉钉登录门槛；生产构建仍强制登录。 */
+/** 本地地址（localhost / 127.0.0.1）无法完成钉钉回跳，跳过登录门槛。 */
 function shouldBypassLogin(): boolean {
-  if (process.env.NODE_ENV !== 'development' || typeof window === 'undefined') return false;
+  if (typeof window === 'undefined') return false;
   const host = window.location.hostname;
   return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
 }
@@ -68,12 +68,17 @@ export function DingTalkLoginGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (shouldBypassLogin()) return;
     let cancelled = false;
-    void readLoginStatus().then((loggedIn) => {
-      if (cancelled) return;
-      setGate(loggedIn === false ? 'login' : 'ready');
-    });
+    const syncGate = () => {
+      void readLoginStatus().then((loggedIn) => {
+        if (cancelled) return;
+        setGate(loggedIn === false ? 'login' : 'ready');
+      });
+    };
+    syncGate();
+    window.addEventListener('od:dingtalk-auth-changed', syncGate);
     return () => {
       cancelled = true;
+      window.removeEventListener('od:dingtalk-auth-changed', syncGate);
     };
   }, []);
 

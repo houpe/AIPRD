@@ -5,7 +5,7 @@
 // 发 context/sync，只收 proposal/refresh。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, LoaderCircle, MessageSquarePlus, MousePointer2, MousePointerBan, Undo2, X } from 'lucide-react';
+import { Check, LoaderCircle, MessageSquarePlus, MousePointerBan, Undo2, X } from 'lucide-react';
 import type { ProjectFileVersion, WorkspaceCollabContext } from '@open-design/contracts';
 import { PRD_CHAPTERS, PRD_EXTRAS, prdMarkdown, reviseRule, type PrdBase, type PrdChapter, type ProjectPrd, type StudioRule } from '@open-design/contracts/studio';
 import { prdWordFilename, prdWordHtml } from './prd-export';
@@ -27,7 +27,6 @@ import {
   type OneprdRect,
 } from './bridge';
 import {
-  addRuleAt,
   badgeLayout,
   emptyPrd,
   prdDirty,
@@ -40,10 +39,12 @@ import { buildSyncPrompt, changedRuleIds, ruleLinks } from './flow-model';
 import { workflowText } from './locale';
 import { DrawioEditor } from './DrawioEditor';
 import { AnnotationOverlay, RuleDock } from './AnnotationOverlay';
-import { EditQueue, useEditQueue } from './EditQueue';
+import { AiEditMarks } from './AiEditMarks';
+import { EditQueue, createEditItem, useEditQueue, useEditRun } from './EditQueue';
 import { AiNote, QuickNote, categories, categoryNames, type EditTarget } from './QuickNote';
 import type { OneprdTab } from './OneprdTabs';
 import { PrdDelivery } from './PrdDelivery';
+import { OneprdShareDialog } from './OneprdShareDialog';
 import { VersionChanges } from './VersionChanges';
 import { MarkdownToolbar } from './MarkdownToolbar';
 import './editor.css';
@@ -54,7 +55,6 @@ export interface OneprdEditorProps {
   path: string;
   /** 预览栈节点：角标挂进这里，iframe 也从这里取当前活动的那个。 */
   host: HTMLElement | null;
-  pickHost?: HTMLElement | null;
   actionsHost?: HTMLElement | null;
   flowTools?: HTMLElement | null;
   /** srcDoc 世代标识：换了文档就把旧位置作废。 */
@@ -75,8 +75,8 @@ export interface OneprdEditorProps {
   onFileSaved?: () => Promise<void> | void;
   /** 草稿有未保存修改时上抛，宿主据此在关标签/离开项目/刷新时拦截。 */
   onDirtyChange?: (dirty: boolean) => void;
-  onQuickEdit?: OneprdEditorProps['onElementEdit'];
   onElementEdit?: (prompt: string, draft: boolean) => Promise<boolean>;
+  runInFlight?: boolean;
 }
 
 type Tab = OneprdTab;
@@ -124,7 +124,6 @@ export function OneprdEditor({
   projectName,
   path,
   host,
-  pickHost,
   actionsHost = null,
   flowTools,
   reloadKey,
@@ -140,7 +139,7 @@ export function OneprdEditor({
   onFileSaved,
   onDirtyChange,
   onElementEdit,
-  onQuickEdit,
+  runInFlight = false,
 }: OneprdEditorProps) {
   const { locale } = useI18n();
   const text = oneprdEditorText(locale);
@@ -163,15 +162,15 @@ export function OneprdEditor({
   const [overlaySelected, setOverlaySelected] = useState<string | null>(null);
   const [quick, setQuick] = useState<StudioRule | null>(null);
   const [element, setElement] = useState<EditTarget | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const queue = useEditQueue();
+  useEditRun(queue, runInFlight);
   const editing = !!onElementEdit;
   const picking = editing ? !element : active && tab === 'rules' && pickTarget !== null;
   const selected = element?.anchor ?? (active && tab === 'rules' ? quick?.anchor : undefined);
   const annotating = active && tab === 'rules' && (pickTarget !== null || !!quick);
   useEffect(() => { onAnnotating?.(annotating); }, [annotating, onAnnotating]);
-  const allowQuick = !!onQuickEdit && active && tab === 'rules' && !annotating && !editing;
-  const shortcut = allowQuick && !element;
-  useEffect(() => { setElement(null); }, [queue.scope, path, editing, allowQuick]);
+  useEffect(() => { setElement(null); }, [queue.scope, path, editing]);
   const [filter, setFilter] = useState<StudioRule['category']>();
   const zh = locale.startsWith('zh');
   const [stage, setStage] = useState<{ width: number; height: number } | null>(null);
@@ -228,8 +227,12 @@ export function OneprdEditor({
     if (await flush()) onClose();
   };
   const anchors = useMemo(
-    () => [...new Set([...(draft?.rules ?? []).map(rule => rule.anchor.trim()), selected ?? ''].filter(Boolean))],
-    [draft, selected],
+    () => [...new Set([
+      ...(draft?.rules ?? []).map(rule => rule.anchor.trim()),
+      ...queue.items.filter(item => item.path === path).map(item => item.anchor ?? ''),
+      selected ?? '',
+    ].filter(Boolean))],
+    [draft, path, queue.items, selected],
   );
   const anchorKey = anchors.join('|');
 
@@ -386,29 +389,16 @@ export function OneprdEditor({
         setMessage({ tone: 'error', text: text.pickManual });
         return;
       }
-      if (target === '') {
-        const { rule } = addRuleAt(current, anchor);
-        if (!rule) {
-          setMessage({ tone: 'error', text: text.anchorTooLong });
-          return;
-        }
-        setMessage(null);
-        setOverlaySelected(null);
-        setQuick({ ...rule, category: filter ?? 'business' });
-        return;
-      } else {
-        const before = current.rules.find((item) => item.id === target);
-        const next = rebindRule(current, target, anchor);
-        if (next === current) {
-          if (before && before.anchor !== anchor) setMessage({ tone: 'error', text: text.anchorTooLong });
-          return;
-        }
-        setDraft(next);
-        setOverlaySelected(target);
+      const before = current.rules.find((item) => item.id === target);
+      const next = rebindRule(current, target, anchor);
+      if (next === current) {
+        if (before && before.anchor !== anchor) setMessage({ tone: 'error', text: text.anchorTooLong });
         return;
       }
+      setDraft(next);
+      setOverlaySelected(target);
     },
-    [path, text, filter],
+    [path, text],
   );
 
   useEffect(() => {
@@ -424,11 +414,11 @@ export function OneprdEditor({
       if (incoming.type === 'ready') {
         // 文档重载后新的脚本进程还没收到父侧的 probe/pick，这里补发一次。
         probeOneprd(frame.contentWindow, anchors);
-        setOneprdPicking(frame.contentWindow, picking, anchors, selected, editing, shortcut);
+        setOneprdPicking(frame.contentWindow, picking, anchors, selected, editing);
         return;
       }
       if (incoming.type === 'edit') {
-        if ((editing && picking) || shortcut) setElement(incoming);
+        if (editing && picking) setElement(incoming);
         return;
       }
       if (incoming.type === 'cancel') {
@@ -440,7 +430,7 @@ export function OneprdEditor({
     };
     window.addEventListener('message', listener);
     return () => window.removeEventListener('message', listener);
-  }, [activeFrame, handlePicked, anchors, picking, selected, editing, shortcut, onClose]);
+  }, [activeFrame, handlePicked, anchors, picking, selected, editing, onClose]);
 
   useEffect(() => {
     probeOneprd(activeFrame()?.contentWindow, anchors);
@@ -448,8 +438,8 @@ export function OneprdEditor({
   }, [active, activeFrame, anchorKey, host, reloadKey]);
 
   useEffect(() => {
-    setOneprdPicking(activeFrame()?.contentWindow, picking, anchors, selected, editing, shortcut);
-  }, [activeFrame, picking, anchorKey, selected, editing, shortcut, reloadKey]);
+    setOneprdPicking(activeFrame()?.contentWindow, picking, anchors, selected, editing);
+  }, [activeFrame, picking, anchorKey, selected, editing, reloadKey]);
 
   // 宿主量到的舞台尺寸给角标避边用；没量到（jsdom/首帧）按 Infinity，避免把角标算丢。
   useEffect(() => {
@@ -954,7 +944,16 @@ export function OneprdEditor({
             type="button"
             className="oneprd-button"
             data-testid="oneprd-doc-share"
-            onClick={() => setTab('history')}
+            onClick={() => {
+              // 先保存未落库的修改，再把当前页面最新保存版本上传到 AxureShare。
+              void (async () => {
+                if ((dirty || saving) && !await flush()) {
+                  setMessage({ tone: 'error', text: text.shareSaveFailed });
+                  return;
+                }
+                setShareOpen(true);
+              })();
+            }}
           >
             {text.docShare}
           </button>
@@ -1149,9 +1148,41 @@ export function OneprdEditor({
       ruleList
     );
 
-  const sendEdit = onElementEdit ?? (allowQuick ? onQuickEdit : undefined);
-  const pending = sendEdit && !element && host && queue.items.length > 0 &&
+  const marks = queue.items.flatMap(item => {
+    if (item.path !== path) return [];
+    const live = rects?.find(rect => !!item.anchor && rect.anchor === item.anchor);
+    const rect = live && live.visible && live.count === 1 ? live : item.rect;
+    return rect && rect.visible !== false && rect.width > 0 && rect.height > 0
+      && (rect.count === undefined || rect.count === 1)
+      ? [{ item, rect }]
+      : [];
+  });
+  const clearEdit = (id: string) => queue.update(current => {
+    const items = current.items.filter(item => item.id !== id);
+    return items.length === current.items.length ? current : { ...current, items };
+  });
+  const marksPortal = host && marks.length > 0
+    ? createPortal(<AiEditMarks marks={marks} bounds={stage} onClear={clearEdit} />, host)
+    : null;
+  const sendEdit = onElementEdit;
+  const pending = sendEdit && host && queue.items.length > 0 &&
     createPortal(<EditQueue key={queue.scope} queue={queue} send={sendEdit} />, host);
+  async function submitEdit(prompt: string, draft: boolean, note?: string) {
+    if (!sendEdit) return false;
+    const target = element;
+    const rect = rects?.find(item => !!target?.anchor && item.anchor === target.anchor && item.visible && item.count === 1)
+      ?? target?.rect;
+    const accepted = await sendEdit(prompt, draft);
+    if (accepted) {
+      queue.update(current => ({
+        ...current,
+        items: [...current.items, createEditItem({
+          path, note: note ?? prompt, prompt, anchor: target?.anchor, rect, status: 'sent',
+        })],
+      }));
+    }
+    return accepted;
+  }
   if (sendEdit && (editing || element)) {
     const hint = <button type="button" className="oneprd-button oneprd-button--pick od-tooltip" onClick={onClose}
       data-tooltip={zh ? '退出 AI 编辑' : 'Exit AI edit'} data-tooltip-placement="bottom">
@@ -1159,14 +1190,21 @@ export function OneprdEditor({
     </button>;
     return <>
       {editing && (actionsHost ? createPortal(hint, actionsHost) : hint)}
+      {marksPortal}
       {pending}
       {element && host && createPortal(<AiNote target={element} path={path} stage={stage}
-        rect={rects?.find(item => item.anchor === element.anchor)} onSubmit={sendEdit}
+        prd={draft}
+        rect={rects?.find(item => item.anchor === element.anchor && item.visible && item.count === 1) ?? element.rect}
+        onSubmit={submitEdit}
         onStage={item => {
-          queue.update(current => ({ ...current, items: [...current.items, item] }));
+          queue.update(current => ({
+            ...current,
+            items: [...current.items, createEditItem({ ...item, status: 'draft' })],
+          }));
           setElement(null);
         }}
-        onClose={() => { setElement(null); if (editing) onClose(); }} />, host)}
+        onClose={() => { setElement(null); if (editing) onClose(); }}
+        onDismiss={() => setElement(null)} />, host)}
     </>;
   }
   if (!active) return null;
@@ -1195,38 +1233,21 @@ export function OneprdEditor({
     </>
   );
 
-  const pickButton = pickTarget !== null ? (
-    <button
-      type="button"
-      className="oneprd-button oneprd-button--pick od-tooltip"
-      aria-pressed={true}
-      data-tooltip={text.cancelPick}
-      data-tooltip-placement="bottom"
-      onClick={() => setPickTarget(null)}
-    >
-      <MousePointerBan size={14} aria-hidden="true" />
-      {text.cancelPick}
-    </button>
-  ) : (
-    <button
-      type="button"
-      className="oneprd-button oneprd-button--pick od-tooltip"
-      aria-pressed={false}
-      data-tooltip={zh ? '选中页面元素，添加需求标注' : 'Select an element to add a requirement'}
-      data-tooltip-placement="bottom"
-      disabled={!!quick || busy || (!draft && !base)}
-      onClick={() => {
-        if (tab !== 'rules') setTab('rules');
-        setPickTarget('');
-      }}
-    >
-      <MousePointer2 size={14} aria-hidden="true" />
-      {text.pick}
-    </button>
-  );
   const actionBar = (
     <>
-      {tab !== 'flow' && (host || view !== 'flow') && (pickHost ? createPortal(pickButton, pickHost) : pickButton)}
+      {tab === 'rules' && pickTarget !== null && (
+        <button
+          type="button"
+          className="oneprd-button oneprd-button--pick od-tooltip"
+          aria-pressed={true}
+          data-tooltip={text.cancelPick}
+          data-tooltip-placement="bottom"
+          onClick={() => setPickTarget(null)}
+        >
+          <MousePointerBan size={14} aria-hidden="true" />
+          {text.cancelPick}
+        </button>
+      )}
       {!host && tab !== 'flow' && view === 'flow' && (
         <button type="button" className="oneprd-button" onClick={() => setTab('flow')}>{text.tabFlow}</button>
       )}
@@ -1287,6 +1308,7 @@ export function OneprdEditor({
 
   return (
     <>
+      {marksPortal}
       {host
         ? createPortal(
             <AnnotationOverlay
@@ -1351,6 +1373,13 @@ export function OneprdEditor({
           <div className="oneprd-panel__body">{body}</div>
         </aside>
       )}
+      {shareOpen ? (
+        <OneprdShareDialog
+          projectId={projectId}
+          path={path}
+          onClose={() => setShareOpen(false)}
+        />
+      ) : null}
     </>
   );
 }

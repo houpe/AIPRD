@@ -1053,7 +1053,7 @@
   border-radius: var(--radius-xs);
   border: 1.5px solid var(--border-soft);
   background: var(--bg-panel);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 .prose-block .md-task-item[data-checked="true"] .md-task-check {
   background: var(--green);

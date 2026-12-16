@@ -26,6 +26,7 @@ const WORKING_DIR_KEYS = [
   'homeWorkingDir.trigger',
   'homeWorkingDir.triggerShort',
   'homeWorkingDir.pick',
+  'homeWorkingDir.none',
   'homeWorkingDir.replace',
   'homeWorkingDir.recent',
   'homeWorkingDir.clear',

@@ -94,6 +94,22 @@ export function releaseChannelDescriptor(channel: string): ReleaseChannelDescrip
     throw new Error(`RELEASE_CHANNEL must be stable, prerelease, or a non-reserved exact name matching [a-z0-9]{1,12}; got ${channel}`);
   }
   if (channel === "stable" || channel === "prerelease") return descriptors[channel];
+  // oneDesign 是本仓库的独立产品线：独立 appId + 产品名，不与上游 Open Design
+  // 的安装身份、LaunchServices scheme 注册互相覆盖。
+  if (channel === "onedesign") {
+    return {
+      appId: "io.onedesign.desktop",
+      baseVersionField: "baseVersion",
+      channel,
+      counterField: "releaseNumber",
+      displayLabel: "oneDesign",
+      githubReleaseEnabled: false,
+      internal: true,
+      productName: "oneDesign",
+      releaseVersionField: "releaseVersion",
+      storagePrefix: channel,
+    };
+  }
   const displayLabel = channel[0]!.toUpperCase() + channel.slice(1);
   return {
     appId: `io.open-design.desktop.${channel}`,

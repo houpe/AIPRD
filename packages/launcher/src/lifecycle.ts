@@ -120,7 +120,7 @@ async function redirectCachedEntry(
   if (config?.launcherHost?.contractVersion !== LAUNCHER_HOST_CONTRACT_VERSION) return false;
   await platform.openInstalled(
     binding.installedAppPath,
-    argv.filter(arg => arg.startsWith("opendesign://") || arg === "--headless"),
+    argv.filter(arg => arg.startsWith("onedesign://") || arg.startsWith("opendesign://") || arg === "--headless"),
   );
   return true;
 }

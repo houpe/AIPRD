@@ -794,6 +794,18 @@ export function registerDesignSystemRoutes(
       if (!file) return res.status(404).type('text/plain').send('not found');
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Last-Modified', file.updatedAt);
+      // 包内 HTML（components.html、preview/*.html）通过 ?path= 提供，里面的相对资源
+      // （assets/brand 的 Logo、../tokens.css）要改写成 static?path=... 才能加载。
+      if (file.contentType.startsWith('text/html')) {
+        const workspaceQuery = designSystemNavigationWorkspaceQuery(req);
+        const html = rewriteDesignSystemShowcaseAssetUrls(
+          file.bytes.toString('utf8'),
+          req.params.id,
+          path.posix.dirname(requestedPath || 'index.html'),
+          workspaceQuery,
+        );
+        return res.type(file.contentType).send(html);
+      }
       res.type(file.contentType).send(file.bytes);
     } catch (err) {
       res.status(500).type('text/plain').send(String(err));

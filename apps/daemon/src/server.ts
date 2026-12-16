@@ -2205,6 +2205,9 @@ The user already submitted their form answers (see # User request below).
 Do not ask the same form again. Treat the submitted answers as the active
 user instruction and respond accordingly. Ask again only if a new, materially
 blocking requirement remains unresolved.
+For the \`grill-me\` form, apply the submitted choices or custom answers to the
+original request and continue the chosen approach without asking for
+confirmation again.
 
 `;
 
@@ -2232,6 +2235,10 @@ function formAnswerTransitionForCurrentPrompt(currentPrompt) {
   if (formId.toLowerCase() === 'discovery' || formId.toLowerCase() === 'task-type') {
     lines.push(
       'Apply the submitted answers and continue with RULE 2 / RULE 3 or the matching active workflow. Only if a new, materially blocking requirement remains unresolved may you emit one targeted form; never repeat answered fields.',
+    );
+  } else if (formId.toLowerCase() === 'grill-me') {
+    lines.push(
+      'Apply these confirmed choices or custom answers to the original request and continue the chosen approach. Do not re-emit the grill-me form or repeat answered questions.',
     );
   } else {
     lines.push(
@@ -13159,7 +13166,9 @@ export async function startServer({
     const agentFormOverride = isOdNextInitialRun && formIdForOverride
       ? formIdForOverride === 'discovery' || formIdForOverride === 'task-type'
         ? `The <user_first_prompt> contains submitted answers for the ${formIdForOverride} form. Apply them to the active OD Next plan. Do not re-emit that answered form or repeat fields it already answered.`
-        : `The <user_first_prompt> contains submitted answers for the ${formIdForOverride} form. Treat them as the active user turn and do not replay the answered form.`
+        : formIdForOverride === 'grill-me'
+          ? 'The <user_first_prompt> contains submitted answers for the grill-me form. Treat them as confirmed and continue the original request without re-emitting that form or repeating answered questions.'
+          : `The <user_first_prompt> contains submitted answers for the ${formIdForOverride} form. Treat them as the active user turn and do not replay the answered form.`
       : formOverride;
     const agentEchoGuard = isOdNextInitialRun
       ? OD_NEXT_BUNDLE_ECHO_GUARD_V2

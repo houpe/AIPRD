@@ -10,7 +10,7 @@ function jsonResponse(status: number, body: unknown): Response {
 
 const TOKEN_VALUE = ['tok', '1'].join('-');
 const STATE_VALUE = ['st', '1'].join('-');
-const VALID = `opendesign://auth/callback?token=${TOKEN_VALUE}&state=${STATE_VALUE}`;
+const VALID = `onedesign://auth/callback?token=${TOKEN_VALUE}&state=${STATE_VALUE}`;
 
 describe("auth callback deeplink", () => {
   it("POSTs token and state to the daemon and focuses on success", async () => {
@@ -60,5 +60,15 @@ describe("auth callback deeplink", () => {
       fetch: fetchImpl,
     });
     expect(out).toEqual({ ok: false, reason: "unreachable" });
+  });
+
+  it("still accepts the legacy opendesign:// scheme", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(200, { user: { sub: "u1" } })) as unknown as typeof fetch;
+    const out = await continueInviteFromUrl(VALID.replace("onedesign://", "opendesign://"), {
+      resolveDaemonBaseUrl: async () => "http://127.0.0.1:17456",
+      fetch: fetchImpl,
+    });
+    expect(out).toEqual({ ok: true, reason: DINGTALK_AUTH_COMPLETE_REASON });
+    expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1);
   });
 });

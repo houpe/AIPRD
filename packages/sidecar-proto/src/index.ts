@@ -1088,8 +1088,8 @@ function normalizeDesktopShowInput(input: unknown): DesktopShowInput {
   assertKnownKeys(value, ["deeplinkUrl"], "desktop show input");
   if (value.deeplinkUrl == null) return {};
   const deeplinkUrl = normalizeNonEmptyString(value.deeplinkUrl, "desktop show deeplinkUrl");
-  if (!deeplinkUrl.startsWith("opendesign://")) {
-    throw new Error("desktop show deeplinkUrl must use the opendesign scheme");
+  if (!deeplinkUrl.startsWith("onedesign://") && !deeplinkUrl.startsWith("opendesign://")) {
+    throw new Error("desktop show deeplinkUrl must use the onedesign or opendesign scheme");
   }
   return { deeplinkUrl };
 }

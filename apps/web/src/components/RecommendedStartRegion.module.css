@@ -194,7 +194,7 @@
      treatment as .tertiary — the two text actions are peers, only their
      resting text color separates them. */
   color: var(--text);
-  background: color-mix(in srgb, #fff 55%, transparent);
+  background: var(--bg-subtle);
   border-radius: 999px;
 }
 
@@ -213,6 +213,6 @@
 
 .tertiary:hover:not(:disabled) {
   color: var(--text);
-  background: color-mix(in srgb, #fff 55%, transparent);
+  background: var(--bg-subtle);
   border-radius: 999px;
 }

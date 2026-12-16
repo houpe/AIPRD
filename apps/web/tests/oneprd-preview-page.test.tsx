@@ -190,6 +190,16 @@ it('页面功能说明使用默认章节模板，切换页面后保留已写内�
   expect(screen.queryByRole('button', { name: '插入控件' })).toBeNull();
 });
 
+it('页面标题可下拉切换页面', async () => {
+  render(book());
+  await openPage('第一页');
+  const switcher = await screen.findByLabelText('切换页面') as HTMLSelectElement;
+  expect(switcher.value).toBe('first.html');
+  fireEvent.change(switcher, { target: { value: 'preview/second.html' } });
+  await waitFor(() => expect(screen.getByLabelText('文档正文').querySelector('h1')?.textContent).toBe('第二页'));
+  expect((screen.getByLabelText('切换页面') as HTMLSelectElement).value).toBe('preview/second.html');
+});
+
 it('页面功能说明的表格增删行列后可保存并在只读模式回放', async () => {
   let content = JSON.stringify({
     articles: ['<h1>第一页</h1><p>需求</p>'],

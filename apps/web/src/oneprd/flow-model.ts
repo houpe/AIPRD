@@ -153,17 +153,88 @@ export function ruleLinks(next: ProjectPrd, id: string, previous?: ProjectPrd | 
   return [...links];
 }
 
-export function buildSyncPrompt(next: ProjectPrd, ruleIds: readonly string[], previous?: ProjectPrd | null): string {
-  const lines = ['把原型同步到最新需求，只改动下列规则涉及的范围，其他已确认内容保持不变。',
-    '同步更新相关标注、PRD 章节、流程、测试集和已选交付物。保留规则 ID，清除已删除规则的关联，仅将关联清单用于定位。'];
+const clipText = (value: string, max: number) => {
+  const clean = value.replace(/\s+/g, ' ').trim();
+  return clean.length > max ? clean.slice(0, max) + '…' : clean;
+};
+
+const promptField = (label: string, value: string | undefined, max: number) =>
+  value?.trim() ? label + clipText(value, max) : '';
+
+export function buildSyncPrompt(next: ProjectPrd, ruleIds: readonly string[], previous?: ProjectPrd | null, zh = true): string {
+  const lines = zh
+    ? ['把原型同步到最新需求，只改动下列规则涉及的范围，其他已确认内容保持不变。',
+      '同步更新相关标注、PRD 章节、流程、测试集和已选交付物。保留规则 ID，清除已删除规则的关联，仅将关联清单用于定位。']
+    : ['Sync the prototype with the latest requirements. Change only the rules listed below and keep other confirmed content intact.',
+      'Update related notes, PRD chapters, flow nodes, test cases and selected deliverables. Keep rule IDs, remove links for deleted rules and use the list only for locating context.'];
+  const page = [
+    promptField(zh ? '页面：' : 'Page: ', next.title, 160),
+    promptField(zh ? '背景：' : 'Background: ', next.background, 400),
+    promptField(zh ? '目标：' : 'Goal: ', next.goal, 400),
+  ].filter(Boolean);
+  if (page.length) lines.push('', ...page);
   for (const id of ruleIds) {
     const rule = next.rules.find((item) => item.id === id);
     const old = previous?.rules.find((item) => item.id === id);
     lines.push(rule
-      ? '- 规则' + rule.number + '「' + rule.title + '」[' + id + '] ' + rule.detail + '（验收：' + rule.acceptance + '，锚点：' + (rule.anchor || '仅文档') + '）'
-      : '- 删除规则 [' + id + '] ' + old?.title);
+      ? zh
+        ? '- 规则' + rule.number + '「' + rule.title + '」[' + id + '] ' + rule.detail + '（验收：' + rule.acceptance + '，锚点：' + (rule.anchor || '仅文档') + '）'
+        : '- Rule ' + rule.number + ' "' + rule.title + '" [' + id + '] ' + rule.detail + ' (acceptance: ' + rule.acceptance + ', anchor: ' + (rule.anchor || 'doc only') + ')'
+      : (zh ? '- 删除规则 [' : '- Delete rule [') + id + '] ' + (old?.title ?? ''));
     lines.push(...ruleLinks(next, id, previous));
   }
+  return lines.join('\n');
+}
+
+function elementRuleIds(prd: ProjectPrd | null | undefined, anchor: string): { matched: boolean; ids: string[] } {
+  const rules = prd?.rules ?? [];
+  const key = anchor.replace(/^@/, '');
+  const matched = rules.filter(rule => {
+    const value = (rule.anchor ?? '').trim();
+    return !!value && (value === anchor || value === key || '@' + value === anchor);
+  });
+  return {
+    matched: matched.length > 0,
+    ids: (matched.length ? matched : rules).slice(0, 8).map(rule => rule.id),
+  };
+}
+
+// AI 编辑：与需求同步共用规则上下文，避免只凭孤立 HTML 修改而漏掉既有需求。
+export function buildElementEditPrompt({ note, path, target, prd, zh = true }: {
+  note: string;
+  path: string;
+  target?: { anchor: string; html: string; truncated?: boolean };
+  prd?: ProjectPrd | null;
+  zh?: boolean;
+}): string {
+  const lines = [note, '', (zh ? '文件' : 'File') + ': ' + path];
+  if (prd) {
+    const summary = [
+      promptField(zh ? '页面：' : 'Page: ', prd.title, 160),
+      promptField(zh ? '背景：' : 'Background: ', prd.background, 400),
+      promptField(zh ? '目标：' : 'Goal: ', prd.goal, 400),
+      promptField(zh ? 'AI 理想态：' : 'Ideal state: ', prd.ideal, 300),
+      promptField(zh ? '风险与待确认：' : 'Risks: ', prd.risks, 300),
+    ].filter(Boolean);
+    if (summary.length) lines.push('', zh ? '## 当前页面需求' : '## Page requirements', ...summary);
+    const { matched, ids } = elementRuleIds(prd, target?.anchor ?? '');
+    if (ids.length) {
+      lines.push('', zh ? '## 需求同步范围' : '## Requirement sync scope');
+      if (!matched && target) lines.push(zh
+        ? '当前元素没有直接绑定规则，以下页面规则仅用于定位，不要扩大修改范围。'
+        : 'No rule is directly bound to this element; use the page rules below only for locating context and do not widen the change.');
+      lines.push(buildSyncPrompt(prd, ids, null, zh));
+    }
+  }
+  if (target) {
+    const selector = target.anchor.startsWith('@') ? target.anchor.slice(1) : target.anchor;
+    lines.push('', 'CSS: ' + selector,
+      target.truncated ? (zh ? '元素 HTML（已截断）' : 'Element HTML (truncated)') : 'HTML',
+      '```html', target.html, '```');
+  }
+  lines.push('', zh
+    ? '只改用户要求涉及的元素及其直接相关的样式和交互，其他布局和已确认内容保持不变。若本次修改新增或调整了规则，请同步更新标注、PRD、流程和测试集；保留规则 ID，仅将关联清单用于定位。'
+    : 'Change only the element and directly related styles or behavior requested above; keep the remaining layout and confirmed content intact. If this change adds or adjusts a rule, update the note, PRD, flow and tests together; keep rule IDs and use the list only for locating context.');
   return lines.join('\n');
 }
 

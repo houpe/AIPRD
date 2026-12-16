@@ -103,6 +103,18 @@ export function WorkingDirPicker({
   const activeLabel = workingDir ? basename(workingDir) : selection?.label ?? null;
   const activeIcon: IconName = workingDir ? 'folder-2' : selection?.icon ?? 'folder-2';
   const activeClear = workingDir ? onClear : selection?.onClear;
+  /* Resting state names itself (pen.dev's "start without a workspace"): with
+     nothing attached the trigger says what is true, and the panel is where
+     the user changes it. Hosts that need a short label still win. */
+  const restingLabel = emptyLabel ?? t('homeWorkingDir.none');
+  /* With something attached the row reads as a sentence, not a bare chip
+     (pen.dev: "在 <目录> 中"): the two affixes are ordinary text beside the
+     button, so the folder name stays the only box in the line. An empty
+     affix renders nothing — the button's own chevron already closes the line
+     for those languages. With nothing attached the trigger names its own
+     state and takes no affixes: "在 不使用工作区开始 中" is not a sentence. */
+  const leadAffix = activeLabel ? t('homeWorkingDir.in') : '';
+  const trailAffix = activeLabel ? t('homeWorkingDir.after') : '';
   /* One slot, one answer (per product: 这个条件互斥，只能去掉一个才能选其他的
      内容) — the × on the trigger is the way out, and the panel says so rather
      than silently ignoring clicks. */
@@ -118,6 +130,7 @@ export function WorkingDirPicker({
       data-testid="working-dir-picker"
     >
       <div className={styles.triggerRow}>
+        {leadAffix ? <span className={styles.affix}>{leadAffix}</span> : null}
         <button
           type="button"
           className={`${styles.trigger}${invalid ? ` ${styles.triggerInvalid}` : ''}`}
@@ -137,10 +150,11 @@ export function WorkingDirPicker({
         >
           <Icon name={activeIcon} size={16} className={styles.triggerIcon} />
           <span className={styles.triggerLabel}>
-            {activeLabel ?? emptyLabel ?? t('homeWorkingDir.trigger')}
+            {activeLabel ?? restingLabel}
           </span>
           <Icon name="chevron-down" size={16} className={styles.triggerChevron} />
         </button>
+        {trailAffix ? <span className={styles.affix}>{trailAffix}</span> : null}
         {/* Clear-the-directory control, overlaid on the trigger's leading
             folder glyph: with a directory chosen, hovering the row swaps the
             folder for this × (per product), and the panel's 移除工作目录 row is
@@ -171,6 +185,26 @@ export function WorkingDirPicker({
           role="menu"
           data-testid="working-dir-panel"
         >
+          {/* The resting answer, stated first (pen.dev's "start without a
+              workspace"): the picker opens on a menu that says what the
+              current state IS before offering a way to change it. Only rendered
+              when something is attached — with nothing chosen the trigger
+              already says so, and an inert row would read as a dead control. */}
+          {activeLabel ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.item}
+              data-testid="working-dir-none"
+              onClick={() => {
+                activeClear?.();
+                setOpen(false);
+              }}
+            >
+              <Icon name="folder-2" size={14} className={styles.itemIcon} />
+              <span>{t('homeWorkingDir.none')}</span>
+            </button>
+          ) : null}
           <button
             type="button"
             role="menuitem"

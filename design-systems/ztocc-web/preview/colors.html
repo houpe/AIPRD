@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>中通冷链 · 官网色彩规范</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <style>
+      *, *::before, *::after { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--fg-2); font-family: var(--font-body); font-size: var(--text-base); line-height: var(--leading-body); }
+      main { width: min(100% - (2 * var(--container-gutter-phone)), var(--container-max)); margin-inline: auto; padding: var(--space-8) 0 var(--space-12); }
+      h1 { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: var(--text-3xl); line-height: var(--leading-tight); color: var(--fg); }
+      h2 { margin: 0 0 var(--space-4); font-family: var(--font-display); font-size: var(--text-lg); line-height: var(--leading-tight); color: var(--fg); }
+      .intro { margin: 0 0 var(--space-6); color: var(--muted); }
+      .section { margin-top: var(--space-8); }
+      .grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+      .note { margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4); border-left: 4px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface-warm); color: var(--fg-2); font-size: var(--text-sm); }
+      code { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
+      .swatch { overflow: hidden; border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--elev-flat); }
+      .color { height: 92px; border-bottom: 1px solid var(--border-soft); }
+      .meta { display: grid; gap: var(--space-1); padding: var(--space-3); }
+      .meta strong { color: var(--fg); font-weight: 600; }
+      .meta span { color: var(--muted); font-size: var(--text-xs); }
+      .text-demo { display: grid; gap: var(--space-1); padding: var(--space-4); background: var(--surface); }
+      .text-demo strong { font-size: var(--text-xs); font-weight: 500; opacity: 0.6; }
+      .text-demo span { font-size: var(--text-lg); font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>中通冷链 · 官网色彩规范</h1>
+      <p class="intro">青色只有两个：品牌青 #00BEBE 与深青 #00263C。所有颜色通过 tokens.css 变量引用。</p>
+
+      <section class="section" aria-label="品牌色">
+        <h2>品牌色</h2>
+        <div class="grid">
+          <article class="swatch"><div class="color" style="background: var(--accent)"></div><div class="meta"><strong>淡青 · 品牌青</strong><code>--accent · #00BEBE</code><span>顶栏、主按钮、选中态、链接、分页当前页</span></div></article>
+          <article class="swatch"><div class="color" style="background: #00263C"></div><div class="meta"><strong>深青</strong><code>#00263C</code><span>后台侧栏底、深色块</span></div></article>
+        </div>
+      </section>
+
+      <section class="section" aria-label="品牌色阶">
+        <h2>品牌色阶</h2>
+        <div class="grid">
+          <article class="swatch"><div class="color" style="background: var(--accent-hover)"></div><div class="meta"><strong>悬停</strong><code>--accent-hover · #4ED5CC</code><span>按钮悬停变浅</span></div></article>
+          <article class="swatch"><div class="color" style="background: var(--accent-active)"></div><div class="meta"><strong>按压</strong><code>--accent-active · #00BEBE</code><span>按压回到品牌青</span></div></article>
+          <article class="swatch"><div class="color" style="background: var(--surface-warm)"></div><div class="meta"><strong>浅底</strong><code>--surface-warm · #E8FFFB</code><span>选中与高亮底色</span></div></article>
+        </div>
+      </section>
+
+      <section class="section" aria-label="页面与表面">
+        <h2>页面与表面</h2>
+        <div class="grid">
+          <article class="swatch"><div class="color" style="background: var(--bg)"></div><div class="meta"><strong>页面底</strong><code>--bg</code><span>业务页统一底色</span></div></article>
+          <article class="swatch"><div class="color" style="background: var(--surface)"></div><div class="meta"><strong>卡片表面</strong><code>--surface · #FFFFFF</code><span>白卡片无阴影</span></div></article>
+          <article class="swatch"><div class="color" style="background: var(--border)"></div><div class="meta"><strong>控件描边</strong><code>--border · #DCDFE6</code><span>输入框内描边</span></div></article>
+          <article class="swatch"><div class="color" style="background: var(--border-soft)"></div><div class="meta"><strong>卡片描边</strong><code>--border-soft · #EBEEF5</code><span>卡片与表格行线</span></div></article>
+        </div>
+      </section>
+
+      <section class="section" aria-label="文字颜色">
+        <h2>文字三级</h2>
+        <div class="grid">
+          <article class="swatch"><div class="text-demo" style="color: var(--fg)"><strong>标题文字</strong><span>中通冷链鲸天后台</span></div><div class="meta"><code>--fg · #303133</code><span>标题</span></div></article>
+          <article class="swatch"><div class="text-demo" style="color: var(--fg-2)"><strong>正文文字</strong><span>中通冷链鲸天后台</span></div><div class="meta"><code>--fg-2 · rgba(0,0,0,0.8)</code><span>正文</span></div></article>
+          <article class="swatch"><div class="text-demo" style="color: var(--muted)"><strong>辅助文字</strong><span>中通冷链鲸天后台</span></div><div class="meta"><code>--muted · #909399</code><span>辅助与占位</span></div></article>
+        </div>
+        <p class="note">品牌青不用于正文，白字配 #00BEBE 对比度约 2.31:1，仅用于按钮等强调场景。</p>
+      </section>
+
+      <section class="section" aria-label="语义色">
+        <h2>语义色</h2>
+        <div class="grid">
+          <article class="swatch"><div class="color" style="background: var(--success)"></div><div class="meta"><strong>成功</strong><code>--success · #00B90B</code></div></article>
+          <article class="swatch"><div class="color" style="background: var(--warn)"></div><div class="meta"><strong>警告</strong><code>--warn · #FF7300</code></div></article>
+          <article class="swatch"><div class="color" style="background: var(--danger)"></div><div class="meta"><strong>错误</strong><code>--danger · #F00000</code></div></article>
+          <article class="swatch"><div class="color" style="background: #FFDE00"></div><div class="meta"><strong>黄</strong><code>#FFDE00</code><span>官方补充色</span></div></article>
+          <article class="swatch"><div class="color" style="background: #0092FF"></div><div class="meta"><strong>海蓝</strong><code>#0092FF</code><span>官方补充色</span></div></article>
+        </div>
+        <p class="note">禁用 Element 默认蓝及其浅色阶，禁用非标准青，只用品牌青与深青。</p>
+      </section>
+    </main>
+  </body>
+</html>

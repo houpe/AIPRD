@@ -439,7 +439,7 @@ it('S14 batch deletion warns only for active links attached to selected HTML fil
   expect(request.mock.calls.filter(([url]) => String(url).endsWith('/share-state'))).toHaveLength(1);
 });
 
-it('S14 HTML deletion without workspace identity does not guess that the file has no active links', async () => {
+it('S14 HTML deletion without workspace identity warns instead of guessing that the file has no active links', async () => {
   const request = vi.fn(async (_url: RequestInfo | URL) => new Response('', { status: 200 }));
   const confirmDelete = vi.fn(() => true);
   const alertFailure = vi.fn();
@@ -453,11 +453,11 @@ it('S14 HTML deletion without workspace identity does not guess that the file ha
   />);
   fireEvent.click(screen.getByTestId('design-file-menu-index.html'));
   fireEvent.click(screen.getByTestId('design-file-delete-index.html'));
-  await waitFor(() => expect(alertFailure).toHaveBeenCalled());
-  expect(confirmDelete).not.toHaveBeenCalled();
+  await waitFor(() => expect(confirmDelete).toHaveBeenCalledTimes(1));
+  expect(alertFailure).not.toHaveBeenCalled();
   expect(request.mock.calls.filter(([url]) => String(url).endsWith('/share-state'))).toHaveLength(0);
 });
-it('S14 unavailable share-state blocks HTML deletion rather than silently claiming no active links', async () => {
+it('S14 unavailable share-state asks for confirmation instead of blocking HTML deletion', async () => {
   const request = vi.fn(async (_url: RequestInfo | URL) => new Response('', { status: 503 }));
   const confirmDelete = vi.fn(() => true);
   const alertFailure = vi.fn();
@@ -471,8 +471,8 @@ it('S14 unavailable share-state blocks HTML deletion rather than silently claimi
   /></CollabProvider>);
   fireEvent.click(screen.getByTestId('design-file-menu-index.html'));
   fireEvent.click(screen.getByTestId('design-file-delete-index.html'));
-  await waitFor(() => expect(alertFailure).toHaveBeenCalled());
-  expect(confirmDelete).not.toHaveBeenCalled();
+  await waitFor(() => expect(confirmDelete).toHaveBeenCalledTimes(1));
+  expect(alertFailure).not.toHaveBeenCalled();
   expect(request.mock.calls.filter(([url]) => String(url).endsWith('/share-state'))).toHaveLength(1);
 });
 
@@ -881,7 +881,8 @@ describe('FileWorkspace upload input', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId('design-files-empty-new-sketch'));
+    fireEvent.click(screen.getByTestId('workspace-add-tab'));
+    fireEvent.click(within(screen.getByTestId('tab-launcher-menu')).getByRole('button', { name: /New sketch/i }));
 
     await waitFor(() => expect(mockedWriteProjectTextFile).toHaveBeenCalledTimes(1));
     const [projectId, name, content] = mockedWriteProjectTextFile.mock.calls[0]!;
@@ -4966,7 +4967,7 @@ describe('FileWorkspace empty-project generation contract', () => {
     expect(screen.queryByTestId('design-files-empty-unconfirmed')).toBeNull();
     const empty = screen.getByTestId('design-files-empty');
     expect(empty.hasAttribute('inert')).toBe(false);
-    expect(screen.getByTestId('design-files-empty-new-sketch')).toBeTruthy();
+    expect(screen.getByTestId('design-files-upload-trigger')).toBeTruthy();
   });
 
   it('offers them once the list is known to be empty', () => {

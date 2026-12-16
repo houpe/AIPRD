@@ -549,6 +549,7 @@ export interface AgentModelOption {
   metadata?: ModelMetadata;
   additionalSpeedTiers?: string[];
   serviceTierOptions?: AgentModelOption[];
+  reasoningOptions?: AgentModelOption[];
 }
 
 export type Surface = 'web' | 'image' | 'video' | 'audio';

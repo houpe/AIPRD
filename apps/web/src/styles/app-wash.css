@@ -84,26 +84,18 @@ html:has(.workspace-shell--desktop[data-host-platform='win32']) {
   --app-wash: color-mix(in srgb, var(--bg-panel) 50%, var(--bg-subtle));
 }
 
-/* Desktop shell (Electron on macOS with window vibrancy): the REAL desktop
-   wallpaper blurs through the window, so the painted pastel blobs step aside.
-   html/body go fully transparent and the wash collapses to a translucent
-   cream scrim that keeps content readable over arbitrary wallpapers — the
-   Craft look. The desktop and darwin markers come from the host bridge
+/* Desktop shell (Electron on macOS with window vibrancy): oneDesign ships the
+   Geist white surface, so the wallpaper glass steps aside. An opaque app
+   ground keeps the main area the same white as the nav rail — the 20% scrim
+   over the blurred wallpaper left the whole home canvas gray and out of tune
+   with the rail and cards. The darwin markers come from the host bridge
    (App.tsx data-client-type/data-host-platform). */
 html:has(.workspace-shell--desktop[data-host-platform='darwin']) {
-  /* 20% (per product, down from 62%) — a thin scrim, so most of the real
-     wallpaper reads through the glass. One number for both focus states: the
-     window used to thin to 15% while unfocused, and the step was small enough
-     to read as the wallpaper shifting under the app rather than as a focus
-     cue, so the scrim now holds steady. */
-  --app-wash: linear-gradient(
-    color-mix(in srgb, var(--wash-base) 20%, transparent),
-    color-mix(in srgb, var(--wash-base) 20%, transparent)
-  );
-  background: transparent;
+  --app-wash: none;
+  background: var(--bg-app);
 }
 html:has(.workspace-shell--desktop[data-host-platform='darwin']) body {
-  background: transparent;
+  background: var(--bg-app);
 }
 /* Dark desktop: macOS vibrancy can stay light when nativeTheme lags behind the
    web theme, so lay an opaque dark ground instead of putting white text on glass. */

@@ -211,15 +211,18 @@ export function DesignSystemPicker({
   }
 
   const filtered = useMemo(() => {
+    // 中通冷链预设已作为独立分组展示，且它们是真实设计系统包，这里不重复列出。
+    const ztoccIds = new Set<string>(STUDIO_PRESETS.map((preset) => preset.id));
+    const list = onPresetChange ? designSystems.filter((d) => !ztoccIds.has(d.id)) : designSystems;
     const q = query.trim().toLowerCase();
-    if (q.length === 0) return designSystems;
-    return designSystems.filter((d) => {
+    if (q.length === 0) return list;
+    return list.filter((d) => {
       const localizedSummary = localizeDesignSystemSummary(locale, d);
       const localizedCategory = localizeDesignSystemCategory(locale, d.category);
       const haystack = `${d.title} ${d.category} ${d.summary} ${localizedCategory} ${localizedSummary}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [query, designSystems, locale]);
+  }, [query, designSystems, locale, onPresetChange]);
 
   // Split the filtered list into the same scopes the Design Systems tab uses:
   // personal first, then team-shared systems, then official presets.

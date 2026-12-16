@@ -1,7 +1,7 @@
 // 钉钉登录鉴权（本地侧）。
 //
 // 鉴权服务部署在 onedesign.ztocc.work：桌面端把用户送去做钉钉 OAuth，回跳
-// opendesign://auth/callback 后由桌面端主进程把 token 交给这里。daemon 只做
+// onedesign://auth/callback 后由桌面端主进程把 token 交给这里。daemon 只做
 // 本地会话文件读写（<RUNTIME_DATA_DIR>/dingtalk-auth.json）与远端 /auth/me
 // 校验，不碰项目数据。
 
@@ -153,6 +153,12 @@ export function registerDingTalkAuthRoutes(app: Express, deps: DingTalkAuthDeps)
     const state = randomBytes(16).toString('hex');
     pendingStates.set(state, current + PENDING_STATE_TTL_MS);
     res.json({ url: `${authServerUrl}/auth/dingtalk/start?state=${state}` });
+  });
+
+  app.post('/api/auth/dingtalk/logout', async (req, res) => {
+    if (!guardLocal(req, res)) return;
+    await clearStoredAuth(deps.dataDir);
+    res.json({ loggedIn: false });
   });
 
   app.post('/api/auth/dingtalk/complete', async (req, res) => {

@@ -1,45 +1,83 @@
 // Brand mark for a model id. Accepts both BYOK-style `provider/model` ids
-// (e.g. `anthropic/claude-sonnet-4-5`) and bare catalog ids (e.g.
-// `claude-fable-5`, `deepseek-v4-flash`): the vendor token is the slash
-// prefix when present, otherwise the id's leading `-` token — the same
-// derivation the two-level picker's company grouping uses. Unknown vendors
-// return null and callers fall back to a neutral/agent mark instead of
-// inventing artwork.
+// (e.g. `anthropic/claude-sonnet-4-5`), routed gateway ids
+// (`magpie/zhipu/glm-5.4`, `opencode/deepseek-v4.1-flash-free`) and bare
+// catalog ids (`claude-fable-5`, `deepseek-v4-flash`). The leading segment
+// wins when it names a known vendor; otherwise the rest of the path is
+// scanned for the real model vendor. Unknown vendors return null and callers
+// fall back to a neutral/agent mark instead of inventing artwork.
+
+const VENDOR_ICONS: Record<string, string> = {
+  claude: '/agent-icons/claude.svg',
+  openai: '/model-icons/openai.svg',
+  gemini: '/model-icons/google-gemini.svg',
+  grok: '/model-icons/x.svg',
+  deepseek: '/agent-icons/deepseek.svg',
+  glm: '/agent-icons/glm.svg',
+  qwen: '/agent-icons/qwen.svg',
+  kimi: '/agent-icons/kimi.svg',
+  mimo: '/agent-icons/mimo.svg',
+  minimax: '/model-icons/minimax.svg',
+  meta: '/model-icons/meta.png',
+  doubao: '/model-icons/bytedance.svg',
+  openrouter: '/model-icons/openrouter.svg',
+};
+
+function tokens(text: string): string[] {
+  return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+function vendorKeyFromTokens(parts: string[]): string | null {
+  for (const token of parts) {
+    if (token.includes('anthropic') || token.includes('claude')) return 'claude';
+    if (
+      token.includes('openai') ||
+      token.includes('chatgpt') ||
+      token.includes('gpt') ||
+      /^o[134]$/.test(token)
+    )
+      return 'openai';
+    if (token.includes('google') || token.includes('gemini') || token.includes('gemma'))
+      return 'gemini';
+    if (token.includes('xai') || token.includes('grok')) return 'grok';
+    if (token.includes('deepseek')) return 'deepseek';
+    if (token.includes('glm') || token.includes('zhipu') || token === 'zai') return 'glm';
+    if (token.includes('qwen') || token.includes('qwq')) return 'qwen';
+    if (token.includes('kimi') || token.includes('moonshot')) return 'kimi';
+    if (token.includes('mimo')) return 'mimo';
+    if (token.includes('minimax')) return 'minimax';
+    if (token.includes('muse') || token.includes('meta') || token.includes('llama'))
+      return 'meta';
+    if (token.includes('doubao') || token.includes('bytedance')) return 'doubao';
+    if (token.includes('openrouter')) return 'openrouter';
+  }
+  return null;
+}
+
+/** Canonical vendor key for a model id, or null when no vendor is known. */
+export function modelProviderKey(modelId: string | null | undefined): string | null {
+  if (!modelId) return null;
+  const trimmed = modelId.trim();
+  if (!trimmed || trimmed === 'default') return null;
+  const slash = trimmed.indexOf('/');
+  if (slash > 0) {
+    const prefixKey = vendorKeyFromTokens(tokens(trimmed.slice(0, slash)));
+    if (prefixKey) return prefixKey;
+    return vendorKeyFromTokens(tokens(trimmed.slice(slash + 1)));
+  }
+  return vendorKeyFromTokens(tokens(trimmed));
+}
+
 export function modelProviderIconSrc(
   modelId: string | null | undefined,
 ): string | null {
   if (!modelId) return null;
-  const slash = modelId.indexOf('/');
-  const vendor = (
-    slash > 0 ? modelId.slice(0, slash) : modelId.split('-')[0] ?? modelId
-  ).toLowerCase();
-  if (!vendor) return null;
-  if (vendor.includes('anthropic') || vendor.includes('claude'))
-    return '/agent-icons/claude.svg';
-  if (
-    vendor.includes('openai') ||
-    vendor.includes('gpt') ||
-    vendor === 'o1' ||
-    vendor === 'o3' ||
-    vendor === 'o4'
-  )
-    return '/model-icons/openai.svg';
-  if (vendor.includes('google') || vendor.includes('gemini'))
-    return '/model-icons/google-gemini.svg';
-  if (vendor.includes('xai') || vendor.includes('grok'))
-    return '/model-icons/x.svg';
-  if (vendor.includes('deepseek')) return '/agent-icons/deepseek.svg';
-  if (vendor.includes('glm') || vendor.includes('zhipu'))
-    return '/agent-icons/glm.svg';
-  if (vendor.includes('qwen')) return '/agent-icons/qwen.svg';
-  if (vendor.includes('kimi') || vendor.includes('moonshot'))
-    return '/agent-icons/kimi.svg';
-  if (vendor.includes('mimo')) return '/agent-icons/mimo.svg';
-  if (vendor.includes('minimax')) return '/model-icons/minimax.svg';
-  if (vendor.includes('muse') || vendor.includes('meta') || vendor.includes('llama'))
-    return '/model-icons/meta.png';
-  if (vendor.includes('doubao') || vendor.includes('bytedance'))
-    return '/model-icons/bytedance.svg';
-  if (vendor.includes('openrouter')) return '/model-icons/openrouter.svg';
+  const key = modelProviderKey(modelId);
+  if (key) return VENDOR_ICONS[key] ?? null;
+  // Routing gateways whose model ids carry no vendor of their own still get
+  // their provider's own mark instead of an arbitrary letter.
+  const lower = modelId.trim().toLowerCase();
+  if (lower.startsWith('opencode/')) return '/agent-icons/opencode.svg';
+  if (lower.startsWith('magpie/')) return '/model-icons/magpie.png';
+  if (lower.startsWith('vela/')) return '/agent-icons/amr.svg';
   return null;
 }

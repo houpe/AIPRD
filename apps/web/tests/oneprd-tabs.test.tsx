@@ -490,7 +490,7 @@ it('预览内快捷编辑支持中文输入、取消、连续暂存、删除和�
   stubFetch({ ...oneprd, rules: [] });
   const send = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
   renderViewer(send);
-  await screen.findByRole('button', { name: 'AI 编辑' });
+  fireEvent.click(await screen.findByRole('button', { name: 'AI 编辑' }));
   const frame = document.querySelector<HTMLIFrameElement>('iframe[data-od-active="true"]')!;
   const pick = async (name: string) => {
     const data = { type: 'oneprd:edit', anchor: '@#' + name, html: '<button>' + name + '</button>' };
@@ -553,11 +553,12 @@ it('只有当前一项选中，计数用小圆形数字跟着清单走', async (
   // 需求操作条挂在顶部工具条的槽位里，画布上不再另占一行。
   const actions = await screen.findByTestId('oneprd-actions');
   expect(screen.getByTestId('oneprd-actions-slot').contains(actions)).toBe(true);
-  expect(Array.from(actions.querySelectorAll('button'), button => button.textContent)).toEqual(['点选元素', '手动编辑', 'AI 编辑']);
-  expect(actions.querySelectorAll('button[aria-pressed="false"]')).toHaveLength(3);
-  fireEvent.click(screen.getByRole('button', { name: '点选元素' }));
-  fireEvent.click(screen.getByRole('button', { name: '取消点选', pressed: true }));
-  expect(screen.getByRole('button', { name: '点选元素', pressed: false })).toBeTruthy();
+  expect(Array.from(actions.querySelectorAll('button'), button => button.textContent)).toEqual(['手动编辑', 'AI 编辑']);
+  expect(actions.querySelectorAll('button[aria-pressed="false"]')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'AI 编辑' }));
+  expect(screen.getByRole('button', { name: 'AI 编辑', pressed: true })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'AI 编辑' }));
+  expect(screen.getByRole('button', { name: 'AI 编辑', pressed: false })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '标记' })).toBeNull();
   expect(screen.queryByRole('tab', { name: /需求标注/ })).toBeNull();
   expect(screen.getByRole('tab', { name: /预览/ }).getAttribute('aria-pressed')).toBe('true');

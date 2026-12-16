@@ -1903,7 +1903,9 @@ export function ExtensionsMarketplace({
           return {
             id: plugin.key,
             title,
-            description: availablePluginDescription(plugin.entry, locale) || '',
+            // 市场条目大多只有英文说明；本机已装的记录带 description_i18n，优先用它。
+            description: (installed ? localizePluginDescription(locale, installed) : '')
+              || availablePluginDescription(plugin.entry, locale) || '',
             accent: marketAccent(plugin.entry.name),
             action: installed
               ? { kind: 'try', record: installed }

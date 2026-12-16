@@ -1135,4 +1135,173 @@ describe('AvatarMenu', () => {
     expect(throwingFetch).not.toHaveBeenCalled();
   });
 
+  it('renders the composer trigger as a status dot + model brand mark', () => {
+    const deepseekAgent: AgentInfo = {
+      id: 'codex',
+      name: 'Codex CLI',
+      bin: 'codex',
+      available: true,
+      models: [{ id: 'deepseek-v4-flash', label: 'deepseek-v4-flash' }],
+    };
+    renderMenu({
+      config: {
+        ...baseConfig,
+        agentId: 'codex',
+        agentModels: { codex: { model: 'deepseek-v4-flash' } },
+      },
+      agents: [deepseekAgent],
+    });
+
+    const trigger = screen.getByTestId('avatar-agent-trigger');
+    expect(
+      trigger.querySelector('.avatar-agent-trigger__conn')?.getAttribute('data-connected'),
+    ).toBe('true');
+    expect(
+      trigger
+        .querySelector('.avatar-agent-trigger__mark [data-icon-src]')
+        ?.getAttribute('data-icon-src'),
+    ).toBe('/agent-icons/deepseek.svg');
+    expect(
+      trigger.querySelector('.avatar-agent-trigger__model')?.textContent,
+    ).toBe('v4-flash');
+  });
+
+  const wideCatalogAgent: AgentInfo = {
+    id: 'codex',
+    name: 'Codex CLI',
+    bin: 'codex',
+    available: true,
+    models: [
+      { id: 'glm-5.4', label: 'glm-5.4', metadata: { cost: 'high' } },
+      { id: 'glm-5.3-flash', label: 'glm-5.3-flash', metadata: { cost: 'medium' } },
+      { id: 'kimi-k3.1-pro', label: 'kimi-k3.1-pro' },
+      { id: 'gemini-4-neon', label: 'gemini-4-neon' },
+      { id: 'gpt-6.3-astra', label: 'gpt-6.3-astra' },
+      { id: 'deepseek-v4-flash', label: 'deepseek-v4-flash' },
+      { id: 'minimax-m4', label: 'minimax-m4' },
+      { id: 'qwen-4-max', label: 'qwen-4-max' },
+    ],
+  };
+
+  it('browses a large cross-vendor catalog with a company rail', () => {
+    const { onAgentModelChange } = renderMenu({
+      config: {
+        ...baseConfig,
+        agentId: 'codex',
+        agentModels: { codex: { model: 'glm-5.4' } },
+      },
+      agents: [wideCatalogAgent],
+    });
+    openMenu();
+
+    expect(screen.getByTestId('avatar-model-search')).toBeTruthy();
+    expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual([
+      'GLM',
+      'Kimi',
+      'Gemini',
+      'OpenAI',
+      'DeepSeek',
+      'MiniMax',
+      'Qwen',
+    ]);
+    const list = screen.getByTestId('avatar-model-list');
+    expect(
+      within(list).getAllByRole('radio').map((option) => option.getAttribute('data-testid')),
+    ).toEqual([
+      'avatar-model-option-glm-5.4',
+      'avatar-model-option-glm-5.3-flash',
+    ]);
+    expect(
+      within(list).getByRole('radio', { name: /glm-5\.4/ }).textContent,
+    ).toContain('modelCost.oneToFour');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'DeepSeek' }));
+    fireEvent.click(
+      within(screen.getByTestId('avatar-model-list')).getByRole('radio', { name: /v4-flash/ }),
+    );
+    expect(onAgentModelChange).toHaveBeenCalledWith('codex', {
+      model: 'deepseek-v4-flash',
+      serviceTier: undefined,
+    });
+    expect(screen.queryByRole('dialog', { name: 'avatar.title' })).toBeNull();
+  });
+
+  it('groups routed gateway models by real vendor with vendor icons', () => {
+    const routedAgent: AgentInfo = {
+      id: 'opencode',
+      name: 'OpenCode',
+      bin: 'opencode',
+      available: true,
+      models: [
+        { id: 'default', label: 'Default (CLI config)' },
+        { id: 'magpie/auto/glm-5.4', label: 'magpie/auto/glm-5.4' },
+        { id: 'magpie/zhipu/glm-5.3-flash', label: 'magpie/zhipu/glm-5.3-flash' },
+        { id: 'magpie/auto/gpt-6.3-astra', label: 'magpie/auto/gpt-6.3-astra' },
+        { id: 'magpie/auto/gemini-4-neon', label: 'magpie/auto/gemini-4-neon' },
+        { id: 'magpie/auto/kimi-k3.1-pro', label: 'magpie/auto/kimi-k3.1-pro' },
+        { id: 'magpie/tencent-cloud/deepseek/deepseek-flash', label: 'deepseek-flash' },
+        { id: 'opencode/deepseek-v4.1-flash-free', label: 'deepseek-free' },
+        { id: 'magpie/tencent-cloud/minimax-m4', label: 'minimax-m4' },
+        { id: 'opencode/big-pickle', label: 'opencode/big-pickle' },
+      ],
+    };
+    renderMenu({
+      config: {
+        ...baseConfig,
+        agentId: 'opencode',
+        agentModels: { opencode: { model: 'magpie/auto/glm-5.4' } },
+      },
+      agents: [routedAgent],
+    });
+    openMenu();
+
+    const tabs = screen.getAllByRole('tab').map((tab) => {
+      const icon = tab.querySelector('[data-icon-src]');
+      return {
+        name: tab.getAttribute('aria-label'),
+        icon: icon?.getAttribute('data-icon-src') ?? null,
+        mono: icon?.classList.contains('model-brand-icon--mono') ?? false,
+      };
+    });
+    expect(tabs).toEqual([
+      { name: 'Default', icon: null, mono: false },
+      { name: 'GLM', icon: '/agent-icons/glm.svg', mono: true },
+      { name: 'OpenAI', icon: '/model-icons/openai.svg', mono: true },
+      { name: 'Gemini', icon: '/model-icons/google-gemini.svg', mono: false },
+      { name: 'Kimi', icon: '/agent-icons/kimi.svg', mono: false },
+      { name: 'DeepSeek', icon: '/agent-icons/deepseek.svg', mono: false },
+      { name: 'MiniMax', icon: '/model-icons/minimax.svg', mono: false },
+      { name: 'Opencode', icon: '/agent-icons/opencode.svg', mono: true },
+    ]);
+    const list = screen.getByTestId('avatar-model-list');
+    expect(
+      within(list).getAllByRole('radio').map((option) => option.textContent),
+    ).toEqual(['glm-5.4 · auto', 'glm-5.3-flash · zhipu']);
+  });
+
+  it('filters the rail catalog by search', () => {
+    renderMenu({
+      config: {
+        ...baseConfig,
+        agentId: 'codex',
+        agentModels: { codex: { model: 'glm-5.4' } },
+      },
+      agents: [wideCatalogAgent],
+    });
+    openMenu();
+
+    const search = screen.getByTestId('avatar-model-search');
+    fireEvent.change(search, { target: { value: 'kimi' } });
+    expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual(['Kimi']);
+    expect(
+      within(screen.getByTestId('avatar-model-list')).getAllByRole('radio'),
+    ).toHaveLength(1);
+
+    fireEvent.change(search, { target: { value: 'zzzz' } });
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    expect(screen.getByTestId('avatar-model-list').textContent).toContain(
+      'homeHero.footer.noMatches',
+    );
+  });
+
 });

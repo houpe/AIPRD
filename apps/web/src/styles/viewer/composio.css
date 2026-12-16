@@ -3046,8 +3046,8 @@ legend.qf-color-legend {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 2px solid color-mix(in srgb, #fff 45%, transparent);
-  border-top-color: #fff;
+  border: 2px solid color-mix(in srgb, currentColor 45%, transparent);
+  border-top-color: currentColor;
   animation: icon-spin 0.7s linear infinite;
 }
 .questions-continue[aria-busy='true'] {

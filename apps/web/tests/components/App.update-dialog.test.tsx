@@ -1,13 +1,10 @@
 // @vitest-environment jsdom
 
 import type { ReactNode } from 'react';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type {
-  OpenDesignHostUpdaterOpenDialogListener,
-  OpenDesignHostUpdaterStatusSnapshot,
-} from '@open-design/host';
+import type { OpenDesignHostUpdaterStatusSnapshot } from '@open-design/host';
 import { installMockOpenDesignHost } from '@open-design/host/testing';
 
 import { App } from '../../src/App';
@@ -235,14 +232,9 @@ describe('App updater dialog integration', () => {
     );
   });
 
-  it('mounts the updater open-dialog subscription and handles the mac app menu request', async () => {
-    let openDialogListener: OpenDesignHostUpdaterOpenDialogListener | null = null;
+  it('does not subscribe to the updater open-dialog request or show an update dialog', async () => {
     const check = vi.fn(async () => idleStatus({ state: 'not-available' }));
-    const unsubscribeOpenDialog = vi.fn();
-    const subscribeOpenDialog = vi.fn((listener: OpenDesignHostUpdaterOpenDialogListener) => {
-      openDialogListener = listener;
-      return unsubscribeOpenDialog;
-    });
+    const subscribeOpenDialog = vi.fn();
     restoreHost = installMockOpenDesignHost({
       host: {
         updater: {
@@ -253,25 +245,15 @@ describe('App updater dialog integration', () => {
       },
     });
 
-    const { unmount } = render(<App />);
+    render(<App />);
+    await waitFor(() => expect(mockedLoadConfig).toHaveBeenCalled());
 
-    await waitFor(() => expect(subscribeOpenDialog).toHaveBeenCalledTimes(1));
-    await act(async () => {
-      openDialogListener?.({ source: 'mac-app-menu' });
-      await Promise.resolve();
-    });
-
-    expect(await screen.findByRole('dialog', { name: 'Check for updates' })).toBeTruthy();
-    await waitFor(() => expect(check).toHaveBeenCalledWith({
-      payload: { autoDownload: true, source: 'mac-app-menu' },
-    }));
-    expect(check).toHaveBeenCalledTimes(1);
-
-    unmount();
-    expect(unsubscribeOpenDialog).toHaveBeenCalledTimes(1);
+    expect(subscribeOpenDialog).not.toHaveBeenCalled();
+    expect(check).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Check for updates' })).toBeNull();
   });
 
-  it('shows the update-ready rocket in the project-detail account cluster', async () => {
+  it('does not render the update-ready rocket in the project-detail account cluster', async () => {
     routeState.current = { kind: 'project', projectId: 'project-1' };
     restoreHost = installMockOpenDesignHost({
       host: {
@@ -288,7 +270,7 @@ describe('App updater dialog integration', () => {
     render(<App />);
 
     expect(await screen.findByTestId('project-top-right-account-cluster')).toBeTruthy();
-    expect(await screen.findByTestId('entry-nav-updater')).toBeTruthy();
-    expect(screen.getByTestId('updater-rocket-glyph')).toBeTruthy();
+    expect(screen.queryByTestId('entry-nav-updater')).toBeNull();
+    expect(screen.queryByTestId('updater-rocket-glyph')).toBeNull();
   });
 });

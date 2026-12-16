@@ -125,19 +125,19 @@ export function useOneprdComposer(options: {
 }) {
   const { projectId, onFillInput, messages } = options;
   const [choice, setMode] = useState<OneprdMode | null>(null);
-  const [settings, setSettings] = useState<PrdOptions>({});
+  const [settings, setSettings] = useState<PrdOptions>({ approach: 'clarify' });
   const [request, setRequest] = useState<OneprdDetail | null>(null);
   const [preset, setPreset] = useState<StudioPresetId | null>(null);
   const [context, setContext] = useState<OneprdDetail | null>(null);
   const contextRef = useRef<OneprdDetail | null>(null);
-  // 默认值跟随当前文件，用户明确选择的 off 不被保存或刷新覆盖。
-  const mode: OneprdMode = choice ?? (context?.oneprd ? 'generate' : 'off');
+  // PRD 默认随每次生成产出；用户仍可显式切换模式（如提取）。
+  const mode: OneprdMode = choice ?? 'generate';
   const fillRef = useRef(onFillInput);
   fillRef.current = onFillInput;
 
   useEffect(() => {
     setMode(null);
-    setSettings({});
+    setSettings({ approach: 'clarify' });
     setPreset(null);
     setRequest(null);
     setContext(null);
@@ -205,7 +205,9 @@ export function useOneprdComposer(options: {
     setRequest(null);
     setMode(run.mode);
     setPreset(run.preset ?? null);
-    if (!run.section) setSettings(run.outputs ? { outputs: run.outputs } : {});
+    if (!run.section) {
+      setSettings({ approach: 'clarify', ...(run.outputs ? { outputs: run.outputs } : {}) });
+    }
   };
 
   /**
@@ -273,26 +275,14 @@ export function OneprdToggle({ projectId, mode, onModeChange, hasFile, disabled,
   const label = onePrdText(locale);
   const copy = workflowText(locale);
   const dialog = useRef<HTMLDialogElement>(null);
-  const approach = settings.approach ?? 'direct';
-  const outputs = settings.outputs ?? [];
+  const approach = settings.approach ?? 'clarify';
   const toggle = (next: OneprdMode) => onModeChange(mode === next ? 'off' : next);
   return (
     <span className="oneprd-toggle" data-testid="oneprd-toggle">
-      <button
-        type="button"
-        className={`ghost oneprd-toggle__btn${mode === 'generate' ? ' is-active' : ''}`}
-        aria-pressed={mode === 'generate'}
-        title={label.generateHint}
-        disabled={disabled}
-        onClick={() => toggle('generate')}
-        data-testid="oneprd-toggle-generate"
-      >
-        {mode === 'generate' && onSettings ? 'PRD ✓' : label.generate}
-      </button>
-      {mode === 'generate' && onSettings && <>
+      {onSettings && <>
         <button type="button" disabled={disabled} className="oneprd-toggle__btn" aria-haspopup="dialog"
           onClick={() => dialog.current?.showModal()}>
-          {copy[approach]}{outputs.length ? ' +' + outputs.length : ''} ▾
+          {copy[approach]} ▾
         </button>
         <dialog ref={dialog} className="oneprd-options" aria-label={copy.settings}>
           <strong>{copy.settings}</strong>
@@ -303,14 +293,6 @@ export function OneprdToggle({ projectId, mode, onModeChange, hasFile, disabled,
               <span>{copy[key]}<small>{copy.hints[index]}</small></span>
             </label>
           ))}
-          <strong>{copy.extras}</strong>
-          <div>{PRD_EXTRAS.map((key) => (
-            <label key={key}>
-              <input type="checkbox" checked={outputs.includes(key)} onChange={(event) => onSettings({
-                ...settings, outputs: event.target.checked ? [...outputs, key] : outputs.filter((item) => item !== key),
-              })} />{copy.labels[key]}
-            </label>
-          ))}</div>
           <button type="button" className="oneprd-toggle__btn is-active" onClick={() => dialog.current?.close()}>{copy.done}</button>
         </dialog>
       </>}

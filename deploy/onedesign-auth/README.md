@@ -16,7 +16,7 @@ oneDesign 桌面端的钉钉登录鉴权服务，部署在 `https://onedesign.zt
 ## 接口
 
 - `GET /auth/dingtalk/start?state=<desktopState>`：302 到钉钉授权页
-- `GET /auth/dingtalk/callback`：换 token、取用户信息、跳回 `opendesign://auth/callback?token=&state=`
+- `GET /auth/dingtalk/callback`：换 token、取用户信息、跳回 `onedesign://auth/callback?token=&state=`
 - `GET /auth/me`：`Authorization: Bearer <token>`，返回 `{ user, expiresAt }`
 - `GET /health`
 

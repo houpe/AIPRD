@@ -36,6 +36,24 @@ describe('modelProviderIconSrc', () => {
     expect(modelProviderIconSrc('mistral/mistral-large')).toBeNull();
   });
 
+  it('resolves the real vendor through routed gateway ids', () => {
+    expect(modelProviderIconSrc('magpie/auto/glm-5.4')).toBe('/agent-icons/glm.svg');
+    expect(modelProviderIconSrc('magpie/zhipu/glm-5.3-flash')).toBe('/agent-icons/glm.svg');
+    expect(modelProviderIconSrc('magpie/auto/gpt-6.3-astra')).toBe('/model-icons/openai.svg');
+    expect(modelProviderIconSrc('magpie/ztocc-gpt/gpt-6.3-astra')).toBe('/model-icons/openai.svg');
+    expect(modelProviderIconSrc('magpie/auto/gemini-4-neon')).toBe('/model-icons/google-gemini.svg');
+    expect(modelProviderIconSrc('magpie/auto/kimi-k3.1-pro')).toBe('/agent-icons/kimi.svg');
+    expect(modelProviderIconSrc('magpie/auto/claude-sonnet-5')).toBe('/agent-icons/claude.svg');
+    expect(modelProviderIconSrc('opencode/deepseek-v4.1-flash-free')).toBe('/agent-icons/deepseek.svg');
+    expect(modelProviderIconSrc('magpie/tencent-cloud/minimax-m4')).toBe('/model-icons/minimax.svg');
+    expect(modelProviderIconSrc('opencode/muse-ember-1.1-free')).toBe('/model-icons/meta.png');
+  });
+
+  it('falls back to the gateway brand mark when a routed model has no vendor', () => {
+    expect(modelProviderIconSrc('magpie/auto/hy4flash-free')).toBe('/model-icons/magpie.png');
+    expect(modelProviderIconSrc('opencode/big-pickle')).toBe('/agent-icons/opencode.svg');
+  });
+
   it('returns null for empty or missing input', () => {
     expect(modelProviderIconSrc(null)).toBeNull();
     expect(modelProviderIconSrc(undefined)).toBeNull();

@@ -2,12 +2,23 @@
 // (multi-page), read its review page and publish it after explicit
 // confirmation. Registration is wired by the project router so these handlers
 // reuse its project lookup and permission gates.
+import path from 'node:path';
 import type { Express, Request, Response } from 'express';
 import type { ProjectPrd } from '@open-design/contracts/studio';
 import { listFiles, readProjectFile } from '../../projects.js';
 import { listProjectFileVersions, readProjectFileVersion } from '../../project-file-versions.js';
 import { archiveFilename, buildStudioArchive } from '../../studio/export.js';
 import { publishReviewHtml } from '../../studio/publish.js';
+import { previewDocument, type PreviewDocPage } from '../../studio/preview-document.js';
+import { viewerShareDocument } from '../../studio/preview-share.js';
+import { readFile } from 'node:fs/promises';
+import {
+  AxureShareError,
+  DEFAULT_AXURE_BASE,
+  axureShareFetch,
+  readAxureShareConfig,
+  startAxureLogin,
+} from '../../integrations/axureshare.js';
 import {
   DeliveryError,
   buildVersionBundle,
@@ -22,6 +33,10 @@ import {
 
 export interface PrdRoutesContext {
   projectsRoot: string;
+  /** Daemon data dir: AxureShare token lives in <dataDir>/oneprd-share.json. */
+  dataDir: string;
+  /** Directory holding the prebuilt preview viewer (apps/web/public/oneprd-share). */
+  viewerDir?: string;
   getProject: (projectId: string) => Promise<{ name?: string; metadata?: unknown } | null | undefined>;
   resolveProjectDir: (projectId: string, metadata?: unknown) => string;
   authorizeRead: (req: Request, res: Response, projectId: string) => Promise<boolean>;
@@ -100,6 +115,32 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
       title: bundle.title,
       bundle,
     };
+  };
+
+  // 没有需求记录的版本打出来的是一份空清单：分享页要和预览页一样显示「还没有保存的 PRD 信息」。
+  const blankPrd = (prd: ProjectPrd) => !prd.rules.length && !prd.nodes.length && !prd.edges.length
+    && ![prd.background, prd.goal, prd.ideal, prd.testCases, prd.risks].some((value) => value?.trim());
+
+  const sharePage = async (projectId: string, metadata: unknown, pagePath: string): Promise<PreviewDocPage> => {
+    const versions = await listProjectFileVersions(ctx.projectsRoot, projectId, pagePath, metadata);
+    const latest = versions.find((item) => item.current)
+      ?? [...versions].sort((a, b) => b.version - a.version)[0];
+    if (latest) {
+      const page = await frozenPage(projectId, metadata, { path: pagePath, versionId: latest.id });
+      const prd = page.bundle as unknown as ProjectPrd;
+      return {
+        path: page.path, title: page.title, html: page.bundle.html,
+        ...(page.version === undefined ? {} : { version: page.version }),
+        prd: blankPrd(prd) ? null : prd,
+      };
+    }
+    const detail = await readProjectFile(ctx.projectsRoot, projectId, pagePath, metadata);
+    const bundle = await buildVersionBundle({
+      entryPath: pagePath,
+      html: detail.buffer.toString('utf8'),
+      readAsset: assetReader({ metadata }, projectId),
+    });
+    return { path: pagePath, title: bundle.title, html: bundle.html, prd: null };
   };
 
   const readPages = (raw: unknown): { path: string; versionId: string }[] => {
@@ -365,6 +406,176 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
       res.json({ url });
     } catch (error) {
       fail(res, error);
+    }
+  });
+
+  // ── onePRD 分享到 AxureShare ────────────────────────────────────────────
+  const shareFail = (res: Response, error: unknown) => {
+    if (error instanceof AxureShareError) {
+      const status = error.status >= 400 && error.status < 500 ? 400 : 502;
+      return ctx.sendApiError(res, status, 'AXURE_SHARE_FAILED', error.message);
+    }
+    return fail(res, error);
+  };
+
+  const shareConfig = async (res: Response) => {
+    const cfg = await readAxureShareConfig(ctx.dataDir);
+    if (!cfg) {
+      ctx.sendApiError(res, 401, 'AXURE_LOGIN_REQUIRED', '请先登录 AxureShare');
+      return null;
+    }
+    return cfg;
+  };
+
+  app.get('/api/oneprd/share/config', async (_req, res) => {
+    const cfg = await readAxureShareConfig(ctx.dataDir);
+    res.json({
+      loggedIn: Boolean(cfg),
+      baseUrl: cfg?.baseUrl ?? DEFAULT_AXURE_BASE,
+      username: cfg?.username ?? null,
+    });
+  });
+
+  app.post('/api/oneprd/share/auth/start', async (_req, res) => {
+    try {
+      // 目标服务只认环境变量/默认值：不接受请求体指定，避免把授权和后续上传导向别处。
+      res.json(await startAxureLogin(ctx.dataDir, DEFAULT_AXURE_BASE));
+    } catch (error) {
+      shareFail(res, error);
+    }
+  });
+
+  app.get('/api/oneprd/share/projects', async (_req, res) => {
+    try {
+      const cfg = await shareConfig(res);
+      if (!cfg) return;
+      res.json(await axureShareFetch(cfg, '/api/projects'));
+    } catch (error) {
+      shareFail(res, error);
+    }
+  });
+
+  app.post('/api/projects/:id/oneprd/share', async (req, res) => {
+    const projectId = String(req.params.id);
+    try {
+      const project = await projectFor(projectId);
+      if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
+      if (!await ctx.authorizeRead(req, res, projectId)) return;
+      const cfg = await shareConfig(res);
+      if (!cfg) return;
+      const css = typeof req.body?.css === 'string' ? req.body.css.slice(0, 400_000) : '';
+      const initialPath = typeof req.body?.path === 'string' ? req.body.path.trim() : '';
+      const files = await listFiles(ctx.projectsRoot, projectId, { metadata: project.metadata });
+      const htmlPages: PreviewDocPage[] = [];
+      const sketchPages: Array<{ path: string; title: string; kind: 'sketch'; prd: null; sketchText: string }> = [];
+      for (const file of files) {
+        const pagePath = String(file.path ?? file.name);
+        if (/\.html?$/i.test(pagePath)) {
+          htmlPages.push(await sharePage(projectId, project.metadata, pagePath));
+        } else if (/\.sketch\.json$/i.test(pagePath)) {
+          const fallbackTitle = pagePath.split('/').pop()?.replace(/\.sketch\.json$/i, '') || pagePath;
+          const sketch = await readProjectFile(ctx.projectsRoot, projectId, pagePath, project.metadata)
+            .then((detail) => detail.buffer.toString('utf8')).catch(() => '');
+          sketchPages.push({ path: pagePath, title: fallbackTitle, kind: 'sketch', prd: null, sketchText: sketch });
+        }
+      }
+      htmlPages.sort((a, b) => a.path.localeCompare(b.path));
+      if (htmlPages.length === 0) {
+        return ctx.sendApiError(res, 400, 'BAD_INPUT', '这个项目还没有可以分享的 HTML 页面。');
+      }
+      let projectDocRaw: string | null = null;
+      let projectDocHtml = '';
+      try {
+        const doc = await readProjectFile(ctx.projectsRoot, projectId, 'oneprd-project.json', project.metadata);
+        const raw = doc.buffer.toString('utf8');
+        const parsed = JSON.parse(raw) as { html?: unknown };
+        if (typeof parsed.html === 'string') {
+          projectDocRaw = raw;
+          projectDocHtml = parsed.html;
+        }
+      } catch {
+        // 没有基础信息文档时，分享页里显示占位提示。
+      }
+      const projectLabel = project.name?.trim() || projectId;
+      // 优先用预构建的真实预览组件（阅读/画布/脑图都与应用一致）；没有构建产物时退回静态克隆页。
+      let html = '';
+      if (ctx.viewerDir) {
+        const viewerJs = await readFile(path.join(ctx.viewerDir, 'viewer.js'), 'utf8').catch(() => '');
+        const viewerCss = await readFile(path.join(ctx.viewerDir, 'viewer.css'), 'utf8').catch(() => '');
+        if (viewerJs && viewerCss) {
+          html = viewerShareDocument({
+            projectId,
+            projectName: projectLabel,
+            payload: {
+              project: { id: projectId, name: projectLabel },
+              pages: [
+                ...htmlPages.map((page) => ({
+                  path: page.path, title: page.title,
+                  ...(page.version === undefined ? {} : { version: page.version }),
+                  prd: page.prd,
+                })),
+                ...sketchPages,
+              ],
+            },
+            raw: Object.fromEntries(htmlPages.map((page) => [page.path, page.html])),
+            projectDoc: projectDocRaw,
+            viewerJs,
+            viewerCss,
+            initialPath,
+          });
+        }
+      }
+      if (!html) {
+        html = previewDocument({
+          projectName: projectLabel,
+          pages: htmlPages,
+          projectDoc: projectDocHtml,
+          css,
+          initialPath: initialPath || undefined,
+        });
+      }
+      const form = new FormData();
+      form.set('name', projectLabel.slice(0, 120));
+      form.set('source_key', projectId);
+      // 显式传 null/'' 表示移出项目目录
+      if (req.body?.project_id === null || req.body?.project_id === '') form.set('project_id', '');
+      else if (typeof req.body?.project_id === 'number') form.set('project_id', String(req.body.project_id));
+      form.set('file', new Blob([html], { type: 'text/html; charset=utf-8' }), 'index.html');
+      res.json(await axureShareFetch(cfg, '/api/oneprd/share', { method: 'POST', body: form }));
+    } catch (error) {
+      shareFail(res, error);
+    }
+  });
+
+  app.get('/api/oneprd/shares', async (_req, res) => {
+    try {
+      const cfg = await shareConfig(res);
+      if (!cfg) return;
+      res.json(await axureShareFetch(cfg, '/api/oneprd/shares'));
+    } catch (error) {
+      shareFail(res, error);
+    }
+  });
+
+  app.post('/api/oneprd/shares/:shortId/access-code', async (req, res) => {
+    try {
+      const cfg = await shareConfig(res);
+      if (!cfg) return;
+      const shortId = encodeURIComponent(String(req.params.shortId));
+      res.json(await axureShareFetch(cfg, `/api/oneprd/shares/${shortId}/access-code`, { method: 'POST' }));
+    } catch (error) {
+      shareFail(res, error);
+    }
+  });
+
+  app.delete('/api/oneprd/shares/:shortId', async (req, res) => {
+    try {
+      const cfg = await shareConfig(res);
+      if (!cfg) return;
+      const shortId = encodeURIComponent(String(req.params.shortId));
+      res.json(await axureShareFetch(cfg, `/api/oneprd/shares/${shortId}`, { method: 'DELETE' }));
+    } catch (error) {
+      shareFail(res, error);
     }
   });
 }

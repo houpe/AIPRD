@@ -1,10 +1,10 @@
 .banner {
   margin: 8px 12px;
   padding: 8px 10px;
-  border: 1px solid var(--border, #EFEFEF);
+  border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--bg-secondary, #F7F7F7);
-  color: var(--text-secondary, var(--share-text-secondary));
+  background: var(--bg-subtle);
+  color: var(--text-muted);
   font-size: 12px;
   line-height: 18px;
   overflow-wrap: anywhere;
@@ -20,7 +20,7 @@
 }
 .banner p { margin: 0; }
 .banner p + p { margin-block-start: 4px; }
- .title { font-weight: 600; color: var(--text, var(--share-text-strong)); }
+ .title { font-weight: 600; color: var(--text-strong); }
  /* No current production caller renders this (ShareTab's own progress bar
     replaced K1/K4 there), but it is a tested, documented capability for a
     future non-`backfillOnly` mount — see CommentSyncBanner.tsx. */

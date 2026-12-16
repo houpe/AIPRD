@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>中通冷链 · 客户门户间距规范</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <style>
+      *, *::before, *::after { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--fg-2); font-family: var(--font-body); font-size: var(--text-base); line-height: var(--leading-body); }
+      main { width: min(100% - (2 * var(--container-gutter-phone)), var(--container-max)); margin-inline: auto; padding: var(--space-8) 0 var(--space-12); }
+      h1 { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: var(--text-3xl); line-height: var(--leading-tight); color: var(--fg); }
+      h2 { margin: 0 0 var(--space-4); font-family: var(--font-display); font-size: var(--text-lg); line-height: var(--leading-tight); color: var(--fg); }
+      .intro { margin: 0 0 var(--space-6); color: var(--muted); }
+      .section { margin-top: var(--space-8); }
+      .grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+      .note { margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4); border-left: 4px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface-warm); color: var(--fg-2); font-size: var(--text-sm); }
+      code { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
+      .swatch { overflow: hidden; border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--surface); }
+      .meta { display: grid; gap: var(--space-1); padding: var(--space-3); }
+      .meta strong { color: var(--fg); font-weight: 600; }
+      .meta span { color: var(--muted); font-size: var(--text-xs); }
+      .scale-row { display: grid; grid-template-columns: 88px 1fr auto; gap: var(--space-4); align-items: center; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-soft); }
+      .scale-row:last-child { border-bottom: 0; }
+      .bar { height: 16px; border-radius: var(--radius-sm); background: var(--accent); }
+      .radius-grid { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+      .radius-box { display: grid; gap: var(--space-2); place-items: center; width: 120px; padding: var(--space-4); border: 1px solid var(--border); background: var(--surface); }
+      .control-row { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: end; }
+      .control-box { display: grid; gap: var(--space-2); justify-items: center; }
+      .control { display: grid; place-items: center; min-width: 120px; padding: 0 var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--fg-2); font-size: var(--text-base); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>中通冷链 · 客户门户间距规范</h1>
+      <p class="intro">布局间距只用 4 的倍数，控件高 32px（大 40 / 小 24）、圆角 4px，卡片圆角 8px。</p>
+
+      <section class="section" aria-label="4px 间距标尺">
+        <h2>4px 间距标尺</h2>
+        <article class="swatch"><div style="padding: var(--space-4) var(--space-6)">
+          <div class="scale-row"><code>--space-1</code><div><div class="bar" style="width: var(--space-1)"></div></div><span style="color: var(--muted); font-size: var(--text-xs)">4px</span></div>
+          <div class="scale-row"><code>--space-2</code><div><div class="bar" style="width: var(--space-2)"></div></div><span style="color: var(--muted); font-size: var(--text-xs)">8px</span></div>
+          <div class="scale-row"><code>--space-3</code><div><div class="bar" style="width: var(--space-3)"></div></div><span style="color: var(--muted); font-size: var(--text-xs)">12px</span></div>
+          <div class="scale-row"><code>--space-4</code><div><div class="bar" style="width: var(--space-4)"></div></div><span style="color: var(--muted); font-size: var(--text-xs)">16px</span></div>
+          <div class="scale-row"><code>--space-5</code><div><div class="bar" style="width: var(--space-5)"></div></div><span style="color: var(--muted); font-size: var(--text-xs)">20px</span></div>
+          <div class="scale-row"><code>--space-6</code><div><div class="bar" style="width: var(--space-6)"></div></div><span style="color: var(--muted); font-size: var(--text-xs)">24px</span></div>
+          <div class="scale-row"><code>--space-8</code><div><div class="bar" style="width: var(--space-8)"></div></div><span style="color: var(--muted); font-size: var(--text-xs)">32px</span></div>
+          <div class="scale-row"><code>--space-12</code><div><div class="bar" style="width: var(--space-12)"></div></div><span style="color: var(--muted); font-size: var(--text-xs)">40px</span></div>
+        </div></article>
+      </section>
+
+      <section class="section" aria-label="圆角">
+        <h2>圆角</h2>
+        <div class="radius-grid">
+          <div class="radius-box" style="border-radius: var(--radius-sm)"><strong>4px</strong><span style="color: var(--muted); font-size: var(--text-xs)">控件 · --radius-sm</span></div>
+          <div class="radius-box" style="border-radius: var(--radius-md)"><strong>4px</strong><span style="color: var(--muted); font-size: var(--text-xs)">控件 · --radius-md</span></div>
+          <div class="radius-box" style="border-radius: var(--radius-lg)"><strong>8px</strong><span style="color: var(--muted); font-size: var(--text-xs)">卡片弹窗 · --radius-lg</span></div>
+          <div class="radius-box" style="border-radius: var(--radius-pill)"><strong>胶囊</strong><span style="color: var(--muted); font-size: var(--text-xs)">--radius-pill</span></div>
+        </div>
+      </section>
+
+      <section class="section" aria-label="控件高度">
+        <h2>控件高度</h2>
+        <div class="control-row">
+          <div class="control-box"><div class="control" style="height: var(--space-8)">常规控件 32px</div><code>--space-8 · 32px</code></div>
+          <div class="control-box"><div class="control" style="height: var(--space-12)">大控件 40px</div><code>--space-12 · 40px</code></div>
+          <div class="control-box"><div class="control" style="height: var(--space-6)">小控件 24px</div><code>--space-6 · 24px</code></div>
+          <div class="control-box"><div class="control" style="height: 44px">小程序主按钮 44px</div><code>88rpx · 44px</code></div>
+        </div>
+      </section>
+
+      <section class="section" aria-label="区块间距">
+        <h2>区块间距</h2>
+        <div class="grid">
+          <article class="swatch"><div class="meta"><strong>桌面</strong><code>--section-y-desktop · 64px</code></div></article>
+          <article class="swatch"><div class="meta"><strong>平板</strong><code>--section-y-tablet · 48px</code></div></article>
+          <article class="swatch"><div class="meta"><strong>手机</strong><code>--section-y-phone · 32px</code></div></article>
+        </div>
+      </section>
+
+      <section class="section" aria-label="容器与骨架">
+        <h2>容器与骨架</h2>
+        <div class="grid">
+          <article class="swatch"><div class="meta"><strong>最大内容宽度</strong><code>--container-max · 1200px</code></div></article>
+          <article class="swatch"><div class="meta"><strong>桌面边距</strong><code>--container-gutter-desktop · 24px</code></div></article>
+          <article class="swatch"><div class="meta"><strong>平板边距</strong><code>--container-gutter-tablet · 16px</code></div></article>
+          <article class="swatch"><div class="meta"><strong>手机边距</strong><code>--container-gutter-phone · 12px</code></div></article>
+        </div>
+        <p class="note">顶栏 68px · 白色侧栏 210px · 选中底 #E4EEF6</p>
+      </section>
+
+      <section class="section" aria-label="动效">
+        <h2>动效</h2>
+        <div class="grid">
+          <article class="swatch"><div class="meta"><strong>悬停与颜色</strong><code>--motion-fast · 150ms ease</code></div></article>
+          <article class="swatch"><div class="meta"><strong>弹窗与页签</strong><code>--motion-base · 300ms</code></div></article>
+          <article class="swatch"><div class="meta"><strong>缓动曲线</strong><code>--ease-standard · cubic-bezier(0.645, 0.045, 0.355, 1)</code></div></article>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

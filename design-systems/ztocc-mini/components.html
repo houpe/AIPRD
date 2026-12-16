@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>中通冷链 · 小程序组件示例</title>
+    <meta name="description" content="中通冷链小程序组件示例：375px 手机单列、主按钮、列表卡片、底部安全区与底部导航" />
+    <style>
+      :root {
+        --bg: #F5F5F5;
+        --surface: #FFFFFF;
+        --surface-warm: #E8FFFB;
+        --fg: #303133;
+        --fg-2: rgba(0, 0, 0, 0.8);
+        --muted: #909399;
+        --meta: var(--muted);
+        --border: #DCDFE6;
+        --border-soft: #EBEEF5;
+        --font-display: "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+        --font-body: "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --accent: #00BEBE;
+        --accent-on: #FFFFFF;
+        --accent-hover: #4ED5CC;
+        --accent-active: #00BEBE;
+        --success: #00B90B;
+        --warn: #FF7300;
+        --danger: #F00000;
+        --text-xs: 12px;
+        --text-sm: 12px;
+        --text-base: 14px;
+        --text-lg: 16px;
+        --text-xl: 18px;
+        --text-2xl: 20px;
+        --text-3xl: 24px;
+        --text-4xl: 30px;
+        --leading-body: 1.5714;
+        --leading-tight: 1.25;
+        --tracking-display: 0;
+        --space-1: 4px;
+        --space-2: 8px;
+        --space-3: 12px;
+        --space-4: 16px;
+        --space-5: 20px;
+        --space-6: 24px;
+        --space-8: 32px;
+        --space-12: 40px;
+        --section-y-desktop: 64px;
+        --section-y-tablet: 48px;
+        --section-y-phone: 32px;
+        --radius-sm: 4px;
+        --radius-md: 4px;
+        --radius-lg: 8px;
+        --radius-pill: 9999px;
+        --elev-flat: none;
+        --elev-ring: 0 0 0 1px var(--border-soft);
+        --elev-raised: none;
+        --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+        --motion-fast: 150ms;
+        --motion-base: 300ms;
+        --ease-standard: cubic-bezier(0.645, 0.045, 0.355, 1);
+        --container-max: 1200px;
+        --container-gutter-desktop: 24px;
+        --container-gutter-tablet: 16px;
+        --container-gutter-phone: 12px;
+      }
+
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; }
+      body { background: var(--bg); color: var(--fg-2); font-family: var(--font-body); font-size: var(--text-base); line-height: var(--leading-body); }
+      h1, h2, h3, p { margin: 0; }
+      h1, h2, h3 { font-family: var(--font-display); color: var(--fg); line-height: var(--leading-tight); }
+      button, input, select { font: inherit; }
+      button { cursor: pointer; }
+
+      .stage { min-height: 100vh; padding: var(--section-y-phone) var(--container-gutter-phone); background: var(--bg); }
+      @media (min-width: 768px) { .stage { padding: var(--section-y-tablet) var(--container-gutter-tablet); } }
+      @media (min-width: 1200px) { .stage { padding: var(--section-y-desktop) var(--container-gutter-desktop); } }
+      .stage-inner { width: 100%; max-width: var(--container-max); margin-inline: auto; display: grid; gap: var(--space-6); justify-items: center; }
+      .fixture-head { width: 100%; max-width: 375px; display: grid; gap: var(--space-1); }
+      .fixture-head h1 { font-size: var(--text-3xl); font-weight: 600; --type-tracking: var(--tracking-display); }
+      @media (min-width: 768px) { .fixture-head h1 { font-size: var(--text-4xl); } }
+      .fixture-head p { color: var(--muted); font-size: var(--text-sm); }
+
+      .phone { width: 100%; max-width: 375px; min-height: 760px; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius-lg); background: var(--bg); box-shadow: var(--elev-ring), var(--elev-flat); }
+      .mini-header { background: linear-gradient(270deg, var(--accent-hover) 0%, var(--accent) 100%); color: var(--accent-on); padding: var(--space-3) var(--space-4) var(--space-4); display: grid; gap: var(--space-3); }
+      .mini-brand { display: flex; align-items: center; height: 56px; padding: 0 var(--space-4); background: var(--surface); border-bottom: 1px solid var(--border-soft); }
+      .mini-brand img { display: block; width: 180px; height: 40px; object-fit: contain; }
+      .mini-nav { display: flex; align-items: center; justify-content: space-between; height: var(--space-12); font-size: var(--text-lg); font-weight: 600; }
+      .mini-nav button { width: var(--space-12); height: var(--space-12); display: grid; place-items: center; border: 0; background: transparent; color: var(--accent-on); border-radius: var(--radius-sm); }
+      .mini-nav span { flex: 1; text-align: center; }
+      .search-box { display: flex; align-items: center; gap: var(--space-2); height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-pill); background: var(--surface); color: var(--muted); }
+      .search-box input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--fg-2); font-size: var(--text-base); }
+      .search-box input::placeholder { color: var(--muted); }
+      .icon { flex: none; fill: currentColor; vertical-align: middle; }
+
+      .mini-content { flex: 1; display: grid; gap: var(--space-4); align-content: start; padding: var(--space-4); }
+      .summary-card { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-5); border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--elev-flat); }
+      .summary-card p { color: var(--muted); font-size: var(--text-xs); }
+      .summary-card strong { display: block; font-family: var(--font-display); font-size: var(--text-2xl); line-height: var(--leading-tight); color: var(--fg); }
+      .summary-badge { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--success) 12%, var(--surface)); color: var(--success); font-size: var(--text-xs); box-shadow: var(--elev-raised); }
+
+      .card { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--surface); }
+      .card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+      .card-head h2 { font-size: var(--text-xl); font-weight: 600; }
+      .card-head a { color: var(--accent); text-decoration: none; font-size: var(--text-sm); }
+      .list { display: grid; margin: 0; padding: 0; list-style: none; }
+      .list-item { display: grid; gap: var(--space-1); padding: var(--space-3) 0; border-bottom: 1px solid var(--border-soft); }
+      .list-item:last-child { border-bottom: 0; padding-bottom: 0; }
+      .list-item:first-child { padding-top: 0; }
+      .item-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+      .order-no { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
+      .item-title { color: var(--fg); font-size: var(--text-base); font-weight: 500; }
+      .item-meta { color: var(--muted); font-size: var(--text-xs); }
+      .tag { display: inline-flex; align-items: center; height: var(--space-6); padding: 0 var(--space-2); border-radius: var(--radius-sm); font-size: var(--text-xs); line-height: var(--leading-tight); }
+      .tag-brand { background: var(--surface-warm); color: var(--accent); }
+      .tag-success { background: color-mix(in srgb, var(--success) 12%, var(--surface)); color: var(--success); }
+      .tag-warn { background: color-mix(in srgb, var(--warn) 12%, var(--surface)); color: var(--warn); }
+      .tag-danger { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); color: var(--danger); }
+
+      .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; height: 44px; padding: 0 var(--space-4); border: 1px solid transparent; border-radius: var(--radius-pill); font-size: var(--text-lg); font-weight: 500; line-height: var(--leading-tight); transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease; }
+      .btn:focus-visible, .tab:focus-visible, a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+      .btn-primary { background: var(--accent); color: var(--accent-on); }
+      .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+      .btn-primary:active:not(:disabled) { background: var(--accent-active); }
+      .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--fg-2); }
+      .btn-secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--surface-warm); }
+      .btn:disabled { background: var(--border-soft); border-color: var(--border-soft); color: var(--meta); cursor: not-allowed; }
+      .actions { display: grid; gap: var(--space-3); }
+
+      .field { display: grid; gap: var(--space-1); }
+      .field-label { color: var(--fg-2); font-size: var(--text-base); }
+      .input { width: 100%; height: 44px; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-sm); background: var(--surface); color: var(--fg-2); font-size: var(--text-base); box-shadow: 0 0 0 1px var(--border) inset; transition: box-shadow 200ms var(--ease-standard); }
+      .input::placeholder { color: var(--muted); }
+      .input:focus { outline: none; box-shadow: 0 0 0 1px var(--accent) inset; }
+      .field-hint { color: var(--muted); font-size: var(--text-xs); }
+
+      .empty-card { display: grid; place-items: center; gap: var(--space-2); padding: var(--space-8) var(--space-4); border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--surface); color: var(--meta); font-size: var(--text-base); }
+      .empty-card .icon { color: var(--border); }
+
+      .tabbar { position: sticky; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); margin-top: auto; padding: var(--space-2) var(--space-2) max(var(--space-2), env(safe-area-inset-bottom)); border-top: 1px solid var(--border-soft); background: var(--surface); }
+      .tab { display: grid; gap: var(--space-1); place-items: center; min-height: 44px; padding: var(--space-1) 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--muted); font-size: var(--text-xs); transition: color var(--motion-base) var(--ease-standard); }
+      .tab.active { color: var(--accent); font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="stage-inner">
+        <header class="fixture-head">
+          <h1>中通冷链小程序组件示例</h1>
+          <p>375px 单列 · 主按钮 44px · 底部安全区</p>
+        </header>
+
+        <div class="phone" role="application" aria-label="中通冷链小程序示例">
+          <div class="mini-brand">
+            <img src="assets/brand/ztocc-logo.png" width="180" height="40" alt="中通冷链" />
+          </div>
+          <div class="mini-header">
+            <div class="mini-nav">
+              <button type="button" aria-label="返回">
+                <svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M672 160l64 64-288 288 288 288-64 64-352-352z"/></svg>
+              </button>
+              <span>运单查询</span>
+              <button type="button" aria-label="更多">
+                <svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M192 448h128v128H192zM448 448h128v128H448zM704 448h128v128H704z"/></svg>
+              </button>
+            </div>
+            <label class="search-box">
+              <svg class="icon" viewBox="0 0 1024 1024" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M448 128a320 320 0 1 0 190.6 579.4l135.7 135.8 48-48-135.8-135.7A320 320 0 0 0 448 128z m0 96a224 224 0 1 1 0 448 224 224 0 0 1 0-448z"/></svg>
+              <input type="search" placeholder="请输入运单号" aria-label="搜索运单号" />
+            </label>
+          </div>
+
+          <main class="mini-content">
+            <section class="summary-card" aria-label="运单概览">
+              <div>
+                <p>本月运单</p>
+                <strong>128</strong>
+              </div>
+              <span class="summary-badge">
+                <svg class="icon" viewBox="0 0 1024 1024" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M128 512l96-96 192 192 384-384 96 96-480 480z"/></svg>
+                运输正常
+              </span>
+            </section>
+
+            <section class="card" aria-label="运单列表">
+              <div class="card-head">
+                <h2>运单列表</h2>
+                <a href="#list">查看全部</a>
+              </div>
+              <ul class="list">
+                <li class="list-item">
+                  <div class="item-top">
+                    <span class="item-title">冷冻鸡胸肉</span>
+                    <span class="tag tag-brand">运输中</span>
+                  </div>
+                  <span class="order-no">ZT202612160001</span>
+                  <span class="item-meta">宁波网点 至 上海浦东网点</span>
+                </li>
+                <li class="list-item">
+                  <div class="item-top">
+                    <span class="item-title">冷链乳制品</span>
+                    <span class="tag tag-success">已签收</span>
+                  </div>
+                  <span class="order-no">ZT202612160002</span>
+                  <span class="item-meta">杭州网点 至 苏州工业园网点</span>
+                </li>
+                <li class="list-item">
+                  <div class="item-top">
+                    <span class="item-title">进口牛肉卷</span>
+                    <span class="tag tag-warn">待揽收</span>
+                  </div>
+                  <span class="order-no">ZT202612160003</span>
+                  <span class="item-meta">上海网点 至 南京江宁网点</span>
+                </li>
+                <li class="list-item">
+                  <div class="item-top">
+                    <span class="item-title">速冻水饺</span>
+                    <span class="tag tag-danger">异常</span>
+                  </div>
+                  <span class="order-no">ZT202612160004</span>
+                  <span class="item-meta">嘉兴网点 至 无锡新吴网点</span>
+                </li>
+              </ul>
+            </section>
+
+            <section class="actions" aria-label="操作按钮">
+              <button class="btn btn-primary" type="button">立即下单</button>
+              <button class="btn btn-secondary" type="button">查看全部</button>
+              <button class="btn btn-primary" type="button" disabled>提交</button>
+            </section>
+
+            <section class="card" aria-label="寄件表单">
+              <div class="card-head">
+                <h2>寄件信息</h2>
+              </div>
+              <label class="field">
+                <span class="field-label">寄件网点</span>
+                <input class="input" type="text" value="宁波网点" />
+              </label>
+              <label class="field">
+                <span class="field-label">收件网点</span>
+                <input class="input" type="text" placeholder="请输入收件网点" />
+              </label>
+              <label class="field">
+                <span class="field-label">商品名称</span>
+                <input class="input" type="text" placeholder="请输入商品名称" />
+                <span class="field-hint">冷链商品需填写存储温度</span>
+              </label>
+            </section>
+
+            <section class="empty-card" aria-label="空态">
+              <svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M160 192h704v640H160V192z m64 64v512h576V256H224z"/></svg>
+              <span>暂无数据</span>
+            </section>
+          </main>
+
+          <nav class="tabbar" aria-label="底部导航">
+            <button class="tab active" type="button">
+              <svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M512 128l384 320-64 64-64-48v384H576V640H448v208H256V464l-64 48-64-64z"/></svg>
+              <span>首页</span>
+            </button>
+            <button class="tab" type="button">
+              <svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M192 96h448l192 192v640H192V96z m512 96v128h128l-128-128z"/></svg>
+              <span>运单</span>
+            </button>
+            <button class="tab" type="button">
+              <svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M512 96l384 192v448L512 928 128 736V288L512 96z m0 96L224 320v384l288 144 288-144V320L512 192z"/></svg>
+              <span>库存</span>
+            </button>
+            <button class="tab" type="button">
+              <svg class="icon" viewBox="0 0 1024 1024" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M512 160a256 256 0 1 0 0 512 256 256 0 0 0 0-512z m0 128a128 128 0 1 1 0 256 128 128 0 0 1 0-256zM256 832h512v64H256z"/></svg>
+              <span>我的</span>
+            </button>
+          </nav>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

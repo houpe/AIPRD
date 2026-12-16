@@ -11,6 +11,7 @@ import { publicFileMutationHandler } from '../public-file-mutation-handler.js';
 import { createPublicFileMutations, type PublicFileMutations } from '../../collab/public-file-mutations.js';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { load } from 'cheerio';
 import {
   deleteWorkspaceArtifact,
@@ -6004,8 +6005,13 @@ export function registerProjectFileRoutes(app: Express, ctx: RegisterProjectFile
   const { buildDocumentPreview } = ctx.documents;
   const { validateArtifactManifestInput } = ctx.artifacts;
   const { projectPreviewScopes } = ctx;
+  // Prebuilt "PRD 预览" viewer bundle (see apps/web/share-viewer); env override for packaged layouts.
+  const shareViewerDir = process.env.OD_ONEPRD_VIEWER_DIR
+    || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../web/public/oneprd-share');
   registerPrdRoutes(app, {
     projectsRoot: PROJECTS_DIR,
+    dataDir: ctx.paths.RUNTIME_DATA_DIR,
+    viewerDir: shareViewerDir,
     getProject: async (id) => getProject(db, id),
     resolveProjectDir: (id, metadata) => resolveProjectDir(PROJECTS_DIR, id, metadata),
     authorizeRead: (req, res, id) => authorizeProjectRequest(req, res, id, { mode: 'read' }),

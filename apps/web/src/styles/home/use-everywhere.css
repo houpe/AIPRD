@@ -298,7 +298,7 @@
 }
 .use-everywhere-modal__primary {
   background: var(--accent);
-  color: var(--accent-on, #fff);
+  color: var(--accent-contrast);
   border: 1px solid var(--accent);
 }
 .use-everywhere-modal__primary:hover {

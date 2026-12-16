@@ -46,60 +46,37 @@ describe('DeepSeek V4 Flash workbench campaign entry', () => {
     expect(campaignModalSource).not.toContain('styles.goWelcome');
   });
 
-  it('uses the top-right campaign slot only for the active DeepSeek audience', () => {
-    expect(entryShellSource).toContain('<WorkbenchCampaignBadge');
+  it('keeps the DeepSeek workbench badge unmounted by the entry shell', () => {
+    // oneDesign：不接入上游 AMR 运营投放，入口壳体不再渲染活动角标。
+    expect(entryShellSource).not.toContain('<WorkbenchCampaignBadge');
+    expect(entryShellSource).not.toContain('deepSeekV4FlashCampaignAudience');
     expect(workbenchCampaignBadgeSource).toContain('deepseek-campaign-pricing-badge');
     expect(workbenchCampaignBadgeSource).not.toContain("kind === 'go'");
     expect(workbenchCampaignBadgeSource).not.toContain('goPlanCopy.workbenchBadge');
     expect(workbenchCampaignBadgeSource).toContain("t('campaign.deepseekV4Flash.workbenchBadge')");
     expect(workbenchCampaignBadgeSource).toContain("t('campaign.deepseekV4Flash.workbenchBadgeAria')");
-    expect(entryShellSource).not.toContain("subscriptionAudience === 'unpaid'");
-    expect(entryShellSource).not.toContain('goPlanCampaignVisibility.visible');
-    expect(entryShellSource).toContain("deepSeekV4FlashCampaignAudience === 'unknown'");
+    expect(workbenchCampaignBadgeSource).not.toContain("subscriptionAudience === 'unpaid'");
+    expect(workbenchCampaignBadgeSource).not.toContain('goPlanCampaignVisibility.visible');
   });
 
-  it('keeps the built-in campaign entry visible across entry tabs and project detail', () => {
-    // The DeepSeek pill is product chrome and rides every surface. The CMS
-    // touchpoints beside it are home placements and are asserted separately
-    // below; that is why this slot may no longer open on `amrLoggedIn` alone.
-    expect(entryShellSource).toMatch(
-      /topRightSlot=\{[\s\S]*?topRightCampaignAudience\s*\|\|\s*\(homeCampaignHostsVisible && amrLoggedIn === true\)\s*\?\s*\(/,
-    );
-    expect(entryShellSource).toMatch(
-      /topRightSlot=\{[\s\S]*?\{\s*topRightCampaignAudience\s*\?\s*\([\s\S]*?<WorkbenchCampaignBadge[\s\S]*?audience=\{topRightCampaignAudience\}[\s\S]*?page="home"/,
-    );
-    expect(entryShellSource).not.toMatch(
-      /topRightSlot=\{\s*view === 'home'/,
-    );
-    expect(entryShellSource).not.toMatch(
-      /topRightSlot=\{\s*homeCampaignHostsVisible\s*&&/,
-    );
+  it('leaves the top-right corner clear of campaign chrome', () => {
+    // oneDesign：首页右上角不显示套餐角标 / 活动悬停入口。
+    expect(entryShellSource).toContain('topRightSlot={null}');
+    expect(entryShellSource).not.toContain('topRightCampaignAudience');
+    expect(entryShellSource).not.toContain('homeCampaignHostsVisible');
     expect(entryNavRailSource).toMatch(
-      /export function WorkspaceTopRightAccountCluster[\s\S]*?leadingSlot=\{\s*campaignAudience\s*\?\s*\(/,
+      /export function WorkspaceTopRightAccountCluster[\s\S]*?leadingSlot=\{null\}/,
     );
-    expect(entryNavRailSource).toMatch(
-      /export function WorkspaceTopRightAccountCluster[\s\S]*?leadingSlot=\{[\s\S]*?<WorkbenchCampaignBadge[\s\S]*?audience=\{campaignAudience\}[\s\S]*?page="project"/,
-    );
-    expect(appSource).toMatch(
-      /<WorkspaceTopRightAccountCluster[\s\S]*?amrLoggedIn=\{amrLoginStatus\?\.loggedIn \?\? null\}[\s\S]*?metricsConsent=\{config\.telemetry\?\.metrics === true\}/,
-    );
+    expect(entryNavRailSource).not.toContain('<WorkbenchCampaignBadge');
   });
 
-  it('keeps every CMS touchpoint host on the home view', () => {
-    // `opend.home.*` is the only placement family this app authorizes, so the
-    // account badge, the hover entry and the modals are home hosts. The
-    // workbench corner carries none of them.
-    expect(entryShellSource).toContain("const homeCampaignHostsVisible = view === 'home';");
-    expect(entryShellSource).toMatch(
-      /homeCampaignHostsVisible\s*&&\s*canRenderProductionCampaignBadge\(amrLoggedIn === true, amrAccountId\)\s*\?\s*<ProductionCampaignBadge authenticated sessionSubject=\{amrAccountId\}/,
-    );
-    expect(entryShellSource).toMatch(
-      /homeCampaignHostsVisible\s*\?\s*\(\s*<ProductionCampaignHover\s+authenticated=\{amrLoggedIn === true\}\s+sessionSubject=\{amrAccountId\}/,
-    );
+  it('removes every CMS touchpoint host', () => {
+    // oneDesign：远程 touchpoint（角标 / 悬停入口 / 弹窗）一律不挂载。
+    expect(entryShellSource).not.toContain('<ProductionCampaignBadge');
+    expect(entryShellSource).not.toContain('<ProductionCampaignHover');
     expect(entryNavRailSource).not.toContain('ProductionCampaignBadge');
-    expect(appSource).toMatch(
-      /\{route\.kind === 'home' && route\.view === 'home' && \([\s\S]*?<TestCampaignModal[\s\S]*?<ProductionCampaignModal/,
-    );
+    expect(appSource).not.toContain('<TestCampaignModal');
+    expect(appSource).not.toContain('<ProductionCampaignModal');
   });
 
   it('sends both Go and paid DeepSeek badges to public Pricing', () => {
@@ -137,16 +114,11 @@ describe('DeepSeek V4 Flash workbench campaign entry', () => {
     expect(modelSwitcherSource).toContain('campaignNeedsUpgrade');
   });
 
-  it('mounts the campaign modal gated on the active home view only', () => {
-    // EntryShell hides inactive entry views with display:none while the
-    // Dialog portals to document.body, so visibility CSS alone cannot stop
-    // the modal from interrupting projects/tasks/... routes. The home-view
-    // activity signal must reach the modal as a prop.
-    expect(entryShellSource).toContain("isActive={view === 'home'}");
-    expect(homeViewSource).toMatch(
-      /<DeepSeekV4FlashCampaign[\s\S]*?active=\{isActive\}/,
-    );
-    expect(campaignModalSource).toMatch(/if \(!active\)/);
+  it('does not mount the DeepSeek campaign modal', () => {
+    // oneDesign：不显示上游套餐活动弹窗。
+    expect(homeViewSource).not.toContain('<DeepSeekV4FlashCampaign');
+    expect(homeViewSource).not.toContain('deepSeekV4FlashCampaignAudience');
+    expect(entryShellSource).not.toContain('deepSeekV4FlashCampaignAudience');
   });
 
   it('re-arms the unseen modal when the user returns to the home view', () => {
@@ -159,21 +131,10 @@ describe('DeepSeek V4 Flash workbench campaign entry', () => {
     );
   });
 
-  it('wires the paid use_now CTA to the real agent/model switch (D5)', () => {
-    // The modal's callback must reach EntryShell's persistence pair — the
-    // same onAgentChange/onAgentModelChange the InlineModelSwitcher writes
-    // through — so 立即使用 changes the workbench, not just the UI.
-    // Mode must flip to daemon first: a paid BYOK user (mode === 'api')
-    // would otherwise keep the BYOK provider after agent/model ids change.
-    expect(entryShellSource).toContain('applyDeepSeekCampaignModel');
-    expect(entryShellSource).toMatch(
-      /onModeChange\('daemon'\);\s*onAgentChange\(agentId\);\s*onAgentModelChange\(agentId, \{ model: modelId \}\)/,
-    );
-    expect(entryShellSource).toMatch(
-      /\[onAgentChange, onAgentModelChange, onModeChange\]/,
-    );
-    expect(homeViewSource).toContain('onUseCampaignModel={onDeepSeekV4FlashCampaignUseNow}');
-    expect(campaignModalSource).toContain("onUseCampaignModel?.('amr', campaign.modelId)");
+  it('does not wire the campaign model switch callback', () => {
+    // oneDesign：活动弹窗已移除，不再接线「立即使用」模型切换。
+    expect(entryShellSource).not.toContain('applyDeepSeekCampaignModel');
+    expect(homeViewSource).not.toContain('onDeepSeekV4FlashCampaignUseNow');
   });
 
   it('keeps every campaign surface free of URL-parameter reads (product decision)', () => {

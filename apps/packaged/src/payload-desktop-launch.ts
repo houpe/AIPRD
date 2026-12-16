@@ -10,9 +10,10 @@ import {
 } from "./launcher-runtime.js";
 
 const DEFAULT_DELEGATION_TIMEOUT_MS = 60_000;
+const DEEPLINK_SCHEMES = ["onedesign://", "opendesign://"];
 
 export function findPackagedDeeplinkArg(argv: readonly string[]): string | null {
-  return argv.find((arg) => arg.startsWith("opendesign://")) ?? null;
+  return argv.find((arg) => DEEPLINK_SCHEMES.some((scheme) => arg.startsWith(scheme))) ?? null;
 }
 
 export type PackagedPayloadDesktopLaunchPlan = {
@@ -53,7 +54,7 @@ export function planPackagedPayloadDesktopDelegation(
       // process first; preserve only this explicit protocol argument when the
       // outer delegates to the versioned payload.
       ...(options.forwardedArgs ?? process.argv).filter((arg) =>
-        arg.startsWith("opendesign://")
+        DEEPLINK_SCHEMES.some((scheme) => arg.startsWith(scheme))
       ),
       ...(options.extraArgs ?? []),
     ],

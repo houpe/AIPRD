@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>中通冷链 · 客户门户排版规范</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <style>
+      *, *::before, *::after { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--fg-2); font-family: var(--font-body); font-size: var(--text-base); line-height: var(--leading-body); }
+      main { width: min(100% - (2 * var(--container-gutter-phone)), var(--container-max)); margin-inline: auto; padding: var(--space-8) 0 var(--space-12); }
+      h1 { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: var(--text-3xl); line-height: var(--leading-tight); color: var(--fg); }
+      h2 { margin: 0 0 var(--space-4); font-family: var(--font-display); font-size: var(--text-lg); line-height: var(--leading-tight); color: var(--fg); }
+      .intro { margin: 0 0 var(--space-6); color: var(--muted); }
+      .section { margin-top: var(--space-8); }
+      .grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+      .note { margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4); border-left: 4px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface-warm); color: var(--fg-2); font-size: var(--text-sm); }
+      code { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
+      .swatch { overflow: hidden; border: 1px solid var(--border-soft); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--elev-flat); }
+      .color { height: 92px; }
+      .meta { display: grid; gap: var(--space-1); padding: var(--space-3); }
+      .meta strong { color: var(--fg); font-weight: 600; }
+      .meta span { color: var(--muted); font-size: var(--text-xs); }
+      .text-demo { display: grid; gap: var(--space-1); padding: var(--space-5) var(--space-4); background: var(--surface); }
+      .text-demo strong { font-size: var(--text-xs); font-weight: 500; opacity: 0.6; }
+      .text-demo span { font-size: var(--text-lg); font-weight: 600; }
+      .stack { display: grid; }
+      .type-row { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: baseline; justify-content: space-between; padding: var(--space-3) 0; border-bottom: 1px solid var(--border-soft); }
+      .type-row:last-child { border-bottom: 0; }
+      .type-sample { color: var(--fg); font-family: var(--font-display); }
+      .type-meta { display: grid; gap: var(--space-1); justify-items: end; }
+      .type-meta span { color: var(--muted); font-size: var(--text-xs); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>中通冷链 · 客户门户排版规范</h1>
+      <p class="intro">正文 14px / 行高 22px，最小字号 12px，不用 300 及以下字重，不写 letter-spacing。</p>
+
+      <section class="section" aria-label="字体">
+        <h2>字体</h2>
+        <div class="grid">
+          <article class="swatch"><div class="meta"><strong style="font-family: var(--font-display); font-size: var(--text-lg)">展示字体</strong><code>--font-display</code><span>Helvetica Neue · PingFang SC · Microsoft YaHei</span></div></article>
+          <article class="swatch"><div class="meta"><strong style="font-family: var(--font-body); font-size: var(--text-lg)">正文字体</strong><code>--font-body</code><span>Helvetica Neue · PingFang SC · Microsoft YaHei</span></div></article>
+          <article class="swatch"><div class="meta"><strong style="font-family: var(--font-mono); font-size: var(--text-lg)">等宽字体</strong><code>--font-mono</code><span>编号与代码</span></div></article>
+        </div>
+      </section>
+
+      <section class="section" aria-label="字号阶梯">
+        <h2>字号阶梯</h2>
+        <div class="stack">
+          <div class="type-row"><span class="type-sample" style="font-size: var(--text-4xl); line-height: var(--leading-tight)">中通冷链</span><div class="type-meta"><code>--text-4xl</code><span>30px · 行高 1.25</span></div></div>
+          <div class="type-row"><span class="type-sample" style="font-size: var(--text-3xl); line-height: var(--leading-tight)">中通冷链</span><div class="type-meta"><code>--text-3xl</code><span>24px · 行高 1.25</span></div></div>
+          <div class="type-row"><span class="type-sample" style="font-size: var(--text-2xl); line-height: var(--leading-tight)">运单查询与跟踪</span><div class="type-meta"><code>--text-2xl</code><span>20px · 行高 1.25</span></div></div>
+          <div class="type-row"><span class="type-sample" style="font-size: var(--text-xl); line-height: var(--leading-tight)">新增运单弹窗标题</span><div class="type-meta"><code>--text-xl</code><span>18px · 行高 1.25</span></div></div>
+          <div class="type-row"><span class="type-sample" style="font-size: var(--text-lg); line-height: var(--leading-tight)">卡片标题</span><div class="type-meta"><code>--text-lg</code><span>16px · 行高 1.25</span></div></div>
+          <div class="type-row"><span class="type-sample" style="font-size: var(--text-base); line-height: var(--leading-body)">正文与表格内容</span><div class="type-meta"><code>--text-base</code><span>14px · 行高 22px</span></div></div>
+          <div class="type-row"><span class="type-sample" style="font-size: var(--text-xs); line-height: var(--leading-body)">辅助说明与标签</span><div class="type-meta"><code>--text-xs</code><span>12px · 行高 22px</span></div></div>
+        </div>
+      </section>
+
+      <section class="section" aria-label="正文行高示例">
+        <h2>正文 14px · 行高 22px</h2>
+        <article class="swatch"><div class="text-demo" style="color: var(--fg-2); font-size: var(--text-base); line-height: var(--leading-body); padding: var(--space-4);">
+          <span style="font-size: inherit; font-weight: 400">中通冷链鲸天后台面向运营与网点人员，承载运单查询、网点录单、库存核对与对账结算等日常业务。正文统一 14px、行高 22px，信息密度高但保持清晰节奏，辅助文字不小于 12px。</span>
+        </div></article>
+      </section>
+
+      <section class="section" aria-label="字重">
+        <h2>字重</h2>
+        <div class="grid">
+          <article class="swatch"><div class="meta"><strong style="font-weight: 400; font-size: var(--text-lg)">常规 400</strong><code>font-weight: 400</code></div></article>
+          <article class="swatch"><div class="meta"><strong style="font-weight: 500; font-size: var(--text-lg)">中等 500</strong><code>font-weight: 500</code></div></article>
+          <article class="swatch"><div class="meta"><strong style="font-weight: 600; font-size: var(--text-lg)">半粗 600</strong><code>font-weight: 600</code></div></article>
+          <article class="swatch"><div class="meta"><strong style="font-weight: 700; font-size: var(--text-lg)">粗体 700</strong><code>font-weight: 700</code></div></article>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

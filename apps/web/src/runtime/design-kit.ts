@@ -744,8 +744,21 @@ export function useDesignKit(source: DesignKitSource): { kit: DesignKit | null; 
       });
 
     if (!projectId && !publishedAssets) {
-      setKit(fromDesignMd(body));
+      const base = fromDesignMd(body);
+      setKit(base);
       setLoading(false);
+      // 内置设计体系包可以自带 brand.json（老格式 { logo: { primary } }），据此显示包里 assets/brand 的官方 Logo。
+      void fetchDesignSystemStaticText(designSystemId, 'brand.json', workspaceContext).then((rawBrand) => {
+        if (cancelled) return;
+        const logo = tryParseLegacyBrandLogo(rawBrand);
+        if (!logo) return;
+        setKit((current) => mergeLegacyBrandLogo(current ?? base, logo, {
+          designSystemId,
+          publishedAssets: true,
+          reloadKey,
+          workspaceContext,
+        }));
+      }).catch(() => {});
       return () => {
         cancelled = true;
       };

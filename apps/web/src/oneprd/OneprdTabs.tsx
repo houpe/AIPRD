@@ -1,4 +1,5 @@
 import { useI18n } from '../i18n';
+import { Icon } from '../components/Icon';
 import { oneprdEditorText } from './editor-i18n';
 
 export type OneprdTab = 'rules' | 'doc' | 'flow' | 'history' | 'design';
@@ -10,6 +11,7 @@ export function OneprdTabs({
   count,
   canDesign,
   onView,
+  onShare,
 }: {
   mode: 'preview' | 'source';
   active: boolean;
@@ -17,6 +19,8 @@ export function OneprdTabs({
   count: number;
   canDesign?: boolean;
   onView: (view: OneprdTab) => void;
+  /** 传入即在工具条末尾显示「分享」：把当前页面最新版本分享到 AxureShare。 */
+  onShare?: () => void;
 }) {
   const { locale } = useI18n();
   const text = oneprdEditorText(locale);
@@ -46,6 +50,19 @@ export function OneprdTabs({
           </button>
         );
       })}
+      {onShare ? (
+        <button
+          type="button"
+          className="oneprd-tabbar__tab od-tooltip"
+          data-tooltip={locale.startsWith('zh') ? '把当前页面最新版本分享到 AxureShare' : 'Share the latest version to AxureShare'}
+          data-tooltip-placement="bottom"
+          data-testid="oneprd-share-button"
+          onClick={onShare}
+        >
+          <Icon name="share" size={14} />
+          {locale.startsWith('zh') ? '分享' : 'Share'}
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -1,11 +1,13 @@
 import { requestAmrModelCatalog } from '../runtime/amr-funding-feedback';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { getResolvedDeviceId } from '../analytics/client';
 import { amrHandoffDeviceId, attributedAmrUrl, recordAmrEntry } from '../analytics/amr-attribution';
 import { useAnalytics } from '../analytics/provider';
 import { useT } from '../i18n';
 import { AgentIcon } from './AgentIcon';
+import { ModelBrandIcon } from './ModelBrandIcon';
+import { ModelCatalogBrowser, shouldUseModelRail } from './ModelCatalogBrowser';
 import { modelProviderIconSrc } from './modelProviderIcon';
 import { RemixIcon } from './RemixIcon';
 import {
@@ -14,9 +16,14 @@ import {
   effectiveAgentModelChoice,
 } from './agentModelSelection';
 import {
+  modelRailLabel,
   modelVersionLabel,
   orderModelOptionsByAvailability,
 } from './modelOptions';
+import {
+  getModelCostTier,
+  MODEL_COST_TIER_LABEL_KEYS,
+} from './modelCapabilityTags';
 import {
   mergeProviderModelOptions,
   providerModelsCacheKey,
@@ -185,78 +192,6 @@ export function AvatarMenu({
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const updatePosition = () => {
-      const rect = triggerRef.current?.getBoundingClientRect();
-      if (!rect) return;
-
-      const margin = 16;
-      const gap = 8;
-      // The popover stays inside the composer shell it belongs to: its left
-      // and right bounds are the shell's own edges (viewport margin as the
-      // outer floor), and it right-aligns to the trigger so a narrow shell
-      // never pushes the menu past the card. Outside a shell (no
-      // `.composer-shell` ancestor) it falls back to the viewport bounds.
-      const composer = triggerRef.current?.closest('.composer-shell')?.getBoundingClientRect();
-      const minLeft = Math.max(margin, composer?.left ?? margin);
-      const maxRight = Math.min(window.innerWidth - margin, composer?.right ?? window.innerWidth - margin);
-      const width = Math.min(208, Math.max(0, maxRight - minLeft));
-      const left = Math.min(
-        Math.max(composer ? rect.right - width : rect.left, minLeft),
-        maxRight - width,
-      );
-
-      if (placement === 'up') {
-        // The model list is unbounded (an agent can expose 30+ models), so the
-        // popover has to stay inside the viewport or the active row scrolls off
-        // the top of the screen and becomes unreachable.
-        const available = Math.max(160, rect.top - margin - gap);
-        setPopoverStyle({
-          position: 'fixed',
-          top: 'auto',
-          bottom: Math.max(margin, window.innerHeight - rect.top + gap),
-          left,
-          right: 'auto',
-          width,
-          maxHeight: Math.min(520, available),
-          overflowY: 'auto',
-          zIndex: 1000,
-        });
-        return;
-      }
-
-      const top = rect.bottom + gap;
-      const available = Math.max(160, window.innerHeight - top - margin);
-      setPopoverStyle({
-        position: 'fixed',
-        top,
-        bottom: 'auto',
-        left,
-        right: 'auto',
-        width,
-        maxHeight: Math.min(520, available),
-        overflowY: 'auto',
-        zIndex: 1000,
-      });
-    };
-
-    updatePosition();
-    // The composer shell grows and shrinks with the draft (auto-height editor,
-    // attachment band), which moves the trigger without a window resize.
-    const composer = triggerRef.current?.closest('.composer-shell');
-    const resizeObserver = composer ? new ResizeObserver(updatePosition) : null;
-    if (composer) resizeObserver?.observe(composer);
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
-    return () => {
-      resizeObserver?.disconnect();
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
-    };
-  }, [open, placement]);
 
   const currentAgent = useMemo(
     () => agents.find((a) => a.id === config.agentId) ?? null,
@@ -547,6 +482,168 @@ export function AvatarMenu({
         (currentAgent.reasoningOptions && currentAgent.reasoningOptions.length > 0)),
   );
 
+  const pickerModelOptions = useMemo(() => {
+    if (!currentModelId || currentAgentModelOptions.some((m) => m.id === currentModelId)) {
+      return currentAgentModelOptions;
+    }
+    return [
+      ...currentAgentModelOptions,
+      { id: currentModelId, label: `${currentModelId} ${t('avatar.customSuffix')}` },
+    ];
+  }, [currentAgentModelOptions, currentModelId, t]);
+  // Large cross-vendor catalogs get the icon-rail browse; small or
+  // single-vendor catalogs keep the flat radio list.
+  const useRailLayout =
+    config.mode === 'daemon' && shouldUseModelRail(pickerModelOptions);
+  const triggerReadout =
+    useRailLayout && currentModelOption
+      ? modelRailLabel(currentModelOption.id, currentModelOption.label)
+      : null;
+
+  useLayoutEffect(() => {
+    if (!open) return;
+
+    const updatePosition = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+
+      const margin = 16;
+      const gap = 8;
+      // The popover stays inside the composer shell it belongs to: its left
+      // and right bounds are the shell's own edges (viewport margin as the
+      // outer floor), and it right-aligns to the trigger so a narrow shell
+      // never pushes the menu past the card. Outside a shell (no
+      // `.composer-shell` ancestor) it falls back to the viewport bounds.
+      const composer = triggerRef.current?.closest('.composer-shell')?.getBoundingClientRect();
+      const minLeft = Math.max(margin, composer?.left ?? margin);
+      const maxRight = Math.min(window.innerWidth - margin, composer?.right ?? window.innerWidth - margin);
+      // The rail layout needs room for the company rail + model rows.
+      const desiredWidth = useRailLayout ? 460 : 208;
+      const width = Math.min(desiredWidth, Math.max(0, maxRight - minLeft));
+      const left = Math.min(
+        Math.max(composer ? rect.right - width : rect.left, minLeft),
+        maxRight - width,
+      );
+
+      if (placement === 'up') {
+        // The model list is unbounded (an agent can expose 30+ models), so the
+        // popover has to stay inside the viewport or the active row scrolls off
+        // the top of the screen and becomes unreachable.
+        const available = Math.max(160, rect.top - margin - gap);
+        setPopoverStyle({
+          position: 'fixed',
+          top: 'auto',
+          bottom: Math.max(margin, window.innerHeight - rect.top + gap),
+          left,
+          right: 'auto',
+          width,
+          maxHeight: Math.min(520, available),
+          overflowY: 'auto',
+          zIndex: 1000,
+        });
+        return;
+      }
+
+      const top = rect.bottom + gap;
+      const available = Math.max(160, window.innerHeight - top - margin);
+      setPopoverStyle({
+        position: 'fixed',
+        top,
+        bottom: 'auto',
+        left,
+        right: 'auto',
+        width,
+        maxHeight: Math.min(520, available),
+        overflowY: 'auto',
+        zIndex: 1000,
+      });
+    };
+
+    updatePosition();
+    // The composer shell grows and shrinks with the draft (auto-height editor,
+    // attachment band), which moves the trigger without a window resize.
+    const composer = triggerRef.current?.closest('.composer-shell');
+    const resizeObserver = composer ? new ResizeObserver(updatePosition) : null;
+    if (composer) resizeObserver?.observe(composer);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open, placement, useRailLayout]);
+
+  function renderModelOption(model: (typeof pickerModelOptions)[number]) {
+    if (!currentAgent) return null;
+    const active = model.id === currentModelId;
+    // Same gate the home composer's compact list asks — one definition of
+    // "locked", derived from what the config will actually keep, so the two
+    // surfaces cannot drift apart again.
+    const locked = !agentModelIsSelectable(currentAgent, model.id);
+    const optionLogoSrc = modelProviderIconSrc(model.id);
+    return (
+      <button
+        key={model.id}
+        type="button"
+        role="radio"
+        aria-checked={active}
+        aria-disabled={locked ? 'true' : undefined}
+        /* Rows ellipsise to a shared prefix; keep the full name or the
+           applicable reason on hover. */
+        title={locked
+          ? t(amrCanUpgrade ? 'settings.amrModelUpgradeHint' : 'chat.runError.title.modelUnavailable')
+          : model.label}
+        className={`avatar-model-option${active ? ' is-active' : ''}${locked ? ' is-locked' : ''}`}
+        data-testid={`avatar-model-option-${model.id}`}
+        onClick={() => {
+          if (locked) {
+            openAmrUpgrade();
+            return;
+          }
+          onAgentModelChange(currentAgent.id, {
+            model: model.id,
+            serviceTier: undefined,
+          });
+          // Selection made — dismiss the popover right away.
+          setOpen(false);
+        }}
+      >
+        <span className="avatar-model-option-logo" aria-hidden="true">
+          {optionLogoSrc ? (
+            <ModelBrandIcon modelId={model.id} size={16} />
+          ) : (
+            <AgentIcon id={currentAgent.id} size={16} />
+          )}
+        </span>
+        <span className="avatar-model-option-label">
+          {modelVersionLabel(model.id, model.label)}
+        </span>
+        {locked ? (
+          <RemixIcon name="lock-line" size={14} className="avatar-model-option-check" />
+        ) : active ? (
+          <RemixIcon name="check-line" size={14} className="avatar-model-option-check" />
+        ) : null}
+      </button>
+    );
+  }
+
+  function modelMeta(model: (typeof pickerModelOptions)[number]): string | null {
+    if (!currentAgent) return null;
+    const reasoningOptions = model.reasoningOptions ?? currentAgent.reasoningOptions ?? [];
+    const reasoningId =
+      model.id === currentModelId
+        ? currentReasoningId
+        : reasoningOptions.find((option) => option.default)?.id ??
+          reasoningOptions[0]?.id ??
+          null;
+    const reasoningLabel =
+      reasoningOptions.find((option) => option.id === reasoningId)?.label ?? null;
+    if (reasoningLabel) return reasoningLabel;
+    const costTier = getModelCostTier(model);
+    return costTier ? t(MODEL_COST_TIER_LABEL_KEYS[costTier]) : null;
+  }
+
   return (
     <div className={`avatar-menu avatar-menu--${placement}`} ref={wrapRef}>
       <button
@@ -561,24 +658,29 @@ export function AvatarMenu({
         title={t('avatar.title')}
         aria-label={t('avatar.title')}
       >
-        {config.mode === 'daemon' && currentAgent ? (
-          <AgentIcon id={currentAgent.id} size={20} />
-        ) : (
-          <RemixIcon name="link" size={20} />
-        )}
+        <span
+          className="avatar-agent-trigger__conn"
+          data-connected={
+            config.mode === 'daemon' ? currentAgent?.available === true : true
+          }
+          aria-hidden="true"
+        />
+        <span className="avatar-agent-trigger__mark" aria-hidden="true">
+          {triggerModelIconSrc ? (
+            <ModelBrandIcon
+              modelId={triggerModelId}
+              size={18}
+              className="avatar-agent-trigger__model-logo"
+            />
+          ) : config.mode === 'daemon' && currentAgent ? (
+            <AgentIcon id={currentAgent.id} size={18} />
+          ) : (
+            <RemixIcon name="link" size={18} />
+          )}
+        </span>
         {triggerModelLabel ? (
           <span className="avatar-agent-trigger__model">
-            {triggerModelIconSrc ? (
-              <img
-                className="avatar-agent-trigger__model-logo"
-                src={triggerModelIconSrc}
-                alt={triggerModelLabel}
-                width={18}
-                height={18}
-              />
-            ) : (
-              triggerModelLabel
-            )}
+            {triggerReadout ?? triggerModelLabel}
           </span>
         ) : null}
         <RemixIcon name="arrow-down-s-line" size={14} />
@@ -600,99 +702,47 @@ export function AvatarMenu({
                       <span className="avatar-select-label">
                         {t('avatar.modelLabel')}
                       </span>
-                      <div
-                        className="avatar-model-list"
-                        role="radiogroup"
-                        aria-label={t('avatar.modelLabel')}
-                        data-testid="avatar-model-list"
-                      >
-                        {(currentModelId &&
-                        !currentAgent.models.some((m) => m.id === currentModelId)
-                          ? [
-                              ...currentAgentModelOptions,
-                              {
-                                id: currentModelId,
-                                label: `${currentModelId} ${t('avatar.customSuffix')}`,
-                              },
-                            ]
-                          : currentAgentModelOptions
-                        ).map((model) => {
-                          const active = model.id === currentModelId;
-                          // Same gate the home composer's compact list asks —
-                          // one definition of "locked", derived from what the
-                          // config will actually keep, so the two surfaces
-                          // cannot drift apart again.
-                          const locked = !agentModelIsSelectable(
-                            currentAgent,
-                            model.id,
-                          );
-                          return (
-                            <button
-                              key={model.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={active}
-                              aria-disabled={locked ? 'true' : undefined}
-                              /* Rows ellipsise to a shared prefix; keep the
-                                 full name or the applicable reason on hover. */
-                              title={locked
-                                ? t(amrCanUpgrade ? 'settings.amrModelUpgradeHint' : 'chat.runError.title.modelUnavailable')
-                                : model.label}
-                              className={`avatar-model-option${active ? ' is-active' : ''}${
-                                locked ? ' is-locked' : ''
-                              }`}
-                              data-testid={`avatar-model-option-${model.id}`}
-                              onClick={() => {
-                                if (locked) {
-                                  openAmrUpgrade();
-                                  return;
-                                }
-                                onAgentModelChange(currentAgent.id, {
-                                  model: model.id,
-                                  serviceTier: undefined,
-                                });
-                                // Selection made — dismiss the popover right away.
-                                setOpen(false);
-                              }}
-                            >
-                              <span
-                                className="avatar-model-option-logo"
-                                aria-hidden="true"
-                              >
-                                {(() => {
-                                  const src = modelProviderIconSrc(model.id);
-                                  return src ? (
-                                    <img
-                                      src={src}
-                                      alt=""
-                                      width={16}
-                                      height={16}
-                                    />
-                                  ) : (
-                                    <AgentIcon id={currentAgent.id} size={16} />
-                                  );
-                                })()}
-                              </span>
-                              <span className="avatar-model-option-label">
-                                {modelVersionLabel(model.id, model.label)}
-                              </span>
-                              {locked ? (
-                                <RemixIcon
-                                  name="lock-line"
-                                  size={14}
-                                  className="avatar-model-option-check"
-                                />
-                              ) : active ? (
-                                <RemixIcon
-                                  name="check-line"
-                                  size={14}
-                                  className="avatar-model-option-check"
-                                />
-                              ) : null}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      {useRailLayout ? (
+                        <ModelCatalogBrowser
+                          models={pickerModelOptions}
+                          value={currentModelId ?? ''}
+                          agentId={currentAgent.id}
+                          searchPlaceholder={t('designs.searchPlaceholder')}
+                          emptyLabel={t('homeHero.footer.noMatches')}
+                          searchTestId="avatar-model-search"
+                          listTestId="avatar-model-list"
+                          companyTestIdPrefix="avatar-model-company-"
+                          rowTestId={(model) => `avatar-model-option-${model.id}`}
+                          isLocked={(model) =>
+                            !agentModelIsSelectable(currentAgent, model.id)
+                          }
+                          lockedTitle={() =>
+                            t(amrCanUpgrade
+                              ? 'settings.amrModelUpgradeHint'
+                              : 'chat.runError.title.modelUnavailable')
+                          }
+                          getMeta={modelMeta}
+                          onSelect={(model) => {
+                            onAgentModelChange(currentAgent.id, {
+                              model: model.id,
+                              serviceTier: undefined,
+                            });
+                            setOpen(false);
+                          }}
+                          onLockedSelect={() => openAmrUpgrade()}
+                        />
+                      ) : (
+                        <div
+                          className="avatar-model-list"
+                          role="radiogroup"
+                          aria-label={t('avatar.modelLabel')}
+                          data-testid="avatar-model-list"
+                        >
+                          {pickerModelOptions.map((model) =>
+                            renderModelOption(model),
+                          )}
+                        </div>
+                      )}
                     </div>
                   ) : null}
                   {activeReasoningOptions &&

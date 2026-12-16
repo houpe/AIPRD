@@ -5,6 +5,7 @@ import express from 'express';
 import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync, renameSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -15,6 +16,7 @@ import type { ProjectPrd } from '@open-design/contracts/studio';
 import type { PrdRoutesContext } from '../src/routes/project/oneprd.js';
 import { registerPrdRoutes } from '../src/routes/project/oneprd.js';
 import { createProjectFileVersion } from '../src/project-file-versions.js';
+import { writeAxureShareConfig } from '../src/integrations/axureshare.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom') as {
   JSDOM: new (html: string, options: { url: string; runScripts: 'dangerously' }) => {
@@ -68,6 +70,7 @@ describe('onePRD frozen delivery', () => {
 
   const ctx = (): PrdRoutesContext => ({
     projectsRoot,
+    dataDir: path.join(projectsRoot, '.data'),
     getProject: async (projectId) =>
       projectId === PROJECT_ID ? { metadata: undefined } : null,
     resolveProjectDir: (projectId) => path.join(projectsRoot, projectId),
@@ -397,5 +400,61 @@ describe('onePRD frozen delivery', () => {
     expect(response.status).toBe(500);
     expect(((await response.json()) as { error: string }).error).toBe('DELIVERY_STORE_CORRUPT');
     await writeFile(store, backup);
+  });
+
+  it('shares the latest saved version through AxureShare and keeps the directory when none is sent', async () => {
+    const received: { auth: string; body: string }[] = [];
+    const stub = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        const body = Buffer.concat(chunks).toString('utf8');
+        received.push({ auth: String(req.headers.authorization ?? ''), body });
+        res.setHeader('content-type', 'application/json');
+        if (req.url === '/api/oneprd/share') {
+          res.end(JSON.stringify({ short_id: 'stub1', url: 'http://axure.local/v/stub1/', access_code: '1234', created: true }));
+        } else if (req.url === '/api/oneprd/shares') {
+          res.end(JSON.stringify({ shares: [{ short_id: 'stub1', name: 'B 页' }] }));
+        } else {
+          res.statusCode = 404;
+          res.end('{}');
+        }
+      });
+    });
+    await new Promise<void>((resolve) => stub.listen(0, '127.0.0.1', () => resolve()));
+    const stubBase = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
+    try {
+      // 未登录：两个入口都要先去登录，而不是把请求发给一个不存在的服务。
+      const anonymous = await call('GET', '/api/oneprd/shares');
+      expect(anonymous.status).toBe(401);
+      expect(((await anonymous.json()) as { error: string }).error).toBe('AXURE_LOGIN_REQUIRED');
+      expect((await call('POST', `/api/projects/${PROJECT_ID}/oneprd/share`, { path: 'b.html' })).status).toBe(401);
+
+      await writeAxureShareConfig(path.join(projectsRoot, '.data'), { baseUrl: stubBase, token: 'test-token', username: 'tester' });
+
+      // 不传 project_id：已存在的分享保持原目录，所以表单里不能出现这个字段。
+      const shared = await call('POST', `/api/projects/${PROJECT_ID}/oneprd/share`, { path: 'b.html' });
+      expect(shared.status).toBe(200);
+      expect(((await shared.json()) as { short_id: string }).short_id).toBe('stub1');
+      expect(received[0]!.auth).toBe('Bearer test-token');
+      expect(received[0]!.body).toContain('name="source_key"');
+      expect(received[0]!.body).toMatch(new RegExp(`name="source_key"\\r\\n\\r\\n${PROJECT_ID}\\r\\n`));
+      expect(received[0]!.body).not.toContain('name="project_id"');
+      // 上传的是最新保存版本（b-v2）连同需求，不是磁盘上被改写过的当前文件。
+      // 整个项目一起分享：每个 HTML 页面取最新保存版本连同需求（a.html 的 v1），
+      // 不是磁盘上被改写过的当前文件。
+      expect(received[0]!.body).toMatch(/"path":"a\.html","title":"[^"]*"(,"version":\d+)?,"html":"[^"]*a-v1-marker/);
+      expect(received[0]!.body).toContain('规则A');
+      const moved = await call('POST', `/api/projects/${PROJECT_ID}/oneprd/share`, { path: 'b.html', project_id: 7 });
+      expect(moved.status).toBe(200);
+      expect(received[1]!.body).toMatch(/name="project_id"\r\n\r\n7/);
+
+      const listed = await call('GET', '/api/oneprd/shares');
+      expect(((await listed.json()) as { shares: { short_id: string }[] }).shares.map((row) => row.short_id)).toEqual(['stub1']);
+    } finally {
+      stub.closeAllConnections();
+      await new Promise<void>((resolve) => stub.close(() => resolve()));
+      rmSync(path.join(projectsRoot, '.data'), { recursive: true, force: true });
+    }
   });
 });

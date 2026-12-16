@@ -153,8 +153,6 @@ import { localizePluginDescription } from './plugins-home/localization';
 import type { Recommendation } from '../onboarding/recommendation';
 import type { OnboardingEntry } from '../onboarding/onboarding-entry';
 import { AnimatePresence } from 'motion/react';
-import { DeepSeekV4FlashCampaign } from './DeepSeekV4FlashCampaign';
-import type { DeepSeekV4FlashCampaignAudience } from '../campaigns/deepseek-v4-flash';
 import { hostFolderPickerErrorMessage } from './host-folder-picker-error';
 
 export interface ActivePlugin {
@@ -322,15 +320,6 @@ interface Props {
   onRecommendationDismiss?: () => void;
   executionSwitcher?: ReactNode;
   inviteSurface?: ReactNode;
-  deepSeekV4FlashCampaignAudience?: DeepSeekV4FlashCampaignAudience;
-  /** Real model switch for the campaign modal's paid 立即使用 CTA (D5).
-   *  EntryShell owns the agent/model persistence callbacks; HomeView only
-   *  threads them through, like the audience above. */
-  onDeepSeekV4FlashCampaignUseNow?: (agentId: string, modelId: string) => void;
-  /** Telemetry opt-in + install id for the modal's consent-gated AMR
-   *  attribution — EntryShell reads them off config, HomeView threads. */
-  deepSeekV4FlashCampaignMetricsConsent?: boolean;
-  deepSeekV4FlashCampaignInstallationId?: string | null;
   /**
    * `page` is Home itself. `dock` renders the composer ALONE — no campaign
    * modal, no recent-projects strip — for hosts that want Home's input bar
@@ -494,10 +483,6 @@ export function HomeView({
   onRecommendationDismiss,
   executionSwitcher,
   inviteSurface,
-  deepSeekV4FlashCampaignAudience = 'unknown',
-  onDeepSeekV4FlashCampaignUseNow,
-  deepSeekV4FlashCampaignMetricsConsent = false,
-  deepSeekV4FlashCampaignInstallationId = null,
   referralNotice,
   variant = 'page',
 }: Props) {
@@ -668,9 +653,9 @@ export function HomeView({
         ? restoredDraft.designSystemCatalogScope
         : localCatalogScopeFromWorkspaceContext(workspaceContext),
     );
-  // onePRD：首页只决定「这一发要不要带 oneprd」，预设只影响生成样式。
-  const [oneprdEnabled, setOneprdEnabled] = useState(false);
-  const [prdSettings, setPrdSettings] = useState<PrdOptions>({});
+  // onePRD：首页默认随每次生成产出 PRD，预设只影响生成样式。
+  const [oneprdEnabled, setOneprdEnabled] = useState(true);
+  const [prdSettings, setPrdSettings] = useState<PrdOptions>({ approach: 'clarify' });
   const [oneprdPreset, setOneprdPreset] = useState<StudioPresetId | null>(null);
   // A restored pick counts as user-touched so the async default re-seed effect
   // below does not overwrite it once the catalogue resolves.
@@ -3098,33 +3083,14 @@ export function HomeView({
     }
   }
 
-  // #5517: with no projects yet the home (logo + heading + composer) centers
-  // vertically instead of hugging the top.
-  const recentProjectsEmpty = !projectsLoading && projects.length === 0;
-
   return (
     <div
-      className={`home-view${recentProjectsEmpty ? ' home-view--centered' : ''}${
-        variant === 'dock' ? ' home-view--dock' : ''
-      }`}
+      className={`home-view${variant === 'dock' ? ' home-view--dock' : ''}`}
       data-testid="home-view"
       data-variant={variant}
       ref={homeViewRef}
     >
-      {/* `active` gates the portal-escaping campaign dialog to the ACTIVE home
-          view: EntryShell only hides inactive views with display:none, which a
-          document.body portal ignores. A docked composer never runs it at all —
-          it is a Home-page moment, and a second copy of the modal would fight
-          the page one over the same dismissal state. */}
-      {variant === 'dock' ? null : (
-        <DeepSeekV4FlashCampaign
-          audience={deepSeekV4FlashCampaignAudience}
-          active={isActive}
-          onUseCampaignModel={onDeepSeekV4FlashCampaignUseNow}
-          metricsConsent={deepSeekV4FlashCampaignMetricsConsent}
-          installationId={deepSeekV4FlashCampaignInstallationId}
-        />
-      )}
+      {/* oneDesign：不渲染上游套餐活动弹窗。 */}
       <HomeHero
         referralNotice={referralNotice}
         inviteSurface={variant === 'dock' ? undefined : inviteSurface}

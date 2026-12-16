@@ -287,7 +287,9 @@ export function createOdNextInitialPromptBundleService(
     const formOverride = formId
       ? formId === 'discovery' || formId === 'task-type'
         ? `The <user_first_prompt> contains submitted answers for the ${formId} form. Apply them to the active OD Next plan. Do not re-emit that answered form or repeat fields it already answered.`
-        : `The <user_first_prompt> contains submitted answers for the ${formId} form. Treat them as the active user turn and do not replay the answered form.`
+        : formId === 'grill-me'
+          ? 'The <user_first_prompt> contains submitted answers for the grill-me form. Treat them as confirmed and continue the original request without re-emitting that form or repeating answered questions.'
+          : `The <user_first_prompt> contains submitted answers for the ${formId} form. Treat them as the active user turn and do not replay the answered form.`
       : '';
     const titleGenerationRecord = record(titleGeneration);
     const titleGenerationDirective = titleGenerationRecord?.enabled === true

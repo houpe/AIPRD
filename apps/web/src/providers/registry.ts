@@ -211,6 +211,11 @@ function deployProviderQuery(providerId?: WebDeployProviderId): string {
   return providerId ? `?providerId=${encodeURIComponent(providerId)}` : '';
 }
 
+/** 本地版不提供 Open Design Cloud（AMR）模型源：它需要上游云账号，这里用不了。 */
+function isSelectableAgent(agent: AgentInfo): boolean {
+  return agent.id !== 'amr';
+}
+
 export async function fetchAgents(options?: { throwOnError?: boolean }): Promise<AgentInfo[]> {
   try {
     const resp = await fetch('/api/agents', { cache: 'no-store' });
@@ -219,7 +224,7 @@ export async function fetchAgents(options?: { throwOnError?: boolean }): Promise
       return [];
     }
     const json = (await resp.json()) as { agents: AgentInfo[] };
-    return json.agents ?? [];
+    return (json.agents ?? []).filter(isSelectableAgent);
   } catch (err) {
     if (options?.throwOnError) throw err;
     return [];
@@ -286,6 +291,7 @@ export async function fetchAgentsStream(args: {
     if (eventName === 'agent' && data) {
       try {
         const agent = JSON.parse(data) as AgentInfo;
+        if (!isSelectableAgent(agent)) return;
         collected.push(agent);
         onAgent(agent);
       } catch {

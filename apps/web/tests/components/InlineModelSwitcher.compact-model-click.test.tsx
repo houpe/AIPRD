@@ -394,4 +394,44 @@ describe('compact home model list — a clicked model reaches the chip', () => {
       versionOf('deepseek-v4-pro'),
     );
   });
+
+  it('uses the company rail browser for a large home catalog', () => {
+    const bigAgent: AgentInfo = {
+      id: 'opencode',
+      name: 'OpenCode',
+      bin: 'opencode',
+      available: true,
+      models: [
+        { id: 'default', label: 'Default (CLI config)' },
+        { id: 'magpie/auto/glm-5.4', label: 'magpie/auto/glm-5.4' },
+        { id: 'magpie/zhipu/glm-5.3-flash', label: 'magpie/zhipu/glm-5.3-flash' },
+        { id: 'magpie/auto/gpt-6.3-astra', label: 'magpie/auto/gpt-6.3-astra' },
+        { id: 'magpie/auto/gemini-4-neon', label: 'magpie/auto/gemini-4-neon' },
+        { id: 'magpie/auto/kimi-k3.1-pro', label: 'magpie/auto/kimi-k3.1-pro' },
+        { id: 'magpie/tencent-cloud/deepseek/deepseek-flash', label: 'deepseek-flash' },
+        { id: 'opencode/deepseek-v4.1-flash-free', label: 'deepseek-free' },
+        { id: 'magpie/tencent-cloud/minimax-m4', label: 'minimax-m4' },
+      ],
+    };
+    render(
+      <StatefulSwitcher
+        agents={[bigAgent]}
+        initialConfig={{
+          agentId: 'opencode',
+          agentModels: { opencode: { model: 'magpie/auto/glm-5.4' } },
+        }}
+      />,
+    );
+    openSwitcher();
+    const popover = screen.getByTestId('inline-model-switcher-popover');
+    expect(popover.className).toContain('inline-switcher__popover--rail');
+    expect(screen.getByTestId('inline-model-switcher-model-search')).toBeTruthy();
+    expect(
+      within(popover).getAllByRole('tab').map((tab) => tab.getAttribute('aria-label')),
+    ).toEqual(['Default', 'GLM', 'OpenAI', 'Gemini', 'Kimi', 'DeepSeek', 'MiniMax']);
+    const list = screen.getByTestId('inline-model-switcher-compact-model-list');
+    fireEvent.click(within(list).getByRole('radio', { name: /glm-5\.3-flash/ }));
+    expect(chipText()).toContain('glm-5.3-flash');
+    expect(screen.queryByTestId('inline-model-switcher-popover')).toBeNull();
+  });
 });

@@ -16,6 +16,7 @@ import type {
   TrackingDesignSystemStatusValue,
 } from '@open-design/contracts/analytics';
 import { useI18n } from '../i18n';
+import { STUDIO_PRESETS } from '@open-design/contracts/studio';
 import { useWorkspaceContext } from '../collab/useWorkspaceContext';
 import {
   beginWorkspaceResourceScopedRead,
@@ -163,6 +164,17 @@ function teamSharedMetaEqual(
   return true;
 }
 
+// 中通冷链预设是 design-systems/ztocc-* 的真实包，但归在「你的体系」里展示（官方预设不含它们）。
+const ZTOCC_PRESET_IDS = new Set<string>(STUDIO_PRESETS.map((preset) => preset.id));
+// 各端官方 Logo（包内 assets/brand，技能 ztocc-design 提供）。
+/* 列表行缩略图是 40px 方框，横向 Logo 放进去太小；统一用正方形图标。 */
+const ZTOCC_PRESET_LOGOS: Record<string, string> = {
+  'ztocc-jt': 'assets/brand/ztocc-icon.png',
+  'ztocc-portal': 'assets/brand/ztocc-icon.png',
+  'ztocc-web': 'assets/brand/ztocc-icon.png',
+  'ztocc-mini': 'assets/brand/ztocc-icon.png',
+};
+
 export function DesignSystemsTab({
   isActive = true,
   systems,
@@ -282,16 +294,20 @@ export function DesignSystemsTab({
   const q = filter.trim().toLowerCase();
 
   const librarySystems = useMemo(
-    () => systems.filter((system) => !isUserSystem(system)),
+    () => systems.filter((system) => !isUserSystem(system) && !ZTOCC_PRESET_IDS.has(system.id)),
     [systems],
   );
 
   const userSystems = useMemo(
-    () => systems.filter((system) => (
-      isUserSystem(system) &&
-      !system.teamSynced &&
-      !teamSharedIds.has(system.id)
-    )),
+    () => [
+      ...systems.filter((system) => ZTOCC_PRESET_IDS.has(system.id)),
+      ...systems.filter((system) => (
+        isUserSystem(system) &&
+        !ZTOCC_PRESET_IDS.has(system.id) &&
+        !system.teamSynced &&
+        !teamSharedIds.has(system.id)
+      )),
+    ],
     [systems, teamSharedIds],
   );
 
@@ -313,21 +329,29 @@ export function DesignSystemsTab({
     [teamSystems, locale, q],
   );
 
+  // 当前 scope 的完整候选（未套筛选），让「你的体系 / 团队 / 官方预设」复用同一套筛选区与间距。
+  const scopeBase = useMemo(() => {
+    if (designSystemCollection === 'mine') return userSystems;
+    if (designSystemCollection === 'team') return teamSystems;
+    if (designSystemCollection === 'official') return librarySystems;
+    return [];
+  }, [designSystemCollection, userSystems, teamSystems, librarySystems]);
+
   const surfaceScoped = useMemo(
     () => surfaceFilter === 'all'
-      ? librarySystems
-      : librarySystems.filter((s) => surfaceOf(s) === surfaceFilter),
-    [librarySystems, surfaceFilter],
+      ? scopeBase
+      : scopeBase.filter((s) => surfaceOf(s) === surfaceFilter),
+    [scopeBase, surfaceFilter],
   );
 
   // Total systems per surface, ignoring every active filter. Drives the
   // "this surface is now empty" fallback below — that guard must react to
   // the catalog itself, not to a transient style/search filter.
   const surfaceTotals = useMemo(() => {
-    const counts: Record<SurfaceFilter, number> = { all: librarySystems.length, web: 0, image: 0, video: 0, audio: 0 };
-    for (const s of librarySystems) counts[surfaceOf(s)]++;
+    const counts: Record<SurfaceFilter, number> = { all: scopeBase.length, web: 0, image: 0, video: 0, audio: 0 };
+    for (const s of scopeBase) counts[surfaceOf(s)]++;
     return counts;
-  }, [librarySystems]);
+  }, [scopeBase]);
 
   const categories = useMemo(() => {
     const cats = new Set<string>();
@@ -355,11 +379,11 @@ export function DesignSystemsTab({
   // list derive from this so a surface chip always reports its own result
   // set rather than the unfiltered catalog total.
   const queryScoped = useMemo(() => {
-    return librarySystems.filter((s) => {
+    return scopeBase.filter((s) => {
       if (category !== 'All' && (s.category || 'Uncategorized') !== category) return false;
       return systemMatchesQuery(locale, s, q);
     });
-  }, [librarySystems, q, category, locale]);
+  }, [scopeBase, q, category, locale]);
 
   const surfaceCounts = useMemo(() => {
     const counts: Record<SurfaceFilter, number> = {
@@ -376,13 +400,8 @@ export function DesignSystemsTab({
     [queryScoped, surfaceFilter],
   );
 
-  // The list backing the active scope. Design-system scopes carry summaries;
-  const activeSystems = useMemo<DesignSystemSummary[]>(() => {
-    if (designSystemCollection === 'mine') return userSearched;
-    if (designSystemCollection === 'team') return teamSearched;
-    if (designSystemCollection === 'official') return filtered;
-    return [];
-  }, [designSystemCollection, userSearched, teamSearched, filtered]);
+  // The list backing the active scope: every scope goes through the same search / category / surface filter pipeline.
+  const activeSystems = filtered;
 
   const activeIds = useMemo(() => {
     return activeSystems.map((s) => s.id);
@@ -897,6 +916,12 @@ export function DesignSystemsTab({
     trackCardClick(system);
   }
 
+  // 官方预设的 tab 计数始终基于官方库自身，不能被当前激活 scope 的筛选结果污染。
+  const officialCount = useMemo(() => librarySystems.filter((s) => {
+    if (category !== 'All' && (s.category || 'Uncategorized') !== category) return false;
+    return systemMatchesQuery(locale, s, q);
+  }).length, [librarySystems, q, category, locale]);
+
   const scopeTabs = [
     { value: 'mine' as const, label: t('dsManager.yourSystems'), count: userSearched.length },
     ...(hasSharedWorkspace
@@ -904,10 +929,10 @@ export function DesignSystemsTab({
       : []),
     // #5517 ships three scopes only. The enterprise placeholder tab advertised a
     // surface that does not exist yet, so it leaves the row.
-    { value: 'official' as const, label: t('dsManager.officialPresets'), count: queryScoped.length },
+    { value: 'official' as const, label: t('dsManager.officialPresets'), count: officialCount },
   ];
 
-  const showPresetFilters = designSystemCollection === 'official';
+  const showPresetFilters = designSystemCollection !== 'enterprise';
 
   if (loading) {
     return (
@@ -1180,7 +1205,7 @@ export function DesignSystemsTab({
           // User systems: prefer the scenario (summary), then the source link
           // (host, truncated by CSS), then the generic placeholder. Presets keep
           // their localized category, which already reads as their scenario.
-          isUserSystem(system)
+          isUserSystem(system) || ZTOCC_PRESET_IDS.has(system.id)
             ? (system.summary?.trim()
               || designSystemLogoHost(system)
               || t('brandDetail.designSystem'))
@@ -1365,9 +1390,11 @@ function SystemRowLogo({
   const candidates = useMemo(() => {
     const list: string[] = [];
     if (typeof projectLogo === 'string') list.push(projectLogo);
+    const packageLogo = ZTOCC_PRESET_LOGOS[system.id];
+    if (packageLogo) list.push(designSystemStaticUrl(system.id, packageLogo));
     if (host) list.push(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`);
     return list;
-  }, [projectLogo, host]);
+  }, [projectLogo, host, system.id]);
 
   const [failedCount, setFailedCount] = useState(0);
   useEffect(() => setFailedCount(0), [candidates]);

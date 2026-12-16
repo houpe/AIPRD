@@ -32,6 +32,66 @@
 .oneprd-queue ol { margin: 0; padding: 0; max-height: 35vh; overflow: auto; }
 .oneprd-queue li { display: flex; align-items: center; justify-content: space-between; padding: 8px 4px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .oneprd-queue small { display: block; color: var(--text-muted); }
+.oneprd-ai-marks { position: absolute; inset: 0; z-index: 5; overflow: visible; pointer-events: none; }
+.oneprd-ai-mark { position: absolute; box-sizing: border-box; color: var(--red, #e5484d); pointer-events: none; }
+.oneprd-ai-mark[data-status=sent] { color: var(--amber, #f5a524); }
+.oneprd-ai-mark[data-status=done] { color: var(--green, #0c9d58); }
+.oneprd-ai-mark__outline {
+  position: absolute;
+  inset: -2px;
+  border: 2px solid currentColor;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
+}
+.oneprd-ai-mark__bubble {
+  position: absolute;
+  top: -18px;
+  right: -18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--bg-panel, #fff);
+  border-radius: 999px;
+  background: currentColor;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: var(--shadow-md, 0 3px 10px #0003);
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+/* 底色用标记色（currentColor 来自 .oneprd-ai-mark），图标单独给白色；写在按钮上的 color 会把底色也变成白。 */
+.oneprd-ai-mark__bubble svg { color: #fff; }
+.oneprd-ai-mark__bubble:hover,
+.oneprd-ai-mark__bubble:focus-visible { transform: scale(1.1); outline: none; }
+.oneprd-ai-mark[data-flip-y] .oneprd-ai-mark__bubble { top: 2px; }
+.oneprd-ai-mark[data-flip-x] .oneprd-ai-mark__bubble { right: auto; left: -18px; }
+.oneprd-ai-mark__panel {
+  position: absolute;
+  top: 28px;
+  left: calc(100% + 9px);
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  width: 232px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  color: var(--text);
+  box-shadow: var(--shadow-lg, 0 8px 28px #0003);
+  font-size: 12px;
+  line-height: 1.55;
+  pointer-events: auto;
+}
+.oneprd-ai-mark[data-flip-x] .oneprd-ai-mark__panel { right: calc(100% + 9px); left: auto; }
+.oneprd-ai-mark__panel header { display: flex; align-items: center; justify-content: space-between; }
+.oneprd-ai-mark__panel strong { color: currentColor; font-size: 11px; font-weight: 700; }
+.oneprd-ai-mark__panel p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.oneprd-ai-mark__panel .oneprd-link { display: inline-flex; align-items: center; gap: 5px; justify-self: start; padding: 0; color: var(--text-muted); }
+.oneprd-ai-mark__panel .oneprd-link:hover { color: var(--red); }
 .oneprd-markdown { overflow-wrap: anywhere; line-height: 1.65; overflow: auto; }
 .oneprd-markdown p { margin: 4px 0; }
 .oneprd-markdown :is(ul, ol) { padding-left: 1.5em; }
@@ -50,6 +110,9 @@
   border-right: 1px solid var(--border);
   overflow: auto;
 }
+/* 基础信息与页面功能说明是同级入口：前导图标槽统一 16px，去掉组间分隔线，让图标和文字左对齐。 */
+.oneprd-book .pv-tree .pv-group__toggle .od-icon { width: 16px; height: 16px; }
+.oneprd-book .pv-tree .pv-group + .pv-group { margin-top: 0; padding-top: 0; border-top: 0; }
 .oneprd-doc-nav-head {
   display: flex;
   align-items: center;
@@ -66,14 +129,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.oneprd-doc-reopen {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
-}
-.oneprd-doc-reopen .oneprd-button { flex: 0 0 auto; }
 .oneprd-book button:disabled { opacity: .45; cursor: default; }
 .oneprd-reading, .oneprd-prototype, .oneprd-article-edit { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .oneprd-reader { min-height: 0; overflow: auto; flex: 1; }

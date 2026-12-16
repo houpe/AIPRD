@@ -14,28 +14,24 @@
      width exactly — see .home-hero__plugin-presets-wrap. */
   container-type: inline-size;
 }
-/* Empty Home centers when it fits. If the hero is taller than the available
-   space, start at the top so all content stays in the scrollable area. */
-.home-view--centered {
+/* Home centres when the hero fits, and keeps its top reachable when the hero
+   is taller than the port. This used to be gated on `.home-view--centered`
+   (no recent projects), but that grid moved to the rail, so the hero is the
+   page's whole content in every state — and the ungated 116px top padding
+   left a dead strip above the headline with a much larger void below the type
+   chips (the block read as top-heavy). The padding is dropped to match the
+   bottom padding so the hero's own box is symmetric and the flex centring
+   does all of the vertical balancing. Invitation Home stays top-anchored:
+   its example list grows below the composer, and re-centring would shift the
+   title and input as that list changes. */
+.home-view {
   min-height: 100%;
   justify-content: safe center;
 }
-/* Invitation Home shares the populated Home's top anchor. Example lists grow
-   below the composer without re-centering the invitation, title and input.
-   The dismissed row keeps the same anchor so closing it cannot shift them. */
-.home-view--centered:has([data-home-invite-row]) {
+.home-view:has([data-home-invite-row]) {
   justify-content: flex-start;
 }
-/* `.home-hero`'s own fixed top padding (below) is tuned for the OTHER
-   variant — hugging the top of the scroll column so a specific reference
-   window's fold lines up with the recent-projects grid. `.home-view--centered`
-   has no recent-projects grid to align to; it vertically centers the whole
-   column instead via the `justify-content: center` above. Stacking that fixed
-   padding on top of the centering pushed the logo/title well below the
-   viewport's true center, reading as an oversized blank band above it. Drop
-   it back to match the bottom padding so the hero's own box is symmetric and
-   the flex centering does all of the vertical balancing. */
-.home-view--centered:not(:has([data-home-invite-row])) .home-hero {
+.home-view:not(.home-view--dock):not(:has([data-home-invite-row])) .home-hero {
   padding-top: var(--spacing-4);
 }
 /* The hero block self-constrains to a readable column even though
@@ -571,6 +567,10 @@
   width: 100%;
   max-width: none;
   margin: 0;
+  /* In-card placement (dock): left-aligned like the composer's own leading
+     accessories. The page copy centres under the headline instead. */
+  justify-content: flex-start;
+  padding-left: var(--spacing-16);
 }
 
 .home-hero__input-card {
@@ -1670,6 +1670,10 @@
   padding: var(--spacing-10);
   gap: var(--spacing-8);
 }
+.home-hero__execution-switcher .inline-switcher__popover.inline-switcher__popover--rail {
+  width: 460px;
+  max-width: calc(100vw - 32px);
+}
 .home-hero__execution-switcher .inline-switcher__agent-grid {
   grid-template-columns: 1fr;
   /* Tight rows for the borderless compact model list (no card gaps). */
@@ -1861,18 +1865,19 @@
 .home-hero__workdir-row {
   width: 100%;
   max-width: 720px;
-  /* Mirrors the input card's inner inset (16px) so the 工作目录 trigger's box
-     lines up with the attach button directly above it — this row sits on the
-     tray, one level out from that card, so it has to restate the number. */
-  padding-left: var(--spacing-16);
-  /* Sit a little below the input card. The parent `.home-hero` flex column
-     adds a 14px gap; we trim ~4px of it so the pickers (and their hover fill)
-     keep a clear ~10px of breathing room below the card instead of colliding
-     with its bottom border. */
-  margin: -4px auto 0;
+  /* Sits in the headline band directly under the subtitle (pen.dev puts the
+     workspace chip there), so it centres with the title instead of lining up
+     with the composer card below it. The dock keeps the old in-card left
+     alignment — it has no headline to centre under.
+     The spacing is deliberately asymmetric: the row belongs to the headline
+     (tight to the subtitle) and is NOT an accessory of the composer card
+     (the flex column's 6px gap kept it almost touching the card's top edge,
+     so the line read as a toolbar of the input rather than part of the
+     headline). */
+  margin: -14px auto 14px;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 4px;
   /* The referenced-project / linked-code chips share this row with the folder
      trigger now (per product: 这4个选项选中后都是在工作目录显示). Two or three
@@ -1893,34 +1898,32 @@
 .home-hero__working-dir-picker [data-testid='working-dir-trigger'] {
   font-weight: 600;
   min-height: 26px;
-  /* Peer of the "+"/upload button beside it: no fill, same padding and height,
-     so the accessory row reads as one pair of plain labels.
-     `height: auto` undoes primitives.css's blanket `button { height: 36px }`,
-     which min-height alone cannot override. */
+  /* The workspace chip (pen.dev): a filled pill under the headline, so the
+     current answer reads as a piece of the sentence rather than a toolbar
+     label. `height: auto` undoes primitives.css's blanket `button { height:
+     36px }`, which min-height alone cannot override. */
   height: auto;
-  padding: var(--spacing-8);
+  padding: var(--spacing-4) var(--spacing-10);
+  border: var(--stroke-thin) solid var(--border-soft, var(--border));
   border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--text-muted);
+  background: var(--bg-panel);
+  color: var(--text);
 }
-/* Hover paints NO fill either (per product: 这个 hover 白底去掉) — the ink
-   darkening to --text-strong is the whole response now. The rule stays and
-   restates `transparent` rather than being deleted: primitives.css carries a
-   global `button:hover:not(:disabled)` fill that would otherwise paint one.
-   Same reasoning that already took the pill off the OPEN state below, so the
-   trigger is bare text in every state and only its ink moves. */
+/* Hover lifts the fill one step instead of removing it — a chip with no fill
+   on hover reads as text that happens to be boxed. The rule stays rather than
+   being deleted: primitives.css carries a global `button:hover:not(:disabled)`
+   fill that would otherwise paint its own. */
 .home-hero__working-dir-picker [data-testid='working-dir-trigger']:hover,
 .home-hero__working-dir-picker [data-testid='working-dir-trigger']:focus-visible {
-  background: transparent;
+  background: var(--bg-subtle);
+  border-color: var(--border);
   color: var(--text-strong);
 }
-/* Open paints NO fill (per product: 这个白色底色去掉) — the panel hanging off
-   the trigger is what says it is open, and the flipped chevron below says it
-   again. It used to share a hover pill, on the reasoning that a click opens
-   the panel without taking keyboard focus and the trigger would drop back to
-   bare text once the pointer left; that is now the intended reading. */
+/* Open keeps the chip filled: the panel hanging off it says it is open, and
+   the flipped chevron says it again. */
 .home-hero__working-dir-picker [data-testid='working-dir-trigger'][aria-expanded='true'] {
-  background: transparent;
+  background: var(--bg-subtle);
+  border-color: var(--border);
   color: var(--text-strong);
 }
 /* The working-directory dropdown must float below its trigger and never
@@ -2296,6 +2299,7 @@
   background: var(--accent);
 }
 .home-hero__footer-switch.is-on i::after {
+  background: var(--accent-contrast);
   transform: translateX(14px);
 }
 .home-hero__footer-select-menu {
@@ -4053,7 +4057,8 @@
 }
 /* Preview text needs the light ramp (not grey) when it sits on the ink fill. */
 .home-hero__template-option.has-selection .home-hero__footer-select-label.is-preview {
-  color: color-mix(in srgb, #fafafa 72%, transparent);
+  color: var(--brand-ink);
+  opacity: 0.72;
 }
 /* ---- Template picker list menu ----------------------------------------- */
 /* List replacement for the former radial (pie) menu: compact icon + name
@@ -4447,6 +4452,7 @@
 }
 .home-hero:not(.home-hero--dock) .home-hero__composer-card {
   padding: 0;
+  border: 0;
   border-radius: 22px;
   background: transparent;
   box-shadow: none;

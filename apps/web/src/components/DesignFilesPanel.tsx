@@ -128,6 +128,7 @@ interface Props {
   onPaste: () => void;
   onNewSketch: () => void;
   onOpenBrowser?: () => void;
+  onCopyPage?: () => void;
   onCreateDesignSystem?: () => void;
   onCreateDesignSystemFromProject?: () => void;
   createDesignSystemFromProjectBusy?: boolean;
@@ -526,6 +527,7 @@ export function DesignFilesPanel({
   onPaste,
   onNewSketch,
   onOpenBrowser,
+  onCopyPage,
   onCreateDesignSystem,
   onCreateDesignSystemFromProject,
   createDesignSystemFromProjectBusy = false,
@@ -1609,34 +1611,6 @@ export function DesignFilesPanel({
         <div className="df-empty-actions">
           <button
             type="button"
-            className="df-empty-cta df-empty-cta-primary"
-            data-testid={beforeFirstListing ? undefined : 'design-files-empty-new-sketch'}
-            disabled={viewerOnly}
-            onClick={onNewSketch}
-            title={viewerOnly
-              ? t('fileViewer.readonlySharedNoExport')
-              : t('designFiles.newSketch')}
-          >
-            <Icon name="pencil" size={13} />
-            <span>{t('designFiles.newSketch')}</span>
-          </button>
-          {/* `onPaste` is a historical prop name — the action creates
-              a new blank Markdown document. */}
-          <button
-            type="button"
-            className="df-empty-cta df-empty-cta-doc"
-            data-testid={beforeFirstListing ? undefined : 'design-files-empty-new-document'}
-            disabled={viewerOnly}
-            onClick={onPaste}
-            title={viewerOnly
-              ? t('fileViewer.readonlySharedNoExport')
-              : t('designFiles.newDocumentTitle')}
-          >
-            <Icon name="file" size={13} />
-            <span>{t('designFiles.newDocument')}</span>
-          </button>
-          <button
-            type="button"
             className="df-empty-cta df-empty-cta-upload"
             data-testid={beforeFirstListing ? undefined : 'design-files-upload-trigger'}
             disabled={viewerOnly}
@@ -1661,19 +1635,20 @@ export function DesignFilesPanel({
               <span>{t('workspace.newBrowser')}</span>
             </button>
           ) : null}
-          {onCreateDesignSystem ? (
+          {onCopyPage ? (
             <button
               type="button"
-              className="df-empty-cta df-empty-cta-tertiary"
-              data-testid={beforeFirstListing ? undefined : 'design-files-empty-create-design-system'}
+              className="df-empty-cta df-empty-cta-secondary"
+              data-testid={beforeFirstListing ? undefined : 'design-files-empty-copy-page'}
               disabled={viewerOnly}
-              onClick={onCreateDesignSystem}
+              onClick={onCopyPage}
+              aria-label={t('workspace.copyPageDescription')}
               title={viewerOnly
                 ? t('fileViewer.readonlySharedNoExport')
-                : t('dsManager.createTitle')}
+                : t('workspace.copyPageDescription')}
             >
-              <Icon name="blocks" size={14} />
-              <span>{t('dsManager.createTitle')}</span>
+              <Icon name="copy" size={13} />
+              <span>{t('workspace.copyPage')}</span>
             </button>
           ) : null}
         </div>

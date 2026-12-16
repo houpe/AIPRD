@@ -69,6 +69,7 @@ export interface OneprdEditorText {
   docCopyMd: string;
   docExportWord: string;
   docShare: string;
+  shareSaveFailed: string;
   docCopied: string;
   docCopyFailed: string;
   docWordFailed: string;
@@ -179,6 +180,7 @@ const ZH_CN: OneprdEditorText = {
   docCopyMd: '复制 Markdown',
   docExportWord: '导出 Word',
   docShare: '分享',
+  shareSaveFailed: '保存失败，无法分享',
   docCopied: '已复制 Markdown',
   docCopyFailed: '复制失败',
   docWordFailed: '导出 Word 失败',
@@ -286,6 +288,7 @@ const ZH_TW: OneprdEditorText = {
   docCopyMd: '複製 Markdown',
   docExportWord: '匯出 Word',
   docShare: '分享',
+  shareSaveFailed: '儲存失敗，無法分享',
   docCopied: '已複製 Markdown',
   docCopyFailed: '複製失敗',
   docWordFailed: '匯出 Word 失敗',
@@ -396,6 +399,7 @@ const EN: OneprdEditorText = {
   docCopyMd: 'Copy Markdown',
   docExportWord: 'Export Word',
   docShare: 'Share',
+  shareSaveFailed: 'Save failed; cannot share',
   docCopied: 'Markdown copied',
   docCopyFailed: 'Copy failed',
   docWordFailed: 'Word export failed',

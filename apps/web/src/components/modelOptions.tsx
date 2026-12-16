@@ -3,7 +3,8 @@ import { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type
 import type { AgentModelOption } from '../types';
 import { useT } from '../i18n';
 import { Icon } from './Icon';
-import { modelProviderIconSrc } from './modelProviderIcon';
+import { ModelBrandIcon } from './ModelBrandIcon';
+import { modelProviderIconSrc, modelProviderKey } from './modelProviderIcon';
 import { anchorSelectionInView } from './pickerSelectionAnchor';
 import {
   getModelCostTier,
@@ -109,11 +110,21 @@ const MODEL_COMPANY_NAMES: Record<string, string> = {
   doubao: 'Doubao',
   minimax: 'MiniMax',
   moonshot: 'Moonshot',
+  mimo: 'MiMo',
+  meta: 'Meta',
+  openrouter: 'OpenRouter',
 };
 
 /** Company key + display name for a model id (deepseek-v4-flash → deepseek /
- *  "DeepSeek"; openai/gpt-5 → openai / "OpenAI"). */
+ *  "DeepSeek"; openai/gpt-5 → openai / "OpenAI"; routed magpie/zhipu/glm-5.4 →
+ *  glm / "GLM"). Falls back to the raw prefix for unrecognized providers. */
 export function modelCompany(id: string): { key: string; name: string } {
+  const vendorKey = modelProviderKey(id);
+  if (vendorKey) {
+    const name = MODEL_COMPANY_NAMES[vendorKey]
+      ?? vendorKey.charAt(0).toUpperCase() + vendorKey.slice(1);
+    return { key: vendorKey, name };
+  }
   const slash = id.indexOf('/');
   const key = (slash > 0 ? id.slice(0, slash) : id.split('-')[0] ?? id).toLowerCase();
   const name = MODEL_COMPANY_NAMES[key] ?? (key ? key.charAt(0).toUpperCase() + key.slice(1) : id);
@@ -142,6 +153,16 @@ export function modelVersionLabel(
   if (!text.toLowerCase().startsWith(prefix)) return text;
   const rest = text.slice(prefix.length);
   return /^[A-Za-z]/.test(rest) ? rest : text;
+}
+
+/** Rail rows lead with the model name and keep the routing path as a suffix
+ *  (`magpie/zhipu/glm-5.4` → `glm-5.4 · zhipu`). */
+export function modelRailLabel(id: string, label?: string | null): string {
+  const parts = id.split('/');
+  if (parts.length < 2) return modelVersionLabel(id, label);
+  const name = parts[parts.length - 1] || id;
+  const route = parts.slice(1, -1).join('/');
+  return route ? `${name} · ${route}` : name;
 }
 
 interface ModelCompanyGroup {
@@ -516,7 +537,7 @@ export const SearchableModelSelect = forwardRef<
       <span className="model-select-searchable__option-content">
         {optionLogoSrc ? (
           <span className="model-select-searchable__option-logo" aria-hidden="true">
-            <img src={optionLogoSrc} alt="" width={16} height={16} />
+            <ModelBrandIcon modelId={option.id} size={16} />
           </span>
         ) : null}
         <span className="model-select-searchable__option-copy">
@@ -748,12 +769,10 @@ export const SearchableModelSelect = forwardRef<
                             >
                               <span className="model-select-searchable__company-name">
                                 {companyLogoSrc ? (
-                                  <img
+                                  <ModelBrandIcon
+                                    modelId={group.options[0]?.id ?? group.key}
+                                    size={16}
                                     className="model-select-searchable__company-logo"
-                                    src={companyLogoSrc}
-                                    alt=""
-                                    width={16}
-                                    height={16}
                                   />
                                 ) : null}
                                 {group.name}

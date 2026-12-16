@@ -456,6 +456,23 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
 ) {
   const { locale, t } = useI18n();
   const analytics = useAnalytics();
+  const [userNick, setUserNick] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/auth/dingtalk/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { loggedIn?: boolean; user?: { nick?: string } } | null) => {
+        if (cancelled) return;
+        const nick = body?.loggedIn === true && typeof body.user?.nick === 'string'
+          ? body.user.nick.trim()
+          : '';
+        setUserNick(nick);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   // Docked = the composer without Home's page around it. Read in the render
   // below to drop the furniture (headline, type row, example grid) rather than
   // to change how the composer itself behaves.
@@ -1527,7 +1544,11 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
      rather than hard-coding a lead/tail pair per language. The nouns reuse the
      composer's own type labels, so the headline can never name a kind the type
      row does not offer. */
-  const titleTemplate = activeChipId ? t('homeHero.title') : t('homeHero.titleUnselected');
+  const titleTemplate = activeChipId
+    ? t('homeHero.title')
+    : userNick
+      ? t('homeHero.titleUnselectedGreeted', { name: userNick })
+      : t('homeHero.titleUnselected');
   const titleSlotIndex = titleTemplate.indexOf(TITLE_WORD_SLOT);
   const titleParts =
     titleSlotIndex === -1
@@ -1549,6 +1570,115 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
   const titleAriaLabel = titleParts
     ? `${titleParts.lead}${titlePinnedWord ?? titleRotatingWords[0] ?? ''}${titleParts.tail}`
     : undefined;
+  /* Working directory, one row: the picker plus the referenced-project /
+     linked-code chips that overflow it. On the page it sits in the headline
+     band under the title (pen.dev's chip); the dock keeps it inside the
+     composer card, where there is no headline to hang it on. */
+  const workdirRow = (
+    <div className="home-hero__workdir-row">
+      {onPickWorkingDir ? (
+        <WorkingDirPicker
+          className="home-hero__working-dir-picker"
+          /* Docked at the foot of the community view, a downward panel opens
+             straight off the bottom of the window — so this one hangs UP and
+             over the composer instead. Home's copy of the same picker sits
+             mid-column with room below it and keeps opening down. */
+          placement={isDock ? 'up' : 'down'}
+          workingDir={workingDir}
+          recentDirs={recentDirs}
+          onPickDirectory={() => {
+            trackHomeChatComposerClick(analytics.track, {
+              page_name: 'home',
+              area: 'chat_composer',
+              element: 'working_dir',
+            });
+            void onPickWorkingDir();
+          }}
+          onSelectRecent={(dir) => {
+            trackHomeChatComposerClick(analytics.track, {
+              page_name: 'home',
+              area: 'chat_composer',
+              element: 'working_dir_recent',
+            });
+            onSelectRecentWorkingDir?.(dir);
+          }}
+          onClear={() => {
+            trackHomeChatComposerClick(analytics.track, {
+              page_name: 'home',
+              area: 'chat_composer',
+              element: 'working_dir_clear',
+            });
+            onClearWorkingDir?.();
+          }}
+          /* The folder rows here and the context actions in the Add menu
+             answer one question — what may the agent read besides this
+             thread — so they all report the same way: the trigger takes the
+             pick's name, and its hover × clears it (per product: 工作目录会
+             换成后边的文件名…和现在选择最近使用的文件夹的逻辑一样). The LAST
+             attached item is the one named; a directory outranks it. */
+          selection={
+            workdirSelection
+              ? {
+                  label: workdirSelection.label,
+                  icon: workdirSelection.kind === 'local-code' ? 'terminal' : 'folder',
+                  title: workdirSelection.absolutePath ?? workdirSelection.title,
+                  onClear: () => {
+                    trackHomeChatComposerClick(analytics.track, {
+                      page_name: 'home',
+                      area: 'chat_composer',
+                      element: 'context_remove',
+                      resource_kind: 'workspace',
+                      resource_id: workdirSelection.id,
+                    });
+                    onRemoveWorkspaceContext(workdirSelection.id);
+                  },
+                }
+              : null
+          }
+        />
+      ) : null}
+      {/* Only the OVERFLOW: with several projects referenced at once the
+          trigger can name one, so the rest ride beside it rather than
+          disappearing. A single pick — the normal case — leaves this empty. */}
+      {workdirOverflowItems.map((item) => (
+        <ContextChipHoverCard
+          key={`ctx-workspace-${item.id}`}
+          className="home-hero__active-chip home-hero__active-chip--context"
+          data-testid={`home-hero-context-workspace-${item.id}`}
+          typeLabel={workspaceContextKindLabel(item.kind)}
+          detail={workspaceContextDetailLine(item)}
+        >
+          <span className="home-hero__active-icon" aria-hidden>
+            <Icon name={item.kind === 'local-code' ? 'terminal' : 'folder'} size={12} />
+          </span>
+          <span className="home-hero__active-label">{item.label}</span>
+          <button
+            type="button"
+            className="home-hero__active-clear od-tooltip"
+            onClick={() => {
+              trackHomeChatComposerClick(analytics.track, {
+                page_name: 'home',
+                area: 'chat_composer',
+                element: 'context_remove',
+                resource_kind: 'workspace',
+                resource_id: item.id,
+              });
+              // Nothing to strip from the prompt any more: attaching one of
+              // these no longer writes a mention into it.
+              onRemoveWorkspaceContext(item.id);
+            }}
+            aria-label={t('chat.removeAria', { name: item.label })}
+            title={t('common.close')}
+            data-tooltip={t('common.close')}
+            data-testid={`home-hero-context-clear-${item.id}`}
+          >
+            <Icon name="close" size={12} />
+          </button>
+        </ContextChipHoverCard>
+      ))}
+    </div>
+  );
+
   let optionRenderIndex = 0;
 
   return (
@@ -1616,11 +1746,14 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
           </h1>
           {/* One quiet line under the headline (per product). */}
           <p className="home-hero__subtitle">{t('homeHero.subtitle')}</p>
+          {workdirRow}
         </>
       )}
 
-      {/* #5517 wraps the input card + workdir row into one visible composer
-          card so they read as a single surface. */}
+      {/* #5517 wraps the input card into one visible composer card so it reads
+          as a single surface. The working-directory row moved up to the
+          headline band (pen.dev's chip under the title), so it is no longer
+          part of this tray. */}
       <div
         className="home-hero__composer-card"
         data-testid="home-hero-composer-card"
@@ -1673,6 +1806,7 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
           setComposerFocused(false);
         }}
       >
+        {isDock ? workdirRow : null}
       <div
         className={`home-hero__input-card${
           authoringLayoutActive ? ' home-hero__input-card--compact-authoring' : ''
@@ -2469,113 +2603,6 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
         )}
       </div>
 
-      {/* Accessory row under the composer card: just the working directory now
-          — the upload entry moved up into the card's send cluster (per product)
-          and the design system sits beside the type pill (per product:
-          绿色 pill 后面跟设计系统 icon). */}
-      <div className="home-hero__workdir-row">
-        {onPickWorkingDir ? (
-          <WorkingDirPicker
-            className="home-hero__working-dir-picker"
-            /* Docked at the foot of the community view, a downward panel opens
-               straight off the bottom of the window — so this one hangs UP and
-               over the composer instead. Home's copy of the same picker sits
-               mid-column with room below it and keeps opening down. */
-            placement={isDock ? 'up' : 'down'}
-            emptyLabel={t('homeWorkingDir.triggerShort')}
-            workingDir={workingDir}
-            recentDirs={recentDirs}
-            onPickDirectory={() => {
-              trackHomeChatComposerClick(analytics.track, {
-                page_name: 'home',
-                area: 'chat_composer',
-                element: 'working_dir',
-              });
-              void onPickWorkingDir();
-            }}
-            onSelectRecent={(dir) => {
-              trackHomeChatComposerClick(analytics.track, {
-                page_name: 'home',
-                area: 'chat_composer',
-                element: 'working_dir_recent',
-              });
-              onSelectRecentWorkingDir?.(dir);
-            }}
-            onClear={() => {
-              trackHomeChatComposerClick(analytics.track, {
-                page_name: 'home',
-                area: 'chat_composer',
-                element: 'working_dir_clear',
-              });
-              onClearWorkingDir?.();
-            }}
-            /* The folder rows here and the context actions in the Add menu
-               answer one question — what may the agent read besides this
-               thread — so they all report the same way: the trigger takes the
-               pick's name, and its hover × clears it (per product: 工作目录会
-               换成后边的文件名…和现在选择最近使用的文件夹的逻辑一样). The LAST
-               attached item is the one named; a directory outranks it. */
-            selection={
-              workdirSelection
-                ? {
-                    label: workdirSelection.label,
-                    icon: workdirSelection.kind === 'local-code' ? 'terminal' : 'folder',
-                    title: workdirSelection.absolutePath ?? workdirSelection.title,
-                    onClear: () => {
-                      trackHomeChatComposerClick(analytics.track, {
-                        page_name: 'home',
-                        area: 'chat_composer',
-                        element: 'context_remove',
-                        resource_kind: 'workspace',
-                        resource_id: workdirSelection.id,
-                      });
-                      onRemoveWorkspaceContext(workdirSelection.id);
-                    },
-                  }
-                : null
-            }
-          />
-        ) : null}
-        {/* Only the OVERFLOW: with several projects referenced at once the
-            trigger can name one, so the rest ride beside it rather than
-            disappearing. A single pick — the normal case — leaves this empty. */}
-        {workdirOverflowItems.map((item) => (
-          <ContextChipHoverCard
-            key={`ctx-workspace-${item.id}`}
-            className="home-hero__active-chip home-hero__active-chip--context"
-            data-testid={`home-hero-context-workspace-${item.id}`}
-            typeLabel={workspaceContextKindLabel(item.kind)}
-            detail={workspaceContextDetailLine(item)}
-          >
-            <span className="home-hero__active-icon" aria-hidden>
-              <Icon name={item.kind === 'local-code' ? 'terminal' : 'folder'} size={12} />
-            </span>
-            <span className="home-hero__active-label">{item.label}</span>
-            <button
-              type="button"
-              className="home-hero__active-clear od-tooltip"
-              onClick={() => {
-                trackHomeChatComposerClick(analytics.track, {
-                  page_name: 'home',
-                  area: 'chat_composer',
-                  element: 'context_remove',
-                  resource_kind: 'workspace',
-                  resource_id: item.id,
-                });
-                // Nothing to strip from the prompt any more: attaching one of
-                // these no longer writes a mention into it.
-                onRemoveWorkspaceContext(item.id);
-              }}
-              aria-label={t('chat.removeAria', { name: item.label })}
-              title={t('common.close')}
-              data-tooltip={t('common.close')}
-              data-testid={`home-hero-context-clear-${item.id}`}
-            >
-              <Icon name="close" size={12} />
-            </button>
-          </ContextChipHoverCard>
-        ))}
-      </div>
       </div>
 
       {/* No second-level category row under a picked type (per product,

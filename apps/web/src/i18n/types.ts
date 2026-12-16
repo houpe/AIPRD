@@ -1416,6 +1416,7 @@ export interface Dict {
   // Entry home
   'homeHero.title': string;
   'homeHero.titleUnselected': string;
+  'homeHero.titleUnselectedGreeted': string;
   'homeHero.titleWords': string;
   'homeHero.subtitle': string;
   'homeHero.startWithTemplate': string;
@@ -1544,6 +1545,9 @@ export interface Dict {
   'homeWorkingDir.trigger': string;
   'homeWorkingDir.triggerShort': string;
   'homeWorkingDir.pick': string;
+  'homeWorkingDir.none': string;
+  'homeWorkingDir.in': string;
+  'homeWorkingDir.after': string;
   'homeWorkingDir.replace': string;
   'homeWorkingDir.recent': string;
   'homeWorkingDir.clear': string;
@@ -3877,6 +3881,7 @@ export interface Dict {
   'workspace.showChat': string;
   'workspace.closeTab': string;
   'workspace.deleteFileConfirm': string;
+  'workspace.deleteFileShareCheckFailed': string;
   'workspace.readonlyNotice': string;
   'workspace.readonlyNoticeBy': string;
   'workspace.fileSyncDownloading': string;

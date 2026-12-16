@@ -1,0 +1,91 @@
+/* 中通冷链 · 官网 — OpenDesign 中通冷链预设 tokens（源自 studioPresetPrompt）。 */
+
+:root {
+  --bg: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-warm: #F3F9FE;
+  --fg: #303133;
+  --fg-2: rgba(0, 0, 0, 0.8);
+  --muted: #909399;
+  --meta: var(--muted);
+  --border: #DCDFE6;
+  --border-soft: #EBEEF5;
+  --font-display: "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-body: "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --accent: #00BEBE;
+  --accent-on: #FFFFFF;
+  --accent-hover: #4ED5CC;
+  --accent-active: #00BEBE;
+  --success: #00B90B;
+  --warn: #FF7300;
+  --danger: #F00000;
+  --text-xs: 12px;
+  --text-sm: 12px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 20px;
+  --text-3xl: 24px;
+  --text-4xl: 30px;
+  --leading-body: 1.5714;
+  --leading-tight: 1.25;
+  --tracking-display: 0;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 40px;
+  --section-y-desktop: 64px;
+  --section-y-tablet: 48px;
+  --section-y-phone: 32px;
+  --radius-sm: 4px;
+  --radius-md: 4px;
+  --radius-lg: 8px;
+  --radius-pill: 9999px;
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px var(--border-soft);
+  --elev-raised: none;
+  --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+  --motion-fast: 150ms;
+  --motion-base: 300ms;
+  --ease-standard: cubic-bezier(0.645, 0.045, 0.355, 1);
+  --container-max: 1200px;
+  --container-gutter-desktop: 24px;
+  --container-gutter-tablet: 16px;
+  --container-gutter-phone: 12px;
+}
+
+[data-theme="dark"],
+[data-mode="dark"] {
+  --bg: #0B1F2A;
+  --surface: #102C39;
+  --surface-warm: #0E2632;
+  --fg: #E8F1F5;
+  --fg-2: var(--fg);
+  --muted: #9FB3BE;
+  --meta: var(--muted);
+  --border: #24485A;
+  --border-soft: #1B3A4A;
+  --accent: #16CBCB;
+  --accent-on: #04222A;
+  --accent-hover: #4ED5CC;
+  --accent-active: #0FAFAF;
+  --success: #35C07F;
+  --warn: #F0B45A;
+  --danger: #F06A6F;
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px var(--border-soft);
+  --elev-raised: none;
+  --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+  }
+}

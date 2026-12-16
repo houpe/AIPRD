@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "od-design-system-project/v1",
+  "id": "ztocc-mini",
+  "name": "中通冷链 · 小程序",
+  "category": "中通冷链预设",
+  "description": "手机单列 · 小程序与 H5",
+  "source": {
+    "type": "bundled",
+    "origin": "OpenDesign 中通冷链预设（STUDIO_PRESETS / studioPresetPrompt）"
+  },
+  "files": {
+    "design": "DESIGN.md",
+    "tokens": "tokens.css",
+    "components": "components.html"
+  },
+  "usage": "USAGE.md",
+  "componentsManifest": "components.manifest.json",
+  "importMode": "normalized",
+  "assetsDir": "assets",
+  "craft": {
+    "applies": [],
+    "suggested": [
+      "color",
+      "accessibility-baseline"
+    ],
+    "exemptions": []
+  },
+  "preview": {
+    "dir": "preview",
+    "pages": [
+      {
+        "path": "preview/colors.html",
+        "role": "colors",
+        "title": "Colors"
+      },
+      {
+        "path": "preview/typography.html",
+        "role": "typography",
+        "title": "Typography"
+      },
+      {
+        "path": "preview/spacing.html",
+        "role": "spacing",
+        "title": "Spacing"
+      },
+      {
+        "path": "preview/brand-assets.html",
+        "role": "brand",
+        "title": "Brand"
+      }
+    ]
+  },
+  "sourceFiles": {
+    "evidence": "source/evidence.md"
+  }
+}

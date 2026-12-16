@@ -171,12 +171,13 @@ describe("DesignFilesPanel sections", () => {
     expect(screen.queryByTestId("design-files-empty-new-document")).toBeNull();
   });
 
-  it("shows prioritized project starter actions in the empty state", () => {
+  it("shows only upload, new-browser and copy-page actions in the empty state", () => {
     const onNewSketch = vi.fn();
     const onOpenBrowser = vi.fn();
     const onCreateDesignSystem = vi.fn();
     const onPaste = vi.fn();
     const onUpload = vi.fn();
+    const onCopyPage = vi.fn();
 
     renderPanel([], {
       onNewSketch,
@@ -184,19 +185,23 @@ describe("DesignFilesPanel sections", () => {
       onCreateDesignSystem,
       onPaste,
       onUpload,
+      onCopyPage,
     });
 
-    fireEvent.click(screen.getByTestId("design-files-empty-new-sketch"));
-    fireEvent.click(screen.getByTestId("design-files-empty-open-browser"));
-    fireEvent.click(screen.getByTestId("design-files-empty-create-design-system"));
-    fireEvent.click(screen.getByTestId("design-files-empty-new-document"));
-    fireEvent.click(screen.getByTestId("design-files-upload-trigger"));
+    expect(screen.queryByTestId("design-files-empty-new-sketch")).toBeNull();
+    expect(screen.queryByTestId("design-files-empty-new-document")).toBeNull();
+    expect(screen.queryByTestId("design-files-empty-create-design-system")).toBeNull();
 
-    expect(onNewSketch).toHaveBeenCalledTimes(1);
-    expect(onOpenBrowser).toHaveBeenCalledTimes(1);
-    expect(onCreateDesignSystem).toHaveBeenCalledTimes(1);
-    expect(onPaste).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("design-files-upload-trigger"));
+    fireEvent.click(screen.getByTestId("design-files-empty-open-browser"));
+    fireEvent.click(screen.getByTestId("design-files-empty-copy-page"));
+
     expect(onUpload).toHaveBeenCalledTimes(1);
+    expect(onOpenBrowser).toHaveBeenCalledTimes(1);
+    expect(onCopyPage).toHaveBeenCalledTimes(1);
+    expect(onNewSketch).not.toHaveBeenCalled();
+    expect(onCreateDesignSystem).not.toHaveBeenCalled();
+    expect(onPaste).not.toHaveBeenCalled();
   });
 
   it("keeps empty-state actions visible but disables mutations for read-only shared viewers", () => {
@@ -205,6 +210,7 @@ describe("DesignFilesPanel sections", () => {
     const onCreateDesignSystem = vi.fn();
     const onPaste = vi.fn();
     const onUpload = vi.fn();
+    const onCopyPage = vi.fn();
 
     renderPanel([], {
       viewerOnly: true,
@@ -213,13 +219,12 @@ describe("DesignFilesPanel sections", () => {
       onCreateDesignSystem,
       onPaste,
       onUpload,
+      onCopyPage,
     });
 
     const mutationButtons = [
-      screen.getByTestId("design-files-empty-new-sketch"),
-      screen.getByTestId("design-files-empty-new-document"),
       screen.getByTestId("design-files-upload-trigger"),
-      screen.getByTestId("design-files-empty-create-design-system"),
+      screen.getByTestId("design-files-empty-copy-page"),
     ];
     for (const button of mutationButtons) {
       expect(button).toBeDisabled();
@@ -234,6 +239,7 @@ describe("DesignFilesPanel sections", () => {
     expect(onCreateDesignSystem).not.toHaveBeenCalled();
     expect(onPaste).not.toHaveBeenCalled();
     expect(onUpload).not.toHaveBeenCalled();
+    expect(onCopyPage).not.toHaveBeenCalled();
 
     const openBrowser = screen.getByTestId("design-files-empty-open-browser");
     expect(openBrowser).not.toBeDisabled();
@@ -1264,7 +1270,7 @@ describe("building preview", () => {
     renderPanel([], { running: true });
 
     expect(screen.queryByTestId("design-files-building")).toBeNull();
-    expect(screen.getByTestId("design-files-empty-new-sketch")).toBeTruthy();
+    expect(screen.getByTestId("design-files-upload-trigger")).toBeTruthy();
     expect(screen.queryByTestId("design-files-preview-toggle")).toBeNull();
   });
 

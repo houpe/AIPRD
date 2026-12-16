@@ -73,20 +73,31 @@ function insertControl(editor: Editor, page: string, item: { anchor: string; lab
   ]).run();
 }
 
+/** 老项目没有 articlePages：从正文里第一个控件的 data-page 推出它属于哪个页面。 */
+function pageOf(html: string): string {
+  const node = document.createElement('div');
+  node.innerHTML = html;
+  return node.querySelector('[data-page]')?.getAttribute('data-page')?.trim() ?? '';
+}
+
 export async function readLinkedDocs(url: string, signal?: AbortSignal): Promise<LinkedArticle[]> {
   const response = await fetch(url, { cache: 'no-store', signal });
   if (response.status === 404) return [];
   if (!response.ok) throw new Error();
   const data = await response.json();
-  if (!Array.isArray(data?.articles) || !Array.isArray(data?.articlePages)
-    || data.articles.length !== data.articlePages.length
-    || !data.articles.every((html: unknown) => typeof html === 'string')
-    || !data.articlePages.every((page: unknown) => typeof page === 'string' && !!page)) throw new Error();
+  // 兼容老格式：{ html } 或只有 { articles }，没有 articlePages。
+  const raws: unknown = Array.isArray(data?.articles) ? data.articles
+    : typeof data?.html === 'string' ? [data.html] : null;
+  if (!Array.isArray(raws) || !raws.every((html: unknown) => typeof html === 'string')) throw new Error();
+  const explicit = Array.isArray(data?.articlePages) && data.articlePages.length === raws.length
+    && data.articlePages.every((page: unknown) => typeof page === 'string');
+  const pages: string[] = explicit ? data.articlePages : raws.map((raw: string) => pageOf(raw));
   const seen = new Set<string>();
   const articles: LinkedArticle[] = [];
-  data.articles.forEach((raw: string, index: number) => {
-    const page = data.articlePages[index] as string;
-    if (seen.has(page)) return;
+  raws.forEach((raw: string, index: number) => {
+    const page = pages[index] as string;
+    // 老格式可能多篇指向同一页或没有页面，全部保留，免得下次保存把内容写丢。
+    if (explicit && seen.has(page)) return;
     seen.add(page);
     const html = cleanDoc(raw);
     articles.push({ html, title: articleTitle(html), page });
@@ -187,8 +198,8 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
   };
 }
 
-export function LinkedDoc({ projectId, page, orphan, notes, available, book, projectName, onBack, onReload,
-  onSend, onRelink, onRemoved, children }: {
+export function LinkedDoc({ projectId, page, orphan, notes, available, book, projectName, onBack, onReload, onOpenNav,
+  onSwitchPage, onSend, onRelink, onRemoved, children }: {
   projectId: string;
   page: PageRef;
   orphan?: boolean;
@@ -198,6 +209,8 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
   projectName?: string;
   onBack?: () => void;
   onReload?: () => void;
+  onOpenNav?: () => void;
+  onSwitchPage?: (path: string) => void;
   onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
   onRelink?: (page: string) => void;
   onRemoved?: () => void;
@@ -289,10 +302,19 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
   return <section className="linked-doc" aria-label={page.title + ' · 功能说明'}>
     <header className="doc-head">
       <div className="doc-head__lead">
+        {onOpenNav && <button type="button" className="oneprd-icon od-tooltip" aria-label="文档目录" title="文档目录"
+          data-tooltip="文档目录" data-tooltip-placement="bottom" onClick={onOpenNav}><Icon name="panel-left" size={16} /></button>}
         {onBack && <button type="button" className="oneprd-icon od-tooltip" aria-label="返回" title="返回"
           data-tooltip="返回" data-tooltip-placement="bottom" onClick={onBack}><Icon name="arrow-left" size={15} /></button>}
         {projectName && <span className="doc-head__crumb" title={projectName + ' · PRD 文档'}>{projectName} · PRD 文档</span>}
-        <strong className="linked-title" title={title}>{title}</strong>
+        {onSwitchPage && !orphan && available.length > 1 ? (
+          <select className="oneprd-button doc-title-select" aria-label="切换页面" title="切换页面"
+            value={page.path} onChange={event => onSwitchPage(event.target.value)}>
+            {available.map(item => <option key={item.path} value={item.path}>{item.title}</option>)}
+          </select>
+        ) : (
+          <strong className="linked-title" title={title}>{title}</strong>
+        )}
         {orphan && <span className="linked-orphan-badge">已解绑页面</span>}
         {status && <small className={saveState ? 'doc-save-status ' + saveState : 'doc-save-status'}
           role={saveState === 'is-error' ? 'alert' : 'status'}>{status}</small>}

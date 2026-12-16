@@ -1,0 +1,47 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="120" y1="72" x2="904" y2="952" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4ED5CC"/>
+      <stop offset="0.48" stop-color="#00BEBE"/>
+      <stop offset="1" stop-color="#00999E"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(238 150) rotate(48) scale(620)">
+      <stop stop-color="#FFFFFF" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="num" x1="400" y1="360" x2="620" y2="690" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00263C"/>
+      <stop offset="1" stop-color="#00999E"/>
+    </linearGradient>
+    <linearGradient id="pin" x1="668" y1="606" x2="826" y2="806" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFB020"/>
+      <stop offset="1" stop-color="#FF7A45"/>
+    </linearGradient>
+    <filter id="pageShadow" x="212" y="196" width="620" height="700" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="26" stdDeviation="26" flood-color="#00263C" flood-opacity="0.32"/>
+    </filter>
+    <filter id="halo" x="628" y="566" width="236" height="284" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="8" result="d"/>
+      <feFlood flood-color="#FFFFFF"/>
+      <feComposite in2="d" operator="in" result="h"/>
+      <feMerge>
+        <feMergeNode in="h"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <rect width="1024" height="1024" rx="228" fill="url(#glow)"/>
+  <rect x="5" y="5" width="1014" height="1014" rx="223" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="6"/>
+  <g filter="url(#pageShadow)">
+    <path d="M346 236H622L742 356V724C742 759.346 713.346 788 678 788H346C310.654 788 282 759.346 282 724V300C282 264.654 310.654 236 346 236Z" fill="#FFFFFF"/>
+  </g>
+  <path d="M622 236L742 356H674C645.281 356 622 332.719 622 304V236Z" fill="#E8FFFB"/>
+  <path d="M406 470L514 386V624" stroke="url(#num)" stroke-width="80" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M428 642H604" stroke="url(#num)" stroke-width="80" stroke-linecap="round"/>
+  <g filter="url(#halo)">
+    <circle cx="742" cy="690" r="86" fill="url(#pin)"/>
+    <path d="M692 750L668 804L754 768Z" fill="url(#pin)" stroke="url(#pin)" stroke-width="20" stroke-linejoin="round"/>
+  </g>
+  <circle cx="742" cy="690" r="25" fill="#FFFFFF"/>
+</svg>

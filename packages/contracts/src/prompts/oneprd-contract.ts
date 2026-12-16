@@ -15,6 +15,18 @@ import { isStudioPreset, studioPresetPrompt, type PrdRun, type PrdExtra } from '
 
 export const ONEPRD_JSON_FENCE = 'oneprd-json';
 
+function renderGrillGate(includeRequirementRecord: boolean): string {
+  return [
+    '## onePRD confirmation gate (grill-me)',
+    'Before any implementation, check for material ambiguity in the user, goal, scope, flow, business rules, exceptions or acceptance criteria. Verify facts in the conversation or project yourself; do not ask the user for facts you can inspect. Whenever user confirmation is needed, always use the questionnaire popup instead of asking in plain chat text.',
+    'If any material decision is unresolved, use the bundled `grill-me` skill. It is always installed with the app, so never skip it or tell the user to install it because no user copy exists. Use its design-tree method: ask only the current frontier whose prerequisites are settled, in one round, with a concrete recommendation and short reason for each question.',
+    'Emit exactly one <question-form id="grill-me" title="…"> block in the user language, with JSON like:',
+    '{"questions":[{"id":"scope","type":"radio","label":"…（推荐：…）","required":true,"allowCustom":true,"customLabel":"自己填","customPlaceholder":"输入你自己的答案…","options":["…","…"]}]}',
+    'For every finite-choice question, use radio, checkbox or select and explicitly set "allowCustom": true so the user can either select an option or type their own answer. Treat a custom answer as equally authoritative. Put the recommended option first when practical.',
+    `When you emit this form, stop the turn immediately: do not call tools, edit or write files, generate a prototype${includeRequirementRecord ? ', or output oneprd-json' : ''}. Wait for the user. After a [form answers — grill-me] message, treat those answers as confirmed, continue the chosen approach, and do not repeat answered questions unless a new material ambiguity appears.`,
+  ].join('\n');
+}
+
 const instructions: Record<PrdExtra, string> = {
   review: 'Review rules, UI, flow and tests for conflicts and gaps. Give severity, evidence and fixes.',
   plan: 'Break down implementation tasks, dependencies, milestones and acceptance gates. Flag unknown estimates.',
@@ -26,17 +38,21 @@ const instructions: Record<PrdExtra, string> = {
 export function renderOneprdRequirementDirective(preset?: string, run?: PrdRun): string {
   if (run?.approach === 'explore' || run?.approach === 'clarify') {
     return [
+      renderGrillGate(false),
+      '',
       '## onePRD discovery only',
-      'Summarize the user, scenario, goal, scope, exclusions and success criteria in the user language. Distinguish assumptions.',
+      'Always finish discovery through the grill-me questionnaire rather than plain prose. Summarize the user, scenario, goal, scope, exclusions and success criteria in the user language. Distinguish assumptions.',
       run.approach === 'explore'
-        ? 'Offer 2–3 distinct solutions with trade-offs. Ask the user to choose a direction using a required radio question.'
-        : 'Ask 1–3 questions about unresolved decisions affecting the flow or acceptance criteria. If complete, ask for scope confirmation.',
-      'Use exactly one <question-form id="discovery" title="Confirm scope"> with JSON {"questions":[{"id":"scope","type":"radio","label":"…","required":true,"options":["…","…"]}]} adapted to the request. Recommend a choice with rationale. Stop after </question-form>. No tools, files or implementation this turn.',
+        ? 'Offer 2–3 distinct solutions with trade-offs. Ask the user to choose a direction using a required radio question with allowCustom:true, and recommend one with rationale.'
+        : 'Ask 1–3 questions about unresolved decisions affecting the flow or acceptance criteria. If complete, ask for scope confirmation. Recommend an answer with rationale.',
+      'Render exactly one <question-form id="grill-me" title="Confirm scope"> (or another concise user-language title), with allowCustom:true on finite choices. Stop after </question-form>. No tools, files or implementation this turn.',
     ].join('\n');
   }
   if (run?.section) {
     const key = run.section;
     return [
+      renderGrillGate(true),
+      '',
       '## onePRD single chapter',
       'Only rewrite the requested chapter in the user language. Preserve the confirmed scope. Do not write files or generate a prototype.',
       instructions[key as PrdExtra] ?? 'Use concrete outcomes, rules and acceptance criteria relevant to this chapter.',
@@ -46,8 +62,10 @@ export function renderOneprdRequirementDirective(preset?: string, run?: PrdRun):
     ].join('\n');
   }
   const lines = [
+    renderGrillGate(true),
+    '',
     '## onePRD requirement record',
-    'Proceed directly with the chosen scope. Carry forward discovery answers and exclusions. Keep rule IDs stable. Cross-check UI actions, flow branches and tests against the same rules. Flag open decisions as questions. Prefix each test case and analytics event with its rule ID in square brackets, e.g. [r1].',
+    'Proceed directly with the chosen scope only after the confirmation gate passes. Carry forward discovery answers and exclusions. Keep rule IDs stable. Cross-check UI actions, flow branches and tests against the same rules. Put any remaining open decisions in the grill-me form before implementing. Prefix each test case and analytics event with its rule ID in square brackets, e.g. [r1].',
     '',
     'This turn also returns the page\'s requirement record (onePRD). It is data for the host, not a deliverable:',
     `- End your final reply with exactly one fenced code block tagged \`${ONEPRD_JSON_FENCE}\`. Never put it in a file, a version, or the HTML.`,

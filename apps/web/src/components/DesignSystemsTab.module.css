@@ -1703,6 +1703,7 @@
 }
 
 .statusToggleOn .statusToggleTrack::after {
+  background: var(--accent-contrast);
   transform: translateX(12px);
 }
 

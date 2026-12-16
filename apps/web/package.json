@@ -25,7 +25,8 @@
     "build": "next build && tsc -b --noEmit",
     "build:sidecar": "tsc -p tsconfig.sidecar.json",
     "typecheck": "next typegen && tsc -b --noEmit",
-    "test": "vitest run -c vitest.config.ts --maxWorkers=2"
+    "test": "vitest run -c vitest.config.ts --maxWorkers=2",
+    "share-viewer:build": "node share-viewer/build.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.32.1",
@@ -82,7 +83,8 @@
     "postcss": "8.5.15",
     "tailwindcss": "4.3.0",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vitest": "4.1.6"
+    "vitest": "4.1.6",
+    "esbuild": "0.28.0"
   },
   "engines": {
     "node": "~24"
