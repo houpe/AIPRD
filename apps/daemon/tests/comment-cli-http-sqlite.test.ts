@@ -13,6 +13,7 @@ import {
   buildWorkspaceSeatSummary,
   SHARE_COMMENT_MAX_BYTES,
   type WorkspaceCollabContext,
+  type ReviewThread,
 } from '@open-design/contracts';
 import {
   closeDatabase,
@@ -159,6 +160,7 @@ describe('od comment CLI HTTP/SQLite route integration', () => {
     const first = await command('--file', 'index.html', '--target', '@h1', '--prompt', '改标题');
     expect(first.code, first.stderr).toBe(0);
     const id = JSON.parse(first.stdout).thread.id;
+    expect(JSON.parse(first.stdout).thread.conversationId).toBe(CONVERSATION);
     const url = `${base}/api/projects/${PROJECT}/review-threads`;
     const identity = { 'x-od-workspace-id': WORKSPACE, 'x-od-workspace-member-id': OWNER, 'content-type': 'application/json' };
     const request = (suffix: string, method: string, body: object) => fetch(url + suffix, {method, headers: identity, body: JSON.stringify(body)});
@@ -167,10 +169,10 @@ describe('od comment CLI HTTP/SQLite route integration', () => {
     const second = await request('', 'POST', {...ask, assistantMessageId: 'a2', path: 'page.html', text: '改背景'});
     expect(second.ok).toBe(true);
     upsertMessage(db!, CONVERSATION, {id:'a2', role:'assistant', content:'背景已改', runStatus:'succeeded', createdAt: 3});
-    const list = async () => (await (await fetch(url, {headers: identity})).json()).threads;
+    const list = async () => (await (await fetch(url, {headers: identity})).json() as { threads: ReviewThread[] }).threads;
     expect(await list()).toMatchObject([{number:2, messages:[{}, {text:'背景已改'}]}, {number:1, messages:[{}, {state:'waiting'}]}]);
     upsertMessage(db!, CONVERSATION, {id:'a1', role:'assistant', content:'标题已改', runStatus:'succeeded', createdAt: 4});
-    expect((await list())[1].messages[1].text).toBe('标题已改');
+    expect((await list())[1]?.messages[1]?.text).toBe('标题已改');
     expect((await request('/'+id,'PATCH',{...ask,conversationId:'wrong'})).ok).toBe(false);
     expect((await request('/'+id,'PATCH',{text:'再大一些'})).ok).toBe(true);
     for (const resolved of [true,false]) {
@@ -178,7 +180,7 @@ describe('od comment CLI HTTP/SQLite route integration', () => {
       expect((await list())[1]).toMatchObject({resolved, messages:[{}, {}, {text:'再大一些'}]});
     }
     const other = await fetch(url, {headers:{...identity,'x-od-workspace-member-id':OTHER}});
-    expect((await other.json()).threads).toEqual([]);
+    expect(await other.json()).toEqual({threads: []});
     expect((await fetch(url+'/'+id,{method:'DELETE',headers:identity})).ok).toBe(true);
     expect(await list()).toHaveLength(1);
     expect(listPreviewComments(db!,PROJECT,CONVERSATION)).toHaveLength(0);

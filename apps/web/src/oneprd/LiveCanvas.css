@@ -49,6 +49,20 @@
 .live-board button:is(:hover, [aria-pressed=true]) { color: var(--blue); border-color: currentColor; }
 .live-frame { display: flex; flex-direction: column; transform-origin: 0 0; border-radius: 10px; overflow: hidden; }
 .live-frame[inert] { pointer-events: none; }
+.live-board button.live-review-pin {
+  display: flex;
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  min-width: 26px;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border: 2px solid var(--bg-panel);
+  border-radius: 50% 50% 50% 4px;
+  box-shadow: 0 2px 5px #0003;
+}
+.live-board button.live-review-pin:hover { color: var(--accent-contrast); transform: translate(-50%, -50%) scale(1.1); }
 .live-links { position: absolute; inset: 0; z-index: 2; pointer-events: none; color: var(--blue, #3875ef); fill: none; }
 .live-links button { opacity: 0; pointer-events: auto; width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; background: var(--blue); color: white; cursor: pointer; }
 .live-links button:is(:hover, :focus-visible) { opacity: 1; }

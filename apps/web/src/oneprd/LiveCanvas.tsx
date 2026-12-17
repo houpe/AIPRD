@@ -2,6 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Maximize, Minus, Play, Plus, RotateCcw, Sparkles, Spline, Square, X } from 'lucide-react';
 import type { ProjectPrd } from '@open-design/contracts/studio';
 import { AiEditMarks } from './AiEditMarks';
+import { Button } from '@open-design/components';
+import { MessageSquarePlus } from 'lucide-react';
+import { AiEdit2Panel } from './AiEdit2Panel';
+import { useCanvasReviews, type ReviewSend } from './useCanvasReviews';
+import { buildElementEditPrompt } from './flow-model';
+import { useI18n } from '../i18n';
 import { CanvasLinks, useCanvasLinks } from './CanvasLinks';
 import { PrototypePane } from './PrototypePane';
 import { AiNote, type EditTarget } from './QuickNote';
@@ -20,10 +26,11 @@ function zoomAt(camera: Camera, factor: number, left: number, top: number) {
   return { left: left - (left - camera.left) * ratio, top: top - (top - camera.top) * ratio, zoom };
 }
 
-export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, runInFlight = false }: {
+export function LiveCanvas({ projectId, conversationId, pages, query, onOpen, onSend, onClose, runInFlight = false }: {
   projectId: string;
+  conversationId?: string | null;
   pages: { path: string; title: string; version?: number; prd?: ProjectPrd | null }[];
-  onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
+  onSend?: ReviewSend;
   onClose?: () => void;
   query: string;
   onOpen: (path: string) => void;
@@ -31,6 +38,13 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
 }) {
   // 分享出去的页面只读：不出现 AI 编辑 / 问 Agent。
   const shareOnly = isSharePreview();
+  const { locale } = useI18n();
+  const review = useCanvasReviews(projectId, shareOnly ? null : conversationId, onSend);
+  const reviewing = !shareOnly && !!conversationId && review.enabled;
+  const active = reviewing ? review.active : null;
+  const [reviewPick, setReviewPick] = useState(false);
+  function closeReview() { setReviewPick(false); review.select(null); }
+  function exitReview() { closeReview(); review.enable(false); }
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<(left: number, top: number) => void>();
   const queue = useEditQueue();
@@ -50,7 +64,7 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
   }
   const [picking, setPicking] = useState(false);
   const [note, setNote] = useState<{ path: string; target: EditTarget | null } | null>(null);
-  const selecting = (picking || linking) && !note && !link;
+  const selecting = (picking || linking || (reviewing && reviewPick)) && !note && !link;
   const [reload, setReload] = useState<Record<string, number>>({});
   const [running, setRunning] = useState('');
   const [front, setFront] = useState('');
@@ -92,10 +106,18 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
     for (const path of pageKey ? pageKey.split('|') : []) {
       const anchors = new Set(graph.pins.get(path) ?? []);
       for (const item of editAnchors) if (item.path === path) anchors.add(item.anchor);
+      if (reviewing) for (const t of review.threads) if (t.path === path && t.anchor && !t.resolved) anchors.add(t.anchor);
       map.set(path, [...anchors]);
     }
     return map;
-  }, [editAnchors, graph.pins, pageKey]);
+  }, [editAnchors, graph.pins, pageKey, reviewing, review.threads]);
+  function reviewRect(path: string, anchor: string) {
+    return graph.points[path]?.find(item => item.anchor === anchor && item.visible && item.count === 1);
+  }
+  const board = active && boards.find(item => item.page.path === active.path);
+  const spot = active && (reviewRect(active.path, active.anchor) ?? active.element?.rect);
+  const point = board && spot ? { left: left + (board.left + spot.x + spot.width) * scale + 12,
+    top: top + (board.top + spot.y) * scale } : undefined;
   const selected = note && boards.find(board => board.page.path === note.path);
   const rect = note?.target?.rect;
   const position = selected && rect ? {
@@ -137,7 +159,7 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
   useEffect(() => {
     function key(event: KeyboardEvent) {
       if (note || !(event.target instanceof Element) || event.target.closest('textarea,input,select,[contenteditable=true]')) return;
-      if (event.key === 'Escape') { setPicking(false); setRunning(''); stopLink(); }
+      if (event.key === 'Escape') { setPicking(false); setRunning(''); stopLink(); closeReview(); }
       if (!(event.metaKey || event.ctrlKey) || !['0', '=', '+', '-'].includes(event.key)) return;
       event.preventDefault();
       zoom(event.key === '0' ? 1 / view.zoom : event.key === '-' ? 0.8 : 1.25);
@@ -185,15 +207,20 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
           }}>{label}</button>)}
       </div>
       <span className="pvc-toolbar__spacer" />
-      {onSend && <button type="button" className="pvc-tool-btn" aria-pressed={linking} disabled={pages.length < 2 || !!note || graph.busy}
+      {onSend && <button type="button" className="pvc-tool-btn" aria-pressed={linking} disabled={pages.length < 2 || !!note || graph.busy || reviewing}
         title="选中一个控件，再点目标画板建立连线" onClick={() => {
           if (linking) return stopLink();
           setRunning(''); setPicking(false); setLinking(true);
         }}><Spline size={14} />{linking ? '取消连线' : '连线'}</button>}
       {!shareOnly && <button className="pvc-tool-btn" type="button" disabled={!current || !!note} aria-pressed={picking} title="点击画板内的元素，提出修改意见"
-        onClick={() => { stopLink(); setRunning(''); setPicking(!picking); }}><Sparkles size={14} />{picking ? '取消点选' : 'AI 编辑'}</button>}
+        onClick={() => { exitReview(); stopLink(); setRunning(''); setPicking(!picking); }}><Sparkles size={14} />{picking ? '取消点选' : 'AI 编辑'}</button>}
+      {!shareOnly && conversationId && <Button className="pvc-tool-btn" size="sm" disabled={!current || !!note} aria-pressed={reviewing}
+        onClick={() => {
+          if (reviewing) return exitReview();
+          stopLink(); setRunning(''); setPicking(false); review.enable(true);
+        }}><MessageSquarePlus size={14} />{review.copy.title}</Button>}
       {!shareOnly && <button className="pvc-tool-btn" type="button" disabled={!current || !!note} title="就选中的页面提问"
-        onClick={() => { stopLink(); setPicking(false); if (current) setNote({ path: current.path, target: null }); }}>问 Agent</button>}
+        onClick={() => { exitReview(); stopLink(); setPicking(false); if (current) setNote({ path: current.path, target: null }); }}>问 Agent</button>}
       <button className="pvc-tool-btn" type="button" title="重新排列所有页面" onClick={() => { setOffsets({}); setCamera(null); }}>排齐</button>
       <button className="pvc-tool-btn pvc-icon-btn" type="button" title="缩小" aria-label="缩小" onClick={() => zoom(0.8)}><Minus size={14} /></button>
       <select className="pvc-zoom-value" title="缩放比例" aria-label="缩放比例" value={Math.round(view.zoom * 100)}
@@ -246,7 +273,7 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
         if (!playing && (screenX > size.width || screenY > size.height + 34 ||
           screenX + width * view.zoom < 0 || screenY + height * view.zoom < 0)) return null;
         const label = playing ? '停止' : '运行';
-        const toggle = () => { stopLink(); setPicking(false); setRunning(playing ? '' : page.path); setFront(page.path); };
+        const toggle = () => { exitReview(); stopLink(); setPicking(false); setRunning(playing ? '' : page.path); setFront(page.path); };
         return <article className="live-board" key={page.path} data-board={page.path} style={{
           left: screenX, top: screenY,
           width: width * view.zoom, height: height * view.zoom, zIndex: front === page.path ? 1 : 0,
@@ -265,11 +292,16 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
             <PrototypePane key={[page.version, reload[page.path]].join(':')} projectId={projectId} query={query}
               target={{ path: page.path, anchor: '', label: page.title }} picking={selecting}
               pins={pins} onRects={rects => graph.measure(page.path, rects)}
-              highlight={link?.source === page.path ? link.anchor : note?.path === page.path ? note.target?.anchor : undefined}
+              highlight={active?.path === page.path ? active.anchor : link?.source === page.path ? link.anchor : note?.path === page.path ? note.target?.anchor : undefined}
               onDeviceDetect={next => setDevices(current => current[page.path] === next ? current : { ...current, [page.path]: next })}
               onEdit={target => {
-                if (!target) { stopLink(); setPicking(false); return; }
+                if (!target) { closeReview(); stopLink(); setPicking(false); return; }
                 setFront(page.path);
+                if (reviewing) {
+                  setReviewPick(false);
+                  review.select({ path: page.path, label: page.title, anchor: target.anchor, element: target });
+                  return;
+                }
                 if (linking) {
                   viewport.current?.focus();
                   setLink({ source: page.path, anchor: target.anchor });
@@ -278,10 +310,29 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
                 setNote({ path: page.path, target });
               }} />
           </div>
+          {reviewing && review.threads.filter(t => !t.resolved && t.path === page.path).map((t, index) => {
+            const hit = reviewRect(t.path, t.anchor);
+            const x = hit ? (hit.x + hit.width) * scale : 20 + index * 30;
+            const y = hit ? hit.y * scale : 18;
+            return <Button key={t.id} className="live-review-pin" aria-label={`${review.copy.pin} ${t.number}`}
+              title={t.messages[0]?.text} style={{ left: Math.min(width * scale - 12, Math.max(12, x)), top: Math.max(12, y) }}
+              onClick={() => { setFront(t.path); setReviewPick(false); review.select(t); }}>{t.number}</Button>;
+          })}
           {marks.length > 0 && <AiEditMarks marks={marks} bounds={{ width: width * view.zoom, height: height * view.zoom }} onClear={clearEdit} />}
         </article>;
       })}
       <CanvasLinks state={graph} boards={boards} view={view} width={width} height={height} editable={!!onSend && !selecting} />
+      {reviewing && <AiEdit2Panel threads={review.threads} active={active} point={point} picking={reviewPick}
+        busy={review.busy} error={review.error} canSend={review.canSend}
+        onPick={() => { review.select(null); setRunning(''); setReviewPick(!reviewPick); }}
+        onPage={() => { setReviewPick(false); if (current) review.select({ path: current.path, label: current.title, anchor: '' }); }}
+        onOpen={thread => { setReviewPick(false); center(thread.path); review.select(thread); }}
+        onClose={closeReview} onExit={exitReview} onResolve={t => void review.change(t)} onDelete={t => void review.change(t, true)}
+        onSubmit={(text, ask) => review.submit(text, ask && active ? buildElementEditPrompt({
+          note: text, path: active.path, zh: locale.startsWith('zh'), prd: board?.page.prd,
+          target: active.element ?? (active.anchor ? { anchor: active.anchor, html: '' } : undefined),
+        }) : undefined)} />}
+      {reviewing && reviewPick && <div className="live-hint">{review.copy.pickHint}</div>}
       {note && <AiNote path={note.path} target={note.target} prd={pages.find(page => page.path === note.path)?.prd}
         stage={size} rect={position} copyOnly={!onSend}
         onSubmit={submitEdit}
@@ -289,8 +340,8 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
           queue.update(state => ({ ...state, items: [...state.items, createEditItem({ ...item, status: 'draft' })] }));
           setNote(null);
         }} onClose={() => { setNote(null); setPicking(false); }} />}
-      {!note && onSend && queue.items.length > 0 && <EditQueue queue={queue} send={onSend} />}
-      {!note && !queue.items.length && <div className="live-hint">{link ? '点击目标画板完成连线' : linking ? '点击要连线的按钮或元素' : picking ? '点击画板内的元素，输入修改意见' : graph.error || (pages.length ? '拖动画板调整位置 · 拖动空白处平移 · 滚轮缩放 · 点击运行体验原型' : '暂无可预览的 HTML 页面')}</div>}
+      {!reviewing && !note && onSend && queue.items.length > 0 && <EditQueue queue={queue} send={onSend} />}
+      {!reviewing && !note && !queue.items.length && <div className="live-hint">{link ? '点击目标画板完成连线' : linking ? '点击要连线的按钮或元素' : picking ? '点击画板内的元素，输入修改意见' : graph.error || (pages.length ? '拖动画板调整位置 · 拖动空白处平移 · 滚轮缩放 · 点击运行体验原型' : '暂无可预览的 HTML 页面')}</div>}
     </div>
   </section>;
 }

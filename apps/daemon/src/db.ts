@@ -3242,6 +3242,140 @@ export function getMessage(db: SqliteDb, id: string, conversationId?: string) {
   return normalizeMessage(db, row, undefined, messageChatArtifactRefs(db, String(row.id)));
 }
 
+function reviewThreadMessage(value: DbRow): ReviewThreadMessage {
+  const failed = value.runStatus === 'failed' || value.runStatus === 'canceled';
+  const done = value.runStatus === 'succeeded' || (value.content && !value.runStatus);
+  return {
+    role: value.role, createdAt: value.createdAt,
+    text: value.content || (failed ? 'AI 未完成处理' : done ? 'AI 已完成处理' : value.text),
+    ...(value.assistantMessageId ? { assistantMessageId: value.assistantMessageId } : {}),
+    ...(failed ? { state: 'failed' } : !done && value.state ? { state: value.state } : {}),
+  };
+}
+
+function readReviewThread(db: SqliteDb, value: DbRow): ReviewThread {
+  const messages = db.prepare(`
+    SELECT r.role, r.text, r.created_at AS createdAt, r.assistant_message_id AS assistantMessageId,
+           r.state, m.content, m.run_status AS runStatus
+      FROM review_thread_messages r LEFT JOIN messages m
+        ON m.id = r.assistant_message_id AND m.conversation_id = ? AND m.role = 'assistant'
+     WHERE r.thread_id = ? ORDER BY r.id
+  `).all(value.conversationId, value.id) as DbRow[];
+  return {
+    id: String(value.id),
+    number: Number(value.number),
+    projectId: String(value.projectId),
+    conversationId: String(value.conversationId),
+    path: String(value.filePath),
+    anchor: String(value.anchor),
+    label: String(value.label),
+    resolved: Boolean(value.resolved),
+    messages: messages.map(reviewThreadMessage),
+  };
+}
+
+export function listReviewThreads(
+  db: SqliteDb,
+  projectId: string,
+  ownerKey: string,
+  conversationId?: string,
+): ReviewThread[] {
+  const rows = db.prepare(`
+    SELECT id, project_id AS projectId, conversation_id AS conversationId,
+           number, file_path AS filePath, anchor, label, resolved
+      FROM review_threads
+     WHERE project_id = ? AND owner_key = ?${conversationId ? ' AND conversation_id = ?' : ''}
+     ORDER BY number DESC
+  `).all(conversationId ? [projectId, ownerKey, conversationId] : [projectId, ownerKey]) as DbRow[];
+  return rows.map(value => readReviewThread(db, value));
+}
+
+export function createReviewThread(db: SqliteDb, input: {
+  projectId: string;
+  conversationId: string;
+  ownerKey: string;
+  path: string;
+  anchor: string;
+  label: string;
+  text: string;
+  assistantMessageId?: string;
+}): ReviewThread {
+  const id = randomUUID();
+  const now = Date.now();
+  const numberRow = db.prepare(`
+    SELECT COALESCE(MAX(number), 0) + 1 AS nextNumber
+      FROM review_threads WHERE project_id = ? AND owner_key = ?
+  `).get(input.projectId, input.ownerKey) as DbRow;
+  const number = Number(numberRow.nextNumber) || 1;
+  db.transaction(() => {
+    db.prepare(`
+      INSERT INTO review_threads
+        (id, project_id, conversation_id, owner_key, number, file_path, anchor, label, resolved, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+    `).run(id, input.projectId, input.conversationId, input.ownerKey, number, input.path,
+      input.anchor, input.label, now, now);
+    db.prepare(`
+      INSERT INTO review_thread_messages (thread_id, role, text, created_at, assistant_message_id, state)
+      VALUES (?, 'user', ?, ?, NULL, NULL)
+    `).run(id, input.text, now);
+    if (input.assistantMessageId) db.prepare(`
+      INSERT INTO review_thread_messages (thread_id, role, text, created_at, assistant_message_id, state)
+      VALUES (?, 'assistant', ?, ?, ?, 'waiting')
+    `).run(id, 'AI 正在处理…', now, input.assistantMessageId);
+  })();
+  return readReviewThread(db, db.prepare(`
+    SELECT id, project_id AS projectId, conversation_id AS conversationId,
+           number, file_path AS filePath, anchor, label, resolved
+      FROM review_threads WHERE id = ?
+  `).get(id) as DbRow);
+}
+
+export function appendReviewThreadMessage(db: SqliteDb, input: {
+  projectId: string;
+  ownerKey: string;
+  threadId: string;
+  role: 'user' | 'assistant';
+  text: string;
+  conversationId?: string;
+  assistantMessageId?: string;
+}): ReviewThread | null {
+  const thread = db.prepare(`
+    SELECT id, project_id AS projectId, conversation_id AS conversationId,
+           number, file_path AS filePath, anchor, label, resolved
+      FROM review_threads WHERE id = ? AND project_id = ? AND owner_key = ?
+  `).get(input.threadId, input.projectId, input.ownerKey) as DbRow | undefined;
+  if (!thread || (input.conversationId && thread.conversationId !== input.conversationId)) return null;
+  const now = Date.now();
+  db.transaction(() => {
+    db.prepare(`
+      INSERT INTO review_thread_messages (thread_id, role, text, created_at, assistant_message_id, state)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(input.threadId, input.role, input.text, now, input.assistantMessageId ?? null,
+      input.role === 'assistant' ? 'waiting' : null);
+    db.prepare(`UPDATE review_threads SET updated_at = ? WHERE id = ?`).run(now, input.threadId);
+  })();
+  return readReviewThread(db, thread);
+}
+
+export function updateReviewThreadResolved(db: SqliteDb, projectId: string, ownerKey: string, threadId: string, resolved: boolean) {
+  const result = db.prepare(`
+    UPDATE review_threads SET resolved = ?, updated_at = ?
+     WHERE id = ? AND project_id = ? AND owner_key = ?
+  `).run(resolved ? 1 : 0, Date.now(), threadId, projectId, ownerKey);
+  if (!result.changes) return null;
+  const row = db.prepare(`
+    SELECT id, project_id AS projectId, conversation_id AS conversationId,
+           number, file_path AS filePath, anchor, label, resolved
+      FROM review_threads WHERE id = ?
+  `).get(threadId) as DbRow;
+  return readReviewThread(db, row);
+}
+
+export function deleteReviewThread(db: SqliteDb, projectId: string, ownerKey: string, threadId: string) {
+  return db.prepare(`DELETE FROM review_threads WHERE id = ? AND project_id = ? AND owner_key = ?`)
+    .run(threadId, projectId, ownerKey).changes > 0;
+}
+
 function messageChatArtifactRefs(db: SqliteDb, messageId: string): ChatArtifactRef[] {
   const owner = db
     .prepare(

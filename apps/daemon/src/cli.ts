@@ -459,6 +459,8 @@ const SUBCOMMAND_MAP = {
 function printCommentHelp() {
   console.log(`Usage:
   od comment list <projectId> <conversationId> [--json]
+  od comment review <projectId> [--file <path> [--target <anchor>] (--prompt <text> | --prompt-file <path|->)] [--json]
+  od comment review <projectId> <threadId> (--prompt <text> | --prompt-file <path|-> | --status <open|resolved|delete>) [--json]
   od comment pull <projectId> <conversationId> [--json]
   od comment create <projectId> <conversationId> --target <json> (--prompt <text> | --prompt-file <path|->) [--json]
   od comment update <projectId> <conversationId> <commentId> --target <json> (--prompt <text> | --prompt-file <path|->) [--json]
@@ -521,6 +523,38 @@ async function runComment(args) {
   }
   const positional = positionalArgs(rest, COMMENT_STRING_FLAGS);
   const [projectId, conversationId, commentId] = positional;
+  if (sub === 'review') {
+    const threadId = positional[1];
+    const hasPrompt = flags.prompt !== undefined || flags['prompt-file'] !== undefined;
+    if (!projectId || positional.length > 2 || (threadId && flags.file) || (flags.target && !flags.file)
+      || (flags.prompt !== undefined && flags['prompt-file'] !== undefined)
+      || (flags.status !== undefined ? (!threadId || hasPrompt || !['open', 'resolved', 'delete'].includes(flags.status))
+        : hasPrompt !== Boolean(threadId || flags.file))) commentUsageError('invalid review arguments; see od comment --help');
+    let text;
+    if (hasPrompt) {
+      try { text = await readPromptFromFlags(flags); }
+      catch (error) { commentUsageError(`cannot read --prompt-file: ${error.message}`); }
+      if (!text?.trim()) commentUsageError('review requires non-empty text');
+    }
+    const base = await cliDaemonBaseUrl(flags);
+    const url = `${base}/api/projects/${encodeURIComponent(projectId)}/review-threads`;
+    const method = flags.status === 'delete' ? 'DELETE' : threadId ? 'PATCH' : text ? 'POST' : 'GET';
+    const headers = workspaceHeadersFromExplicitFlags(flags) ?? {};
+    let response;
+    try {
+      response = await fetch(threadId ? `${url}/${encodeURIComponent(threadId)}` : url, {
+        method, headers: { ...headers, 'content-type': 'application/json' },
+        body: method === 'DELETE' || method === 'GET' ? undefined : JSON.stringify(flags.status
+          ? { resolved: flags.status === 'resolved' } : { text, path: flags.file, anchor: flags.target }),
+      });
+    } catch (error) {
+      surfaceFetchError(error, base);
+      process.exit(3);
+    }
+    if (!response.ok) return structuredHttpFailure(response);
+    process.stdout.write(`${JSON.stringify(await response.json(), null, 2)}\n`);
+    return;
+  }
   if (!['list', 'pull', 'create', 'update', 'status', 'delete', 'read', 'align', 'sync-state', 'retry-backfill'].includes(sub)) {
     commentUsageError(`unknown subcommand: od comment ${sub}`);
   }

@@ -91,12 +91,18 @@
 .linked-orphan select { max-width: 210px; }
 .linked-body { display: flex; min-height: 0; flex: 1; position: relative; }
 .linked-body[data-device=mobile] { --proto-width: min(400px, calc(100% - 280px)); }
-.linked-paper { flex: 1; min-width: 0; overflow: auto; }
+.linked-paper {
+  --doc-measure: 1280px;
+  --doc-gutter: clamp(20px, 3cqw, 40px);
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
 .linked-paper .doc-loading { margin: 0; padding: 24px; color: var(--text-muted); font-size: 13px; }
 .linked-notes {
   margin: 16px auto 0;
-  max-width: 760px;
-  padding: 0 24px;
+  max-width: var(--doc-measure, 1280px);
+  padding: 0 var(--doc-gutter, 40px);
 }
 .linked-notes > summary {
   padding: 7px 10px;
@@ -116,9 +122,9 @@
 .linked-editor { counter-reset: footnote; }
 .linked-editor sup[data-footnote] { counter-increment: footnote; color: var(--blue); cursor: pointer; }
 .linked-editor sup[data-footnote]::after { content: '[' counter(footnote) ']'; }
-.doc-footnotes { max-width: 760px; font-size: 13px; zoom: var(--doc-zoom); list-style: decimal; overflow-wrap: anywhere; padding: 16px 48px 32px; margin: auto; border-top: 1px solid var(--border); }
+.doc-footnotes { max-width: var(--doc-measure, 1280px); font-size: 13px; zoom: var(--doc-zoom); list-style: decimal; overflow-wrap: anywhere; padding: 16px var(--doc-gutter, 40px) 32px; margin: auto; border-top: 1px solid var(--border); }
 .doc-print .doc-footnotes button { display: none; }
-.linked-paper.is-wide .linked-editor { max-width: none; }
+.linked-paper.is-wide :is(.linked-editor, .linked-notes, .doc-footnotes) { max-width: none; }
 .doc-tools { position: relative; z-index: 2; background: var(--bg-panel); }
 .doc-tools--inline {
   position: relative;
@@ -288,10 +294,10 @@
 .linked-editor {
   zoom: var(--doc-zoom);
   box-sizing: border-box;
-  margin: auto;
-  max-width: 760px;
+  margin: 0 auto;
+  max-width: var(--doc-measure, 1280px);
   min-height: 100%;
-  padding: clamp(22px, 4cqw, 58px);
+  padding: clamp(22px, 4cqw, 58px) var(--doc-gutter, 40px);
   outline: none;
   line-height: 1.85;
   font-size: 15px;

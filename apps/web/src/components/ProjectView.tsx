@@ -12365,13 +12365,13 @@ export function ProjectView({
   );
   const commentQueueOnSend = currentConversationBusy && !currentConversationQueueDisabled;
 
-  const sendElementEdit = useCallback(async (prompt: string, draft: boolean) => {
+  const sendElementEdit = useCallback(async (prompt: string, draft: boolean, assistantMessageId?: string) => {
     if (!activeConversationId || projectMutationReadOnly) return false;
     setWorkspaceFocused(false);
     setCommentInspectorActive(false);
     if (!draft) {
       if (currentConversationQueueDisabled) return false;
-      return handleSend(prompt, [], [], { acceptDurableQueue: true, entryFrom: 'mark' });
+      return handleSend(prompt, [], [], { acceptDurableQueue: true, entryFrom: 'mark', ...(assistantMessageId ? { assistantMessageId } : {}) });
     }
     return new Promise<boolean>((resolve) => {
       const timeout = window.setTimeout(() => resolve(false), 3000);

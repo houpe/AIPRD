@@ -10,6 +10,7 @@ export interface ReviewThread {
   id: string;
   number: number;
   projectId: string;
+  conversationId: string;
   path: string;
   anchor: string;
   label: string;
@@ -18,7 +19,7 @@ export interface ReviewThread {
 }
 
 export interface ReviewThreadCreateRequest {
-  conversationId: string;
+  conversationId?: string;
   path: string;
   anchor?: string;
   label?: string;

@@ -287,6 +287,44 @@ it('画布并排显示可独立播放的页面，保留脑图与阅读入口', a
   expect(screen.getByRole('region', { name: '脑图' })).toBeTruthy();
 });
 
+it('分享画布不显示 AI 编辑入口或请求本地评论', () => {
+  vi.stubGlobal('__ONEPRD_SHARE_PARAMS__', {});
+  render(<I18nProvider initial="zh-CN"><LiveCanvas projectId="make" conversationId="c1" pages={payload.pages} query="" onOpen={vi.fn()} onSend={vi.fn()} /></I18nProvider>);
+  expect(screen.queryByRole('button', {name:/AI 编辑/})).toBeNull();
+  expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining('/review-threads'), expect.anything());
+});
+
+it('AI 编辑2 点选控件发给当前会话，点编号回看对话，解决后隐藏图钉', async () => {
+  const send = vi.fn().mockResolvedValue(true);
+  const original = globalThis.fetch;
+  const thread = { id: 't', conversationId: 'c1', number: 3, path: 'first.html', label: '标题', anchor: '@h1', resolved: false,
+    messages: [{role:'user', text:'改标题'}, {role:'assistant', text:'已改好'}] };
+  vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+    if (!String(url).includes('/review-threads')) return original(url, init);
+    if (!init?.method || init.method === 'GET') return Response.json({threads: []});
+    return Response.json({thread: {...thread, ...JSON.parse(init.body)}});
+  }));
+  render(<I18nProvider initial="zh-CN"><LiveCanvas projectId="make" conversationId="c1" pages={payload.pages} query="" onOpen={vi.fn()} onSend={send} /></I18nProvider>);
+  fireEvent.click(screen.getByRole('button', {name:'AI 编辑2'}));
+  fireEvent.click(screen.getByRole('button', {name:'添加评论'}));
+  await waitFor(() => expect(document.querySelector('.live-board iframe[title="first.html"]')).toBeTruthy());
+  const frame = document.querySelector<HTMLIFrameElement>('.live-board iframe[title="first.html"]')!;
+  fireEvent(window, new MessageEvent('message', {source: frame.contentWindow, data: {
+    type:'oneprd:edit', anchor:'@h1', html:'<h1>标题</h1>', rect:{x:10,y:20,width:100,height:40},
+  }}));
+  fireEvent.change(await screen.findByRole('textbox'), {target:{value:'改标题'}});
+  fireEvent.click(screen.getByLabelText('同时让 AI 修改'));
+  fireEvent.click(screen.getByRole('button', {name:'发送'}));
+  fireEvent.click(await screen.findByRole('button', {name:'评论 3'}));
+  expect(send).toHaveBeenCalledWith(expect.stringContaining('<h1>标题</h1>'), false, expect.any(String));
+  expect(fetch).toHaveBeenCalledWith('/api/projects/make/review-threads/t', expect.objectContaining({body: expect.stringContaining(send.mock.calls[0]![2])}));
+  expect(screen.getByText('已改好')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', {name:'关闭评论'}));
+  fireEvent.click(screen.getByTitle('查看评论列表'));
+  fireEvent.click(screen.getByRole('button', {name:'解决'}));
+  await waitFor(() => expect(screen.queryByRole('button', {name:'评论 3'})).toBeNull());
+});
+
 it('画布2 缩放后点选元素发送到本会话，整页提问只带文件', async () => {
   const send = vi.fn().mockResolvedValue(true);
   render(<I18nProvider initial="zh-CN"><LiveCanvas projectId="make" pages={payload.pages} query="test=1" onOpen={vi.fn()} onSend={send} /></I18nProvider>);

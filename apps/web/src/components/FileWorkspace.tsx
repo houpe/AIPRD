@@ -322,7 +322,7 @@ interface Props {
   onRemovePreviewComment?: (commentId: string) => Promise<boolean>;
   onReorderPreviewComment?: (commentId: string, sortKey: number) => Promise<void>;
   onSendBoardCommentAttachments?: (attachments: ChatCommentAttachment[], images?: File[]) => Promise<CommentSendResult> | CommentSendResult;
-  onElementEdit?: (prompt: string, draft: boolean) => Promise<boolean>;
+  onElementEdit?: (prompt: string, draft: boolean, assistantMessageId?: string) => Promise<boolean>;
   onBrandExtractionStopRequest?: () => void;
   onRequestBrowserUsePrompt?: (prompt: string) => void;
   onPluginFolderAgentAction?: (
@@ -4655,7 +4655,8 @@ export function FileWorkspace({
       <EditProvider scope={JSON.stringify([projectId, activeConversationId])}>
       <PendingSaves.Provider value={pendingSaves.current}>
       <div className="ws-body">
-        {extraView === 'canvas' && <LiveCanvas key={'canvas2:' + projectId} projectId={projectId} query="" onSend={viewerOnly ? undefined : onElementEdit}
+        {extraView === 'canvas' && <LiveCanvas key={JSON.stringify([projectId, activeConversationId, workspaceIdentityCacheKey(workspaceContext)])}
+          projectId={projectId} conversationId={viewerOnly ? null : activeConversationId} query="" onSend={viewerOnly ? undefined : onElementEdit}
           runInFlight={runInFlight}
           pages={files.filter(file => /\.html?$/i.test(file.name)).map(file => ({
             path: file.name, title: file.name.replace(/\.html?$/i, ''), version: file.mtime,

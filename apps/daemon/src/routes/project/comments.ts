@@ -1,10 +1,11 @@
 import { jsonBodyByteLength } from '../../http/json-body-size.js';
-import type { Express, Request } from 'express';
+import type { Express, Request, Response } from 'express';
 import type { CommentSyncStateService } from '../../collab/comment-sync-state.js';
 import type {
   PreviewComment,
   ProjectCommentPullResponse,
   ProjectCommentReadRequest,
+  ReviewThreadCreateRequest,
   WorkspaceCollabContext,
 } from '@open-design/contracts';
 import { SHARE_COMMENT_MAX_BYTES } from '@open-design/contracts';
@@ -19,6 +20,8 @@ import {
   markFileCommentsSeen,
   isProjectCommentAnchorConversationId,
   markProjectCommentsRead,
+  listReviewThreads, createReviewThread, appendReviewThreadMessage,
+  updateReviewThreadResolved, deleteReviewThread, getLatestConversationIdForProject,
 } from '../../db.js';
 
 export type ProjectCommentWorkspaceContextResolution =
@@ -522,6 +525,77 @@ export function registerProjectCommentRoutes(app: Express, ctx: RegisterProjectC
     // A future client clock must not hide comments that have not arrived yet.
     const readAt = Math.min(body!.readAt!, Date.now());
     return res.json(markProjectCommentsRead(db, req.params.id, viewerScopeFor(resolution.context), readAt));
+  });
+
+  // Local canvas threads never enter the shared preview-comment sync pipeline.
+  const reviews = '/api/projects/:id/review-threads';
+  async function reviewOwner(req: Request, res: Response, projectId: string) {
+    if (!getProject(db, projectId)) {
+      res.status(404).json({ error: 'project not found' });
+      return null;
+    }
+    const writing = req.method !== 'GET';
+    if (writing && !await enforceCommentWorkspaceMutation(req, res, projectId)) return null;
+    const resolution = writing ? await resolveRequestWorkspaceContext(req, projectId)
+      : await resolveReadRequestWorkspaceContext(req, projectId);
+    if (!resolution.ok) {
+      sendWorkspaceResolutionError(res, resolution);
+      return null;
+    }
+    return viewerScopeFor(resolution.context);
+  }
+
+  app.get(reviews, async (req, res) => {
+    const owner = await reviewOwner(req, res, req.params.id);
+    if (owner) res.json({ threads: listReviewThreads(db, req.params.id, owner) });
+  });
+
+  function validText(value: unknown): value is string {
+    return typeof value === 'string' && !!value.trim() && Buffer.byteLength(value) <= SHARE_COMMENT_MAX_BYTES;
+  }
+
+  app.post(reviews, async (req, res) => {
+    const projectId = req.params.id;
+    const ownerKey = await reviewOwner(req, res, projectId);
+    if (!ownerKey) return;
+    const { path, anchor = '', label = path, text, conversationId = getLatestConversationIdForProject(db, projectId) ?? '',
+      assistantMessageId }: Partial<ReviewThreadCreateRequest> = req.body ?? {};
+    if (!validText(path) || !validText(text) || !validText(label) || (anchor !== '' && !validText(anchor))
+      || (assistantMessageId !== undefined && !validText(assistantMessageId))) {
+      return res.status(400).json({ error: 'invalid review thread' });
+    }
+    if (!validText(conversationId) || !getRoutableConversation(projectId, conversationId)) {
+      return res.status(404).json({ error: 'conversation not found' });
+    }
+    const thread = createReviewThread(db, { projectId, ownerKey, conversationId, path, anchor, label, text,
+      ...(assistantMessageId ? { assistantMessageId } : {}) });
+    res.json({ thread });
+  });
+
+  app.patch(`${reviews}/:threadId`, async (req, res) => {
+    const { id: projectId, threadId } = req.params;
+    const ownerKey = await reviewOwner(req, res, projectId);
+    if (!ownerKey) return;
+    const { text, assistantMessageId, conversationId, resolved } = req.body ?? {};
+    if ([text, assistantMessageId, resolved].filter(item => item !== undefined).length !== 1
+      || (resolved !== undefined && typeof resolved !== 'boolean') || (text !== undefined && !validText(text))
+      || (assistantMessageId !== undefined && (!validText(assistantMessageId) || !validText(conversationId)))
+      || (conversationId !== undefined && !validText(conversationId))) {
+      return res.status(400).json({ error: 'invalid review update' });
+    }
+    const thread = resolved !== undefined ? updateReviewThreadResolved(db, projectId, ownerKey, threadId, resolved)
+      : appendReviewThreadMessage(db, { projectId, ownerKey, threadId, conversationId, assistantMessageId,
+        text: text ?? 'AI 正在处理…', role: assistantMessageId ? 'assistant' : 'user' });
+    if (!thread) return res.status(404).json({ error: 'thread not found' });
+    res.json({ thread });
+  });
+
+  app.delete(`${reviews}/:threadId`, async (req, res) => {
+    const { id, threadId } = req.params;
+    const owner = await reviewOwner(req, res, id);
+    if (!owner) return;
+    if (!deleteReviewThread(db, id, owner, threadId)) return res.status(404).json({ error: 'thread not found' });
+    res.json({ ok: true });
   });
 
   // ---- Preview comments ----------------------------------------------------
