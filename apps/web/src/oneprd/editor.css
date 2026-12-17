@@ -33,8 +33,9 @@
 .oneprd-queue li { display: flex; align-items: center; justify-content: space-between; padding: 8px 4px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .oneprd-queue small { display: block; color: var(--text-muted); }
 .oneprd-ai-marks { position: absolute; inset: 0; z-index: 5; overflow: visible; pointer-events: none; }
-.oneprd-ai-mark { position: absolute; box-sizing: border-box; color: var(--red, #e5484d); pointer-events: none; }
-.oneprd-ai-mark[data-status=done] { color: var(--green, #0c9d58); }
+.oneprd-ai-mark { --oneprd-mark-color: var(--red, #e5484d); position: absolute; box-sizing: border-box; color: var(--oneprd-mark-color); pointer-events: none; }
+.oneprd-ai-mark[data-status=sent] { --oneprd-mark-color: var(--amber, #f59e0b); }
+.oneprd-ai-mark[data-status=done] { --oneprd-mark-color: var(--green, #0c9d58); }
 .oneprd-ai-mark__outline {
   position: absolute;
   inset: -2px;
@@ -55,13 +56,13 @@
   padding: 0;
   border: 2px solid var(--bg-panel, #fff);
   border-radius: 999px;
-  background: currentColor;
+  background: var(--oneprd-mark-color);
   cursor: pointer;
   pointer-events: auto;
   box-shadow: var(--shadow-md, 0 3px 10px #0003);
   transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-/* 底色用标记色（currentColor 来自 .oneprd-ai-mark），图标单独给白色；写在按钮上的 color 会把底色也变成白。 */
+/* 圆点和状态文字统一使用标记色，图标单独给白色。 */
 .oneprd-ai-mark__bubble svg { color: #fff; }
 .oneprd-ai-mark__bubble:hover,
 .oneprd-ai-mark__bubble:focus-visible { transform: scale(1.1); outline: none; }
@@ -87,7 +88,7 @@
 }
 .oneprd-ai-mark[data-flip-x] .oneprd-ai-mark__panel { right: calc(100% + 9px); left: auto; }
 .oneprd-ai-mark__panel header { display: flex; align-items: center; justify-content: space-between; }
-.oneprd-ai-mark__panel strong { color: currentColor; font-size: 11px; font-weight: 700; }
+.oneprd-ai-mark__panel strong { color: var(--oneprd-mark-color); font-size: 11px; font-weight: 700; }
 .oneprd-ai-mark__panel p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .oneprd-ai-mark__panel .oneprd-link { display: inline-flex; align-items: center; gap: 5px; justify-self: start; padding: 0; color: var(--text-muted); }
 .oneprd-ai-mark__panel .oneprd-link:hover { color: var(--red); }

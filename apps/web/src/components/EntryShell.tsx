@@ -220,6 +220,7 @@ import type { KnownProvider } from '../state/config';
 import { testAgent, testApiProvider } from '../providers/connection-test';
 import { fetchProviderModels } from '../providers/provider-models';
 import { invalidateProjectFilesCache, openExternalTarget } from '../providers/registry';
+import { dingtalkStartBody } from '../lib/dingtalk-login';
 import {
   cancelVelaLogin,
   fetchVelaLoginStatus,
@@ -3247,7 +3248,7 @@ function OnboardingView({
       const response = await fetch('/api/auth/dingtalk/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: '{}',
+        body: JSON.stringify(dingtalkStartBody()),
       });
       if (!response.ok) throw new Error('start failed');
       const body = (await response.json()) as { url?: string };

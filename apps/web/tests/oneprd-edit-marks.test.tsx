@@ -27,21 +27,25 @@ function Harness({ running }: { running: boolean }) {
 afterEach(() => cleanup());
 
 describe('AI edit marks', () => {
-  it('keeps sent red while running and turns done after the run ends', () => {
+  it('tracks draft, sent, and done statuses through the run', () => {
     const { rerender } = render(<I18nProvider initial="zh-CN"><Harness running={false} /></I18nProvider>);
     fireEvent.click(screen.getByText('seed'));
     const mark = screen.getByTestId('ai-edit-mark');
     expect(mark.getAttribute('data-status')).toBe('draft');
     expect(mark.style.left).toBe('10px');
+    fireEvent.click(screen.getByRole('button', { name: /查看修改意见/ }));
+    expect(screen.getByRole('dialog').textContent).toContain('待开始');
     fireEvent.click(screen.getByText('send'));
     expect(screen.getByTestId('queue-status').textContent).toBe('sent:0');
     expect(screen.getByTestId('ai-edit-mark').getAttribute('data-status')).toBe('sent');
+    expect(screen.getByRole('dialog').textContent).toContain('处理中');
     rerender(<I18nProvider initial="zh-CN"><Harness running /></I18nProvider>);
     expect(screen.getByTestId('queue-status').textContent).toBe('sent:1');
     expect(screen.getByTestId('ai-edit-mark').getAttribute('data-status')).toBe('sent');
     rerender(<I18nProvider initial="zh-CN"><Harness running={false} /></I18nProvider>);
     expect(screen.getByTestId('queue-status').textContent).toBe('done:0');
     expect(screen.getByTestId('ai-edit-mark').getAttribute('data-status')).toBe('done');
+    expect(screen.getByRole('dialog').textContent).toContain('处理完成');
   });
 
   it('opens the note panel and clears a mark', () => {

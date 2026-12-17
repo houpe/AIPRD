@@ -20,6 +20,11 @@ type StoredAuth = {
   verifiedAt: number;
 };
 
+type PendingLogin = {
+  expiresAt: number;
+  returnOrigin: string | null;
+};
+
 export type DingTalkAuthDeps = {
   dataDir: string;
   getResolvedPort: () => number;
@@ -35,6 +40,21 @@ const AUTH_FILE = 'dingtalk-auth.json';
 
 function authFilePath(dataDir: string): string {
   return path.join(dataDir, AUTH_FILE);
+}
+
+function normalizeLoopbackOrigin(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const parsed = new URL(value.trim());
+    if (parsed.protocol !== 'http:') return null;
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname)) return null;
+    if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
 }
 
 async function readStoredAuth(dataDir: string): Promise<StoredAuth | null> {
@@ -103,13 +123,46 @@ export function registerDingTalkAuthRoutes(app: Express, deps: DingTalkAuthDeps)
   const authServerUrl = (deps.authServerUrl || DEFAULT_AUTH_SERVER_URL).replace(/\/+$/, '');
   const fetchImpl = deps.fetch ?? fetch;
   const now = deps.now ?? Date.now;
-  const pendingStates = new Map<string, number>();
+  const pendingStates = new Map<string, PendingLogin>();
 
   const guardLocal = (req: Request, res: Response): boolean => {
     if (isLocalSameOrigin(req, deps.getResolvedPort())) return true;
     res.status(403).json({ error: 'cross-origin request rejected' });
     return false;
   };
+
+  type FinishLoginResult =
+    | { ok: true; user: DingTalkUser; returnOrigin: string | null }
+    | { ok: false; status: number; error: string };
+
+  async function finishLogin(state: string, token: string): Promise<FinishLoginResult> {
+    const entry = pendingStates.get(state);
+    pendingStates.delete(state);
+    if (!state || !entry || entry.expiresAt < now()) {
+      return { ok: false, status: 400, error: 'invalid_state' };
+    }
+    if (!token) return { ok: false, status: 400, error: 'missing_token' };
+    let remote: RemoteMe;
+    try {
+      remote = await fetchRemoteMe(authServerUrl, token, fetchImpl);
+    } catch {
+      return { ok: false, status: 502, error: 'auth_server_unreachable' };
+    }
+    if (!remote.ok) {
+      return {
+        ok: false,
+        status: remote.status === 401 || remote.status === 403 ? 401 : 502,
+        error: remote.status === 401 || remote.status === 403 ? 'invalid_token' : 'auth_server_error',
+      };
+    }
+    await writeStoredAuth(deps.dataDir, {
+      token,
+      user: remote.user,
+      expiresAt: remote.expiresAt,
+      verifiedAt: now(),
+    });
+    return { ok: true, user: remote.user, returnOrigin: entry.returnOrigin };
+  }
 
   app.get('/api/auth/dingtalk/status', async (req, res) => {
     if (!guardLocal(req, res)) return;
@@ -147,12 +200,15 @@ export function registerDingTalkAuthRoutes(app: Express, deps: DingTalkAuthDeps)
   app.post('/api/auth/dingtalk/start', async (req, res) => {
     if (!guardLocal(req, res)) return;
     const current = now();
-    for (const [state, exp] of pendingStates) {
-      if (exp < current) pendingStates.delete(state);
+    for (const [state, entry] of pendingStates) {
+      if (entry.expiresAt < current) pendingStates.delete(state);
     }
+    const returnOrigin = normalizeLoopbackOrigin(req.body?.returnOrigin);
     const state = randomBytes(16).toString('hex');
-    pendingStates.set(state, current + PENDING_STATE_TTL_MS);
-    res.json({ url: `${authServerUrl}/auth/dingtalk/start?state=${state}` });
+    pendingStates.set(state, { expiresAt: current + PENDING_STATE_TTL_MS, returnOrigin });
+    let url = `${authServerUrl}/auth/dingtalk/start?state=${state}`;
+    if (returnOrigin) url += `&returnOrigin=${encodeURIComponent(returnOrigin)}`;
+    res.json({ url });
   });
 
   app.post('/api/auth/dingtalk/logout', async (req, res) => {
@@ -165,28 +221,28 @@ export function registerDingTalkAuthRoutes(app: Express, deps: DingTalkAuthDeps)
     if (!guardLocal(req, res)) return;
     const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
     const state = typeof req.body?.state === 'string' ? req.body.state.trim() : '';
-    const stateExp = pendingStates.get(state);
-    pendingStates.delete(state);
-    if (!state || !stateExp || stateExp < now()) {
-      return res.status(400).json({ error: 'invalid_state' });
+    const result = await finishLogin(state, token);
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    res.json({ user: result.user });
+  });
+
+  // 浏览器版钉钉登录：鉴权回调页把 token 带到本机 daemon，写完会话后直接
+  // 302 回页面。state 为一次性随机值且与 token 校验绑定，不依赖桌面端 deeplink。
+  app.get('/api/auth/dingtalk/complete', async (req, res) => {
+    const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+    const state = typeof req.query.state === 'string' ? req.query.state.trim() : '';
+    const result = await finishLogin(state, token);
+    if (!result.ok) {
+      res
+        .status(result.status)
+        .type('html')
+        .send(
+          '<!doctype html><meta charset="utf-8"><title>钉钉登录失败</title>'
+          + '<p style="font:14px/1.6 -apple-system,BlinkMacSystemFont,sans-serif;padding:32px">'
+          + '钉钉登录校验失败，请返回 oneDesign 重新发起登录。</p>',
+        );
+      return;
     }
-    if (!token) return res.status(400).json({ error: 'missing_token' });
-    let remote: RemoteMe;
-    try {
-      remote = await fetchRemoteMe(authServerUrl, token, fetchImpl);
-    } catch {
-      return res.status(502).json({ error: 'auth_server_unreachable' });
-    }
-    if (!remote.ok) {
-      return res.status(remote.status === 401 || remote.status === 403 ? 401 : 502)
-        .json({ error: remote.status === 401 || remote.status === 403 ? 'invalid_token' : 'auth_server_error' });
-    }
-    await writeStoredAuth(deps.dataDir, {
-      token,
-      user: remote.user,
-      expiresAt: remote.expiresAt,
-      verifiedAt: now(),
-    });
-    res.json({ user: remote.user });
+    res.redirect(302, result.returnOrigin ? `${result.returnOrigin}/` : '/');
   });
 }

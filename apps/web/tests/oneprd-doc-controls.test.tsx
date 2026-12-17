@@ -2,7 +2,7 @@
 import { Editor } from '@tiptap/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { docExtensions } from '../src/oneprd/docContent';
-import { controlPins, insertControl, nextControlNumber, normalizeControlNumbers } from '../src/oneprd/LinkedDoc';
+import { controlPins, insertControl, nextControlNumber, normalizeControlNumbers, rebindControl, updateControlLabel } from '../src/oneprd/LinkedDoc';
 
 const editors: Editor[] = [];
 
@@ -71,5 +71,38 @@ describe('文档要素编号', () => {
     expect(controlPins(editor, '主页.html').map(pin => [pin.number, pin.anchor]))
       .toEqual([[1, '@#cartBtn'], [2, '@#payBtn']]);
     expect(editor.getHTML()).not.toContain('data-number="3"');
+  });
+
+  it('修改显示文案时保留原有绑定锚点和编号', () => {
+    const editor = makeEditor(legacy);
+    normalizeControlNumbers(editor);
+    expect(updateControlLabel(editor, { page: '主页.html', anchor: '@#loginBtn' }, '文本 · 微信登录')).toBe(true);
+    expect(controlPins(editor, '主页.html')[0]).toEqual({ number: 1, anchor: '@#loginBtn', label: '文本 · 微信登录' });
+    expect(controlPins(editor, '主页.html')[1]).toMatchObject({ number: 2, anchor: '@#cartBtn', label: '按钮 · 购物车' });
+    expect(editor.getHTML()).toContain('data-anchor="@#loginBtn"');
+    expect(editor.getHTML()).toContain('data-number="1"');
+    expect(editor.getHTML()).toContain('文本 · 微信登录');
+  });
+
+  it('重新绑定只替换锚点和文案，不新增行也不改变编号', () => {
+    const editor = makeEditor(legacy);
+    normalizeControlNumbers(editor);
+    insertControl(editor, '主页.html', { anchor: '@#payBtn', label: '按钮 · 支付' });
+    const before = controlPins(editor, '主页.html');
+    expect(rebindControl(editor, { page: '主页.html', anchor: '@#loginBtn', number: 1 }, {
+      anchor: '@#wechatBtn', label: '按钮 · 微信登录',
+    })).toBe(true);
+    const after = controlPins(editor, '主页.html');
+    expect(after).toEqual([
+      { number: 1, anchor: '@#wechatBtn', label: '按钮 · 微信登录' },
+      before[1],
+      before[2],
+    ]);
+    const rows = Array.from(
+      new DOMParser().parseFromString(editor.getHTML(), 'text/html').querySelectorAll('tr'),
+    ).filter(row => row.querySelector('button[data-anchor]'));
+    expect(rows).toHaveLength(3);
+    expect(rows[0]?.querySelector('button')?.getAttribute('data-number')).toBe('1');
+    expect(rows[0]?.querySelector('button')?.getAttribute('data-anchor')).toBe('@#wechatBtn');
   });
 });

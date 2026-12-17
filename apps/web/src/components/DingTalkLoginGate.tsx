@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@open-design/components';
 import { useI18n } from '../i18n';
+import { dingtalkStartBody } from '../lib/dingtalk-login';
 import { openExternalTarget } from '../providers/registry';
 import styles from './DingTalkLoginGate.module.css';
 
@@ -103,7 +104,7 @@ export function DingTalkLoginGate({ children }: { children: ReactNode }) {
       const response = await fetch('/api/auth/dingtalk/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: '{}',
+        body: JSON.stringify(dingtalkStartBody()),
       });
       if (!response.ok) throw new Error('start failed');
       const body = (await response.json()) as { url?: string };

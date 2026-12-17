@@ -22,7 +22,7 @@ async function startHarness(startNow: number): Promise<Harness> {
   let now = startNow;
   let remoteImpl: (token: string) => Response = () => new Response('{}', { status: 401 });
   let calls = 0;
-  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith('/auth/me')) {
       calls += 1;
@@ -95,6 +95,51 @@ describe('dingtalk auth routes', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { url: string };
     expect(body.url).toMatch(/^http:\/\/auth\.test\/auth\/dingtalk\/start\?state=[0-9a-f]{32}$/);
+  });
+
+  it('passes a loopback return origin and completes the browser login back to it', async () => {
+    const res = await postJson(`${harness.baseUrl}/api/auth/dingtalk/start`, {
+      returnOrigin: 'http://127.0.0.1:53944',
+    });
+    const url = new URL(((await res.json()) as { url: string }).url);
+    expect(url.searchParams.get('returnOrigin')).toBe('http://127.0.0.1:53944');
+    harness.setRemote(() =>
+      new Response(
+        JSON.stringify({
+          user: { sub: 'union-1', nick: '小明', avatarUrl: null },
+          expiresAt: 1_700_000_000_000 + 30 * 24 * 3600 * 1000,
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const complete = await fetch(
+      `${harness.baseUrl}/api/auth/dingtalk/complete?token=${GOOD_TOKEN}&state=${url.searchParams.get('state')}`,
+      { redirect: 'manual' },
+    );
+    expect(complete.status).toBe(302);
+    expect(complete.headers.get('location')).toBe('http://127.0.0.1:53944/');
+    const status = await fetch(`${harness.baseUrl}/api/auth/dingtalk/status`);
+    expect(((await status.json()) as { loggedIn: boolean }).loggedIn).toBe(true);
+  });
+
+  it('ignores a non-loopback return origin', async () => {
+    for (const returnOrigin of [
+      'https://127.0.0.1:53944',
+      'http://evil.example:53944',
+      'http://127.0.0.1:53944/other',
+      'http://user:pw@127.0.0.1:53944',
+    ]) {
+      const res = await postJson(`${harness.baseUrl}/api/auth/dingtalk/start`, { returnOrigin });
+      const url = new URL(((await res.json()) as { url: string }).url);
+      expect(url.searchParams.get('returnOrigin')).toBeNull();
+    }
+  });
+
+  it('rejects a browser completion with an unknown state', async () => {
+    const res = await fetch(`${harness.baseUrl}/api/auth/dingtalk/complete?token=${GOOD_TOKEN}&state=bogus`);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('content-type')).toContain('text/html');
   });
 
   it('completes login only for a pending state and verifies with the auth server', async () => {

@@ -49,6 +49,7 @@ import {
 import { createPortal } from 'react-dom';
 import { coalescedGet, evictCoalescedGet } from '../lib/coalesced-get';
 import { compareRecentProjects } from '../lib/project-order';
+import { dingtalkStartBody } from '../lib/dingtalk-login';
 import {
   canReachWorkspaceBillingEntrance,
   workspaceSeatCapacityState,
@@ -2027,7 +2028,7 @@ export function EntryNavRail({
       const res = await fetch('/api/auth/dingtalk/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: '{}',
+        body: JSON.stringify(dingtalkStartBody()),
       });
       if (!res.ok) throw new Error('start failed');
       const body = (await res.json()) as { url?: string };

@@ -25,10 +25,10 @@ export function AiEditMarks({ marks, bounds, onClear }: {
       const flipX = !!bounds && rect.x + rect.width > bounds.width - 260;
       const flipY = !!bounds && rect.y < 16;
       const status = done
-        ? (zh ? '已完成' : 'Done')
+        ? (zh ? '处理完成' : 'Done')
         : item.status === 'sent'
-          ? (zh ? '待处理' : 'Pending')
-          : (zh ? '待发送' : 'Queued');
+          ? (zh ? '处理中' : 'In progress')
+          : (zh ? '待开始' : 'Not started');
       return <div key={item.id} className="oneprd-ai-mark" data-status={item.status}
         data-testid="ai-edit-mark" data-flip-x={flipX || undefined} data-flip-y={flipY || undefined}
         style={{ left: rect.x, top: rect.y, width: Math.max(rect.width, 8), height: Math.max(rect.height, 8) }}>

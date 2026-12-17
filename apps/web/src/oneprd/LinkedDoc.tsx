@@ -260,6 +260,40 @@ export function controlPins(editor: Editor, page: string): { number: number; anc
   return pins.sort((a, b) => a.number - b.number);
 }
 
+type ControlTarget = { page: string; anchor: string; number?: number };
+
+function controlPosition(editor: Editor, target: ControlTarget): number {
+  let found = -1;
+  editor.state.doc.descendants((node, pos) => {
+    if (found >= 0 || node.type.name !== 'control') return;
+    if (String(node.attrs['data-page'] ?? '') !== target.page) return;
+    const number = Number(String(node.attrs['data-number'] ?? ''));
+    const anchor = String(node.attrs['data-anchor'] ?? '');
+    if (target.number !== undefined) {
+      if (number !== target.number) return;
+    } else if (anchor !== target.anchor) return;
+    found = pos;
+    return false;
+  });
+  return found;
+}
+
+export function updateControlLabel(editor: Editor, target: ControlTarget, label: string): boolean {
+  const pos = controlPosition(editor, target);
+  if (pos < 0 || !editor.isEditable) return false;
+  editor.view.dispatch(editor.state.tr.setNodeAttribute(pos, 'label', label));
+  return true;
+}
+
+export function rebindControl(editor: Editor, target: ControlTarget, item: { anchor: string; label: string }): boolean {
+  const pos = controlPosition(editor, target);
+  if (pos < 0 || !editor.isEditable) return false;
+  const tr = editor.state.tr.setNodeAttribute(pos, 'data-anchor', item.anchor);
+  tr.setNodeAttribute(pos, 'label', item.label);
+  editor.view.dispatch(tr);
+  return true;
+}
+
 export function insertControl(editor: Editor, page: string, item: { anchor: string; label: string }) {
   const number = nextControlNumber(editor);
   let table = templateTable(editor);
@@ -452,15 +486,20 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
   const [zoom, setZoom] = useState(100);
   const [wide, setWide] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [rebinding, setRebinding] = useState('');
+  const [controlEdit, setControlEdit] = useState<{ number: number; anchor: string; label: string; left: number; top: number }>();
+  const [labelDraft, setLabelDraft] = useState('');
   const [pins, setPins] = useState<{ number: number; anchor: string; label: string }[]>([]);
   const [relinkPage, setRelinkPage] = useState('');
   const [target, setTarget] = useState<Target>({ path: page.path, anchor: '', label: '' });
   const [device, setDevice] = useState<'mobile' | 'desktop'>('mobile');
   const manualDeviceRef = useRef(false);
-  const [protoRatio, setProtoRatio] = useState(0.5);
+  const [protoRatio, setProtoRatio] = useState<number | null>(null);
+  const [compactWidth, setCompactWidth] = useState(400);
   const pageRef = useRef(page);
   const change = useRef(book.edit);
   const asideRef = useRef<HTMLElement>(null);
+  const editPanel = useRef<HTMLFormElement>(null);
   pageRef.current = page;
   change.current = book.edit;
   const writable = book.writable;
@@ -484,7 +523,58 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
   useEffect(() => {
     manualDeviceRef.current = false;
     setDevice('mobile');
+    setProtoRatio(null);
+    setPicking(false);
+    setRebinding('');
+    setControlEdit(undefined);
   }, [page.path]);
+
+  useEffect(() => {
+    if (device !== 'mobile' || protoRatio != null) return;
+    const aside = asideRef.current;
+    const caption = aside?.querySelector<HTMLElement>('.linked-caption');
+    if (!aside || !caption) return;
+    const measure = () => {
+      const stageHeight = aside.clientHeight - caption.offsetHeight - 18;
+      if (stageHeight <= 0) return;
+      const frameWidth = Math.min(390, stageHeight * 390 / 844);
+      setCompactWidth(Math.round(Math.max(300, Math.min(440, frameWidth + 52))));
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(aside);
+    observer?.observe(caption);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [device, protoRatio, preview, orphan]);
+
+  useEffect(() => {
+    if (!controlEdit) return undefined;
+    const close = (event: PointerEvent) => {
+      if (rebinding) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target && editPanel.current?.contains(target)) return;
+      if (target?.closest('button[data-page][data-anchor]')) return;
+      setControlEdit(undefined);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [controlEdit, rebinding]);
+
+  useEffect(() => {
+    if (!controlEdit && !picking && !rebinding) return undefined;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setPicking(false);
+      setRebinding('');
+      setControlEdit(undefined);
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [controlEdit, picking, rebinding]);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return undefined;
@@ -513,13 +603,51 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
     onRelink?.(relinkPage);
   }
 
+  function openControl(button: HTMLButtonElement) {
+    if (!editing) return;
+    const anchor = button.dataset.anchor ?? '';
+    const number = Number(button.dataset.number ?? '');
+    const body = button.closest<HTMLElement>('.linked-body');
+    if (!anchor || !Number.isInteger(number) || !body) return;
+    const label = (button.textContent ?? '').trim();
+    const chip = button.getBoundingClientRect();
+    const box = body.getBoundingClientRect();
+    const width = Math.min(320, Math.max(220, box.width - 16));
+    const left = Math.min(Math.max(chip.left - box.left, 8), Math.max(8, box.width - width - 8));
+    const top = Math.min(Math.max(chip.bottom - box.top + 8, 8), Math.max(8, box.height - 164));
+    setControlEdit({ number, anchor, label, left, top });
+    setLabelDraft(label);
+    setPicking(false);
+    setRebinding('');
+  }
+
+  function saveControlLabel(event: React.FormEvent) {
+    event.preventDefault();
+    if (!controlEdit || !editor || editor.isDestroyed) return;
+    const label = labelDraft.trim();
+    if (!label) return;
+    const key = { page: page.path, anchor: controlEdit.anchor, number: controlEdit.number };
+    if (!updateControlLabel(editor, key, label)) return;
+    if (target.anchor === controlEdit.anchor) setTarget({ path: page.path, anchor: controlEdit.anchor, label });
+    setControlEdit(undefined);
+    setLabelDraft('');
+  }
+
+  function startRebind() {
+    if (!controlEdit) return;
+    setPreview(true);
+    setPicking(false);
+    setRebinding(controlEdit.anchor);
+    setTarget({ path: page.path, anchor: controlEdit.anchor, label: controlEdit.label });
+  }
+
   function startResize(event: React.PointerEvent) {
     if (event.button !== 0) return;
     event.preventDefault();
     const startX = event.clientX;
     const aside = asideRef.current;
     const container = aside?.parentElement?.clientWidth ?? 1200;
-    const startWidth = aside?.offsetWidth ?? container * protoRatio;
+    const startWidth = aside?.offsetWidth ?? container * 0.5;
     const max = Math.max(300, container - 280);
     const move = (next: PointerEvent) => {
       const width = Math.min(Math.max(startWidth + startX - next.clientX, 300), max);
@@ -542,7 +670,7 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
     if (!delta) return;
     event.preventDefault();
     const container = asideRef.current?.parentElement?.clientWidth ?? 1200;
-    const current = asideRef.current?.offsetWidth ?? container * protoRatio;
+    const current = asideRef.current?.offsetWidth ?? container * 0.5;
     const max = Math.max(300, container - 280);
     setProtoRatio(Math.min(Math.max(current + delta, 300), max) / container);
   }
@@ -555,6 +683,9 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
   const saveState = book.saving || book.loading ? ''
     : failNotice || book.error ? 'is-error'
     : book.notice?.ok ? 'is-ok' : '';
+  const pickMode = rebinding ? 'rebind' : picking ? 'insert' : '';
+  const protoWidth = protoRatio != null ? (protoRatio * 100).toFixed(2) + '%'
+    : device === 'mobile' ? compactWidth + 'px' : undefined;
   return <section className="linked-doc" aria-label={page.title + ' · 功能说明'}>
     <header className="doc-head">
       <div className="doc-head__lead">
@@ -583,9 +714,14 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
       </div>
       {!orphan && <div className="linked-controls doc-head__actions">
         {editing && <button type="button" className="oneprd-button" title="在右侧点选控件，插入正文光标处"
-          aria-pressed={picking} onClick={() => { setPreview(true); setPicking(!picking); }}><MousePointer2 size={14} />{picking ? '取消点选' : '插入控件'}</button>}
+          aria-pressed={!!pickMode} onClick={() => {
+            setPreview(true);
+            if (pickMode) { setPicking(false); setRebinding(''); return; }
+            setControlEdit(undefined);
+            setPicking(true);
+          }}><MousePointer2 size={14} />{pickMode ? '取消点选' : '插入控件'}</button>}
         <button type="button" className="oneprd-icon" title={preview ? '收起原型' : '显示原型'} aria-label="原型预览"
-          aria-pressed={preview} onClick={() => { setPreview(!preview); setPicking(false); }}><PanelRight size={16} /></button>
+          aria-pressed={preview} onClick={() => { setPreview(!preview); setPicking(false); setRebinding(''); }}><PanelRight size={16} /></button>
       </div>}
       {onReload && <button type="button" className="oneprd-icon od-tooltip" aria-label="重新加载" title="重新加载"
         data-tooltip="重新加载" data-tooltip-placement="bottom" onClick={onReload}><Icon name="reload" size={14} /></button>}
@@ -600,28 +736,59 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
       <button type="button" className="oneprd-button" disabled={!writable || book.saving}
         onClick={() => { book.remove(page.path); onRemoved?.(); }}>移除文档</button>
     </div>}
-    <div className="linked-body" style={{ '--proto-width': (protoRatio * 100).toFixed(2) + '%' } as React.CSSProperties}>
+    <div className="linked-body" data-device={device}
+      style={protoWidth ? { '--proto-width': protoWidth } as React.CSSProperties : undefined}>
       <div className={wide ? 'linked-paper is-wide' : 'linked-paper'} style={{ '--doc-zoom': zoom / 100 } as React.CSSProperties}>
         {notes && <details className="linked-notes">
           <summary>来自需求标注</summary>
           <div className="linked-notes__body">{children}</div>
         </details>}
         <div ref={paper} onClick={event => {
-          const chip = (event.target as Element).closest('button');
-          if (!chip?.dataset.page || !chip.dataset.anchor || chip.dataset.page !== page.path) return;
+          const chip = (event.target as Element).closest<HTMLButtonElement>('button[data-page][data-anchor]');
+          if (!chip || !chip.dataset.page || !chip.dataset.anchor || chip.dataset.page !== page.path) return;
           setPicking(false);
+          setRebinding('');
           setPreview(true);
           setTarget({ path: page.path, anchor: chip.dataset.anchor, label: chip.innerText || chip.textContent || chip.dataset.anchor });
+          openControl(chip);
         }} />
         <DocFootnotes footnotes={footnotes} />
       </div>
+      {controlEdit && editing && <form ref={editPanel} className="doc-control-edit"
+        style={{ left: controlEdit.left, top: controlEdit.top }} onSubmit={saveControlLabel}>
+        <div className="doc-control-edit__head">
+          <strong>要素 #{controlEdit.number}</strong>
+          <button type="button" className="oneprd-icon" aria-label="关闭要素设置" title="关闭要素设置"
+            onClick={() => { setRebinding(''); setControlEdit(undefined); }}><X size={14} /></button>
+        </div>
+        {rebinding ? <>
+          <p className="doc-control-edit__hint">请在右侧原型中点选要重新绑定的新要素。</p>
+          <div className="doc-control-edit__actions">
+            <button type="button" className="oneprd-button" onClick={() => setRebinding('')}>取消重绑</button>
+          </div>
+        </> : <>
+          <label className="doc-control-edit__field">
+            <span>显示文案</span>
+            <input className="oneprd-input" aria-label="编辑要素显示文案" value={labelDraft}
+              onChange={event => setLabelDraft(event.target.value)} autoFocus />
+          </label>
+          <p className="doc-control-edit__hint">只修改显示文案，绑定的页面要素保持不变。</p>
+          <div className="doc-control-edit__actions">
+            <button type="button" className="oneprd-button" title="重新选择右侧原型中绑定的要素"
+              onClick={startRebind}>重新绑定</button>
+            <button type="submit" className="oneprd-button oneprd-button--primary"
+              disabled={!labelDraft.trim()}>保存文案</button>
+          </div>
+        </>}
+      </form>}
       {!orphan && preview && <div className="linked-splitter" role="separator" aria-orientation="vertical"
-        aria-label="调整原型宽度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(protoRatio * 100)}
-        aria-valuetext={Math.round(protoRatio * 100) + '%'}
+        aria-label="调整原型宽度" aria-valuemin={0} aria-valuemax={100}
+        aria-valuenow={protoRatio == null ? undefined : Math.round(protoRatio * 100)}
+        aria-valuetext={protoRatio == null ? (device === 'mobile' ? '手机紧凑宽度' : '默认宽度') : Math.round(protoRatio * 100) + '%'}
         tabIndex={0} onPointerDown={startResize} onKeyDown={resizeKey} />}
       {!orphan && preview && <aside ref={asideRef}>
         <div className="linked-caption">
-          <span>{picking ? '点击下方控件，插入正文' : target.label ? '已关联 · ' + target.label : '页面原型 · ' + page.title}</span>
+          <span>{rebinding ? '点击右侧要素，重新绑定' : picking ? '点击下方控件，插入正文' : target.label ? '已关联 · ' + target.label : '页面原型 · ' + page.title}</span>
           <div className="pvc-segment" role="group" aria-label="原型视图">
             {(['mobile', 'desktop'] as const).map(mode => {
               const active = device === mode;
@@ -630,12 +797,14 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
             })}
           </div>
           <button type="button" className="oneprd-icon" aria-label="关闭页面原型" title="关闭页面原型"
-            onClick={() => { setPreview(false); setPicking(false); }}><X size={14} /></button>
+            onClick={() => { setPreview(false); setPicking(false); setRebinding(''); }}><X size={14} /></button>
         </div>
         <PrototypePane key={page.path} projectId={projectId} target={target.path ? target : { ...target, path: page.path }}
           device={device} onDeviceDetect={next => { if (!manualDeviceRef.current) setDevice(next); }}
           pins={pinAnchors} docBadges={pins} onPinSelect={anchor => {
             setPicking(false);
+            setRebinding('');
+            setControlEdit(undefined);
             setPreview(true);
             const pin = pins.find(item => item.anchor === anchor);
             setTarget({ path: page.path, anchor, label: pin?.label ?? '' });
@@ -643,10 +812,26 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
               .find(node => node.dataset.page === page.path && node.dataset.anchor === anchor);
             chip?.scrollIntoView?.({ block: 'nearest' });
           }}
-          picking={picking && editing} highlight={target.anchor} onEdit={item => {
+          picking={(!!picking || !!rebinding) && editing} highlight={target.anchor} onEdit={item => {
             setPicking(false);
-            if (!item || !editing || !editor) return;
+            if (!item || !editing || !editor) {
+              if (!item) setRebinding('');
+              return;
+            }
             const label = item.rect?.label || '页面控件';
+            if (rebinding) {
+              const current = controlEdit;
+              if (current) {
+                const key = { page: page.path, anchor: current.anchor, number: current.number };
+                if (rebindControl(editor, key, { anchor: item.anchor, label })) {
+                  setTarget({ path: page.path, anchor: item.anchor, label });
+                }
+              }
+              setRebinding('');
+              setControlEdit(undefined);
+              setLabelDraft('');
+              return;
+            }
             insertControl(editor, page.path, { anchor: item.anchor, label });
             setTarget({ path: page.path, anchor: item.anchor, label });
           }} />

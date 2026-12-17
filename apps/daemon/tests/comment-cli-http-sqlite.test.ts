@@ -34,6 +34,7 @@ import {
   updatePreviewCommentStatus,
   updateProject,
   upsertPreviewComment,
+  upsertMessage,
 } from '../src/db.js';
 import { enforceWorkspaceResourceMutation } from '../src/collab/workspace-resource-mutation.js';
 import { verifyWorkspaceRequestContext } from '../src/collab/request-workspace-context.js';
@@ -152,6 +153,36 @@ afterEach(async () => {
 });
 
 describe('od comment CLI HTTP/SQLite route integration', () => {
+  it('keeps local canvas threads private and matches out-of-order replies by conversation and message', async () => {
+    const base = await startRouteServer();
+    const command = (...args: string[]) => runCli(['comment', 'review', PROJECT, ...args, ...headers(OWNER), '--daemon-url', base, '--json']);
+    const first = await command('--file', 'index.html', '--target', '@h1', '--prompt', '改标题');
+    expect(first.code, first.stderr).toBe(0);
+    const id = JSON.parse(first.stdout).thread.id;
+    const url = `${base}/api/projects/${PROJECT}/review-threads`;
+    const identity = { 'x-od-workspace-id': WORKSPACE, 'x-od-workspace-member-id': OWNER, 'content-type': 'application/json' };
+    const request = (suffix: string, method: string, body: object) => fetch(url + suffix, {method, headers: identity, body: JSON.stringify(body)});
+    const ask = {conversationId: CONVERSATION, assistantMessageId: 'a1'};
+    expect((await request('/'+id,'PATCH',ask)).ok).toBe(true);
+    const second = await request('', 'POST', {...ask, assistantMessageId: 'a2', path: 'page.html', text: '改背景'});
+    expect(second.ok).toBe(true);
+    upsertMessage(db!, CONVERSATION, {id:'a2', role:'assistant', content:'背景已改', runStatus:'succeeded', createdAt: 3});
+    const list = async () => (await (await fetch(url, {headers: identity})).json()).threads;
+    expect(await list()).toMatchObject([{number:2, messages:[{}, {text:'背景已改'}]}, {number:1, messages:[{}, {state:'waiting'}]}]);
+    upsertMessage(db!, CONVERSATION, {id:'a1', role:'assistant', content:'标题已改', runStatus:'succeeded', createdAt: 4});
+    expect((await list())[1].messages[1].text).toBe('标题已改');
+    expect((await request('/'+id,'PATCH',{...ask,conversationId:'wrong'})).ok).toBe(false);
+    expect((await request('/'+id,'PATCH',{text:'再大一些'})).ok).toBe(true);
+    for (const resolved of [true,false]) {
+      expect((await request('/'+id,'PATCH',{resolved})).ok).toBe(true);
+      expect((await list())[1]).toMatchObject({resolved, messages:[{}, {}, {text:'再大一些'}]});
+    }
+    const other = await fetch(url, {headers:{...identity,'x-od-workspace-member-id':OTHER}});
+    expect((await other.json()).threads).toEqual([]);
+    expect((await fetch(url+'/'+id,{method:'DELETE',headers:identity})).ok).toBe(true);
+    expect(await list()).toHaveLength(1);
+    expect(listPreviewComments(db!,PROJECT,CONVERSATION)).toHaveLength(0);
+  });
   it('persists the create/list/update/status/delete lifecycle through production CLI and comment routes', async () => {
     const base = await startRouteServer();
     const common = [...headers(OWNER), '--daemon-url', base, '--json'];

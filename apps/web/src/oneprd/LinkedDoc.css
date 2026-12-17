@@ -90,6 +90,7 @@
 .linked-orphan .oneprd-button { flex: none; width: auto; }
 .linked-orphan select { max-width: 210px; }
 .linked-body { display: flex; min-height: 0; flex: 1; position: relative; }
+.linked-body[data-device=mobile] { --proto-width: min(400px, calc(100% - 280px)); }
 .linked-paper { flex: 1; min-width: 0; overflow: auto; }
 .linked-paper .doc-loading { margin: 0; padding: 24px; color: var(--text-muted); font-size: 13px; }
 .linked-notes {
@@ -235,6 +236,28 @@
   touch-action: none;
 }
 .doc-drag-handle:active { cursor: grabbing; }
+.doc-control-edit {
+  position: absolute;
+  z-index: 50;
+  display: grid;
+  gap: 8px;
+  width: min(320px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-lg, 0 8px 28px #0003);
+  color: var(--text);
+}
+.doc-control-edit__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.doc-control-edit__head strong { color: var(--text-strong); font-size: 12px; font-weight: 600; }
+.doc-control-edit__field { display: grid; gap: 4px; color: var(--text-muted); font-size: 11px; }
+.doc-control-edit__field .oneprd-input { width: 100%; }
+.doc-control-edit__hint { margin: 0; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
+.doc-control-edit__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.doc-control-edit__actions .oneprd-button { flex: none; width: auto; }
 .linked-editor.doc-serif { font-family: Georgia, 'Songti SC', serif; }
 .linked-editor select { font: inherit; border-radius: 6px; padding-inline: 6px; color: var(--text); border: 1px solid var(--border); background: var(--bg-subtle); }
 .linked-editor[contenteditable=false] select { pointer-events: none; }
@@ -430,4 +453,5 @@
   .linked-splitter { display: none; }
   .doc-head { padding-inline: 6px; }
   .doc-head .linked-controls .oneprd-button { padding-inline: 6px; }
+  .doc-control-edit { left: 8px !important; right: 8px; width: auto; max-width: none; }
 }

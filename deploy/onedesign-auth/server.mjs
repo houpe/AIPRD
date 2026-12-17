@@ -64,6 +64,22 @@ function prunePending() {
   }
 }
 
+function normalizeLoopbackOrigin(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'http:') return null;
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname)) return null;
+    if (parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
 function handleStart(req, res, url) {
   const state = (url.searchParams.get('state') || '').trim();
   if (!STATE_RE.test(state)) {
@@ -71,7 +87,8 @@ function handleStart(req, res, url) {
   }
   prunePending();
   const sid = crypto.randomBytes(16).toString('hex');
-  pending.set(sid, { desktopState: state, exp: Date.now() + PENDING_TTL_MS });
+  const returnOrigin = normalizeLoopbackOrigin(url.searchParams.get('returnOrigin'));
+  pending.set(sid, { desktopState: state, returnOrigin, exp: Date.now() + PENDING_TTL_MS });
   const authUrl = new URL('https://login.dingtalk.com/oauth2/auth');
   authUrl.searchParams.set('redirect_uri', `${PUBLIC_URL}/auth/dingtalk/callback`);
   authUrl.searchParams.set('response_type', 'code');
@@ -188,6 +205,14 @@ async function handleCallback(req, res, url) {
       avatarUrl: me?.avatarUrl || null,
       exp: Date.now() + TOKEN_TTL_MS,
     });
+    if (entry.returnOrigin) {
+      const completeUrl = `${entry.returnOrigin}/api/auth/dingtalk/complete`
+        + `?token=${encodeURIComponent(sessionToken)}`
+        + `&state=${encodeURIComponent(entry.desktopState)}`;
+      res.writeHead(302, { location: completeUrl });
+      res.end();
+      return;
+    }
     const target = `onedesign://auth/callback?token=${encodeURIComponent(sessionToken)}&state=${encodeURIComponent(entry.desktopState)}`;
     const nick = String(me?.nick || '').trim();
     const avatarUrl = /^https?:\/\//.test(String(me?.avatarUrl || '')) ? String(me.avatarUrl) : '';
