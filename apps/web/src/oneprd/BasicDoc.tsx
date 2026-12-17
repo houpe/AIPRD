@@ -63,7 +63,7 @@ export function BasicDoc({ projectId, draft, editable, preview = false, status, 
       {onReload && <button type="button" className="oneprd-icon od-tooltip" aria-label="重新加载" title="重新加载"
         data-tooltip="重新加载" data-tooltip-placement="bottom" onClick={onReload}><Icon name="reload" size={14} /></button>}
     </header>}
-    {preview && toolbar}
+    {preview && editable && toolbar}
     <div className="linked-body">
       <div className={wide ? 'linked-paper is-wide' : 'linked-paper'} style={{ '--doc-zoom': zoom / 100 } as CSSProperties}>
         {!draft && <p className="doc-loading" role="status">{loadStatus || '读取中…'}</p>}

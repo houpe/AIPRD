@@ -12,6 +12,12 @@ type ArtifactKey = "dmg" | "payload" | "installer";
 type AssetSpec = { key: ArtifactKey; sourceField: string; suffix: string };
 type CollectedAsset = { fileName: string; sha256: string; size: number };
 type ReleaseManifest = { target: Target; assets: Partial<Record<ArtifactKey, CollectedAsset>> };
+type ParsedVersion = {
+  baseVersion: string;
+  channel: "stable" | "onedesign";
+  releaseNumber?: number;
+  releaseVersion: string;
+};
 
 const TARGET_SPECS: Record<Target, { assets: AssetSpec[] }> = {
   "mac-arm64": {
@@ -59,6 +65,22 @@ async function sha256File(path: string): Promise<string> {
   return hash.digest("hex");
 }
 
+function parseVersion(version: string): ParsedVersion {
+  const one = /^(\d+\.\d+\.\d+)-onedesign\.([1-9]\d*)$/.exec(version);
+  if (one?.[1] != null && one[2] != null) {
+    return {
+      baseVersion: one[1],
+      channel: "onedesign",
+      releaseNumber: Number(one[2]),
+      releaseVersion: version,
+    };
+  }
+  if (/^\d+\.\d+\.\d+$/.test(version)) {
+    return { baseVersion: version, channel: "stable", releaseVersion: version };
+  }
+  throw new Error(`unsupported release version: ${version}`);
+}
+
 async function collect(args: string[]): Promise<void> {
   const buildPath = resolve(argValue(args, "--build-json"));
   const target = argValue(args, "--target");
@@ -90,6 +112,7 @@ async function collect(args: string[]): Promise<void> {
 async function metadata(args: string[]): Promise<void> {
   const inputDir = resolve(argValue(args, "--input-dir"));
   const version = argValue(args, "--version");
+  const parsed = parseVersion(version);
   const tag = argValue(args, "--tag");
   const repo = argValue(args, "--repo");
   const outPath = resolve(argValue(args, "--out"));
@@ -119,20 +142,21 @@ async function metadata(args: string[]): Promise<void> {
     platforms[platform.key] = {
       arch: platform.arch,
       artifacts,
-      channel: "stable",
+      channel: parsed.channel,
       enabled: true,
       platform: platform.platform,
       platformKey: platform.key,
-      releaseVersion: version,
+      releaseVersion: parsed.releaseVersion,
     };
   }
   const metadata = {
-    baseVersion: version,
-    channel: "stable",
+    baseVersion: parsed.baseVersion,
+    channel: parsed.channel,
     generatedAt: new Date().toISOString(),
     platforms,
-    releaseVersion: version,
-    stableVersion: version,
+    ...(parsed.releaseNumber == null ? {} : { releaseNumber: parsed.releaseNumber }),
+    releaseVersion: parsed.releaseVersion,
+    ...(parsed.channel === "stable" ? { stableVersion: parsed.baseVersion } : {}),
     version: 1,
     versionTag: tag,
   };

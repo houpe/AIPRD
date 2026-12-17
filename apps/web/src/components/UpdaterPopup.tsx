@@ -84,6 +84,8 @@ function channelLabelFor(channel: string | null | undefined): string | null {
       return 'Preview channel';
     case 'stable':
       return 'Stable channel';
+    case 'onedesign':
+      return 'oneDesign channel';
     default:
       return null;
   }

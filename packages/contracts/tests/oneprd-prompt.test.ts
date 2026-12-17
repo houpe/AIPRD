@@ -59,6 +59,18 @@ describe('renderOneprdRequirementDirective', () => {
     expect(text).toContain('"pending"');
   });
 
+  it('defines the fixed six-column page requirements table', () => {
+    const text = renderOneprdRequirementDirective();
+    expect(text).toContain('oneprd-doc2.json');
+    for (const header of ['页面目标', '交互说明', '业务规则', '异常处理', '验收标准', '其他']) {
+      expect(text).toContain(header);
+    }
+    expect(text).toContain('one table row');
+    expect(text).toContain('data-page');
+    expect(text).toContain('data-anchor');
+    expect(text).toContain('data-number');
+  });
+
   it('teaches the field names of rules, nodes and edges', () => {
     const text = renderOneprdRequirementDirective();
     for (const field of ['"id"', '"number"', '"title"', '"detail"', '"acceptance"', '"status"', '"anchor"']) {

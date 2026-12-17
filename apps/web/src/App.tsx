@@ -82,6 +82,8 @@ import { projectsForWorkspaceChrome } from './runtime/workspace-chrome-projects'
 import { AmrArtifactUpgradeGate } from './components/AmrArtifactUpgradeGate';
 import { DingTalkLoginGate } from './components/DingTalkLoginGate';
 import { TooltipLayer } from './components/TooltipLayer';
+import { UpdateDialog } from './components/UpdateDialog';
+import { UpdaterPopup } from './components/UpdaterPopup';
 import {
   clearSavedWorkspaceTabs,
   openWorkspaceTab,
@@ -6283,6 +6285,13 @@ function AppInner() {
             workspaceQuotaStatus={amrLoginStatus}
             onOpenSettings={openSettings}
             onSignedOut={handleActiveCloudSignOut}
+            updaterSlot={
+              <UpdaterPopup
+                allowSilentUpdates={config.allowSilentUpdates}
+                silentUpdatePreferenceReady={daemonAppConfigReady}
+                onAllowSilentUpdatesChange={handleSilentUpdatePreferenceChange}
+              />
+            }
             workspaceContextOverride={
               activeProject?.workspaceId
                 ? activeProjectWorkspaceContext
@@ -6321,6 +6330,7 @@ function AppInner() {
       {/* oneDesign：不接入上游 AMR 的运营投放（礼物角标 / 套餐弹窗 / 远程
           touchpoint）。挂载点整体不渲染，避免服务端下发的活动再次出现在首页。 */}
       <TooltipLayer />
+      <UpdateDialog />
       <AmrArtifactUpgradeGate
         cloudModelSelected={config.mode === 'daemon' && config.agentId === 'amr'}
         homeVisible={route.kind === 'home' && route.view === 'home'}

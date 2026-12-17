@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Maximize, Minus, Play, Plus, RotateCcw, Sparkles, Spline, Square, X } from 'lucide-react';
+import type { ProjectPrd } from '@open-design/contracts/studio';
 import { AiEditMarks } from './AiEditMarks';
 import { CanvasLinks, useCanvasLinks } from './CanvasLinks';
 import { PrototypePane } from './PrototypePane';
@@ -21,7 +22,7 @@ function zoomAt(camera: Camera, factor: number, left: number, top: number) {
 
 export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, runInFlight = false }: {
   projectId: string;
-  pages: { path: string; title: string; version?: number }[];
+  pages: { path: string; title: string; version?: number; prd?: ProjectPrd | null }[];
   onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
   onClose?: () => void;
   query: string;
@@ -55,11 +56,18 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
   const [front, setFront] = useState('');
   const current = pages.find(page => page.path === front) ?? pages[0];
   const [desktop, setDesktop] = useState(false);
+  const [manualPath, setManualPath] = useState<string | null>(null);
+  const [devices, setDevices] = useState<Record<string, 'mobile' | 'desktop'>>({});
   const [offsets, setOffsets] = useState<Positions>({});
   const [size, setSize] = useState({ width: 1100, height: 720 });
   const [camera, setCamera] = useState<Camera | null>(null);
   const width = desktop ? 1280 : 390;
   const height = desktop ? 800 : 844;
+  const detectedDevice = current ? devices[current.path] : undefined;
+  useEffect(() => {
+    if (current && manualPath === current.path) return;
+    if (detectedDevice) setDesktop(detectedDevice === 'desktop');
+  }, [detectedDevice, manualPath, current?.path]);
   const columns = Math.max(1, Math.ceil(Math.sqrt(pages.length * height / width * size.width / size.height)));
   const boards = pages.map((page, index) => ({ page, ...(offsets[page.path] ?? {
     left: (index % columns) * (width + 60), top: Math.floor(index / columns) * (height + 156),
@@ -172,6 +180,7 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
         {['手机', '桌面'].map((label, index) => <button type="button" key={label} aria-pressed={desktop === !!index}
           className={desktop === !!index ? 'is-active' : ''} onClick={() => {
             if (desktop === !!index) return;
+            setManualPath(current?.path ?? null);
             setDesktop(!!index); setOffsets({}); setCamera(null);
           }}>{label}</button>)}
       </div>
@@ -257,6 +266,7 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
               target={{ path: page.path, anchor: '', label: page.title }} picking={selecting}
               pins={pins} onRects={rects => graph.measure(page.path, rects)}
               highlight={link?.source === page.path ? link.anchor : note?.path === page.path ? note.target?.anchor : undefined}
+              onDeviceDetect={next => setDevices(current => current[page.path] === next ? current : { ...current, [page.path]: next })}
               onEdit={target => {
                 if (!target) { stopLink(); setPicking(false); return; }
                 setFront(page.path);
@@ -272,7 +282,8 @@ export function LiveCanvas({ projectId, pages, query, onOpen, onSend, onClose, r
         </article>;
       })}
       <CanvasLinks state={graph} boards={boards} view={view} width={width} height={height} editable={!!onSend && !selecting} />
-      {note && <AiNote path={note.path} target={note.target} stage={size} rect={position} copyOnly={!onSend}
+      {note && <AiNote path={note.path} target={note.target} prd={pages.find(page => page.path === note.path)?.prd}
+        stage={size} rect={position} copyOnly={!onSend}
         onSubmit={submitEdit}
         onStage={item => {
           queue.update(state => ({ ...state, items: [...state.items, createEditItem({ ...item, status: 'draft' })] }));

@@ -96,6 +96,12 @@ export function renderOneprdRequirementDirective(preset?: string, run?: PrdRun):
     '  Node ids are local to the page and unique; every `ruleIds` entry names a rule of the same page; every edge names two node ids.',
     '- Numbers are unique and start at 1. Build or edit the prototype pages first, then list one entry per page you created or changed in this turn. Do not restate pages from earlier turns. A page with no requirement change gets no entry.',
     '- The host keeps existing confirmed rules and records your rewrites as suggestions, so write what the page should say now, not a diff.',
+    '',
+    '## onePRD page requirements document (`oneprd-doc2.json`)',
+    '- Each page article in `oneprd-doc2.json` uses one fixed six-column table with headers: `页面目标`, `交互说明`, `业务规则`, `异常处理`, `验收标准`, `其他`.',
+    '- Every inserted prototype control owns one table row. Put the control button, including its `data-page`, `data-anchor` and `data-number`, in the first column (`页面目标`); write concrete Chinese requirements in the other five columns.',
+    '- Inserting a control must add a new row instead of appending a legacy inline control or an old h2 section layout. Keep each page article isolated: editing one page must not overwrite another page.',
+    '- When a change adds or adjusts requirements, synchronize the element annotations, the page table, the PRD chapters, flow nodes and test-case references in the same turn.',
   ];
   for (const key of run?.outputs ?? []) {
     lines.push('Include the additional page field "' + key + '" as plain text. ' + instructions[key]);

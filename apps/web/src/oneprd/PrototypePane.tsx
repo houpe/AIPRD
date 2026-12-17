@@ -10,11 +10,40 @@ import { setOneprdPicking, focusOneprd, probeOneprd, readOneprdMessage, type One
 import { oneprdEditorText } from './editor-i18n';
 import { badgeLayout } from './editor-model';
 import { AnnotationOverlay } from './AnnotationOverlay';
+import styles from './AnnotationOverlay.module.css';
 import { useDesignRevision } from './design-preview';
 
 export type Target = { path: string; anchor: string; label: string };
 
-export function PrototypePane({ projectId, target, onClose, rules, selected, onSelect, onRects, query, picking, onEdit, highlight, pins, device }: {
+export function detectPrototypeDevice(html: string): 'mobile' | 'desktop' {
+  const viewportTag = html.match(/<meta\b[^>]*name=["']viewport["'][^>]*>/i)?.[0]
+    ?? html.match(/<meta\b[^>]*content=["'][^"']*["'][^>]*name=["']viewport["'][^>]*>/i)?.[0]
+    ?? '';
+  const viewport = viewportTag.match(/content=["']([^"']*)["']/i)?.[1]?.toLowerCase() ?? '';
+  const fixedWidth = viewport.match(/width\s*=\s*(\d+)/);
+  if (fixedWidth) return Number(fixedWidth[1]) >= 720 ? 'desktop' : 'mobile';
+  if (
+    /<meta\b[^>]*name=["'](?:mobile-web-app-capable|apple-mobile-web-app-capable)["']/i.test(html)
+    || /data-(?:device|layout)=["']mobile["']/i.test(html)
+  ) return 'mobile';
+  const style = html.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi)?.join('\n').toLowerCase() ?? '';
+  const hasPhoneClass = /class=["'][^"']*\b(?:phone|mobile)(?:[-_][\w-]+)?\b/i.test(html);
+  const hasDesktopClass = /class=["'][^"']*\b(?:desktop|workbench)(?:[-_][\w-]+)?\b/i.test(html);
+  const hasMobileQuery = /@media[^{]*max-width\s*:\s*(?:480|576|640|768)px/.test(style);
+  const hasDesktopQuery = /@media[^{]*min-width\s*:\s*(?:768|900|1024|1200)px/.test(style);
+  const hasDesktopWidth = /(?:^|[;{])\s*(?:min-width|width)\s*:\s*(?:9\d\d|[1-9]\d{3,})px/.test(style);
+  const hasPhoneStyle = /\.(?:phone|mobile)(?:[-_][\w-]+)?\b/.test(style);
+  const hasPhoneMarkup = hasPhoneClass || hasPhoneStyle;
+  const hasNarrowPhone = /(?:^|[;{])\s*(?:width|max-width)\s*:\s*(?:3\d{2}|4\d{2}|5[0-2]\d)px/.test(style)
+    || /style=["'][^"']*(?:width|max-width)\s*:\s*(?:3\d{2}|4\d{2}|5[0-2]\d)px/i.test(html);
+  if (hasPhoneMarkup && hasNarrowPhone && !hasDesktopClass) return 'mobile';
+  if (hasDesktopClass || hasDesktopWidth || hasDesktopQuery) return 'desktop';
+  if (hasPhoneMarkup || hasMobileQuery) return 'mobile';
+  if (/width\s*=\s*device-width/.test(viewport)) return 'mobile';
+  return 'desktop';
+}
+
+export function PrototypePane({ projectId, target, onClose, rules, selected, onSelect, onRects, query, picking, onEdit, highlight, pins, device, onDeviceDetect, docBadges, onPinSelect }: {
   projectId: string;
   target: Target;
   onClose?: () => void;
@@ -28,6 +57,10 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
   highlight?: string;
   pins?: string[];
   device?: 'mobile' | 'desktop';
+  onDeviceDetect?: (device: 'mobile' | 'desktop') => void;
+  /** 文档里插入的要素编号：在原型上画同号角标。 */
+  docBadges?: Array<{ number: number; anchor: string }>;
+  onPinSelect?: (anchor: string) => void;
 }) {
   const { workspaceContext } = useProjectCollabContext();
   const { locale, t } = useI18n();
@@ -42,8 +75,13 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
   const rect = rects.find(item => item.anchor === anchor);
   const edit = useRef(onEdit);
   const report = useRef(onRects);
+  const detect = useRef(onDeviceDetect);
   const editable = !!onEdit;
-  useEffect(() => { edit.current = onEdit; report.current = onRects; }, [onEdit, onRects]);
+  useEffect(() => {
+    edit.current = onEdit;
+    report.current = onRects;
+    detect.current = onDeviceDetect;
+  }, [onEdit, onRects, onDeviceDetect]);
   useEffect(() => {
     const win = frame.current?.contentWindow;
     if (!win || !editable) return;
@@ -72,6 +110,7 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
       fetchProjectPreviewBaseHref(projectId, path, workspaceContext),
     ]).then(([html, scope]) => {
       if (signal.aborted) return;
+      if (html !== null) detect.current?.(detectPrototypeDevice(html));
       const folder = path.slice(0, path.lastIndexOf('/') + 1);
       const baseHref = scope?.href ?? new URL(projectRawUrl(projectId, folder, workspaceContext), location.href).href;
       setSource(html === null ? null : buildSrcdoc(html, { baseHref, aiprdBridge: true, previewFocusGuard: true }));
@@ -94,7 +133,10 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
 
   useEffect(() => {
     const win = frame.current?.contentWindow;
-    const anchors = rules ? rules.map(rule => rule.anchor).filter(Boolean) : [anchor].filter(Boolean);
+    const anchors = [...new Set([
+      ...(rules ? rules.map(rule => rule.anchor) : [anchor]),
+      ...(pins ?? []),
+    ].filter(Boolean))];
     if (!win || !anchors.length) return;
     let focused = false;
     const probe = () => probeOneprd(win, anchors);
@@ -114,14 +156,31 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
     window.addEventListener('message', receive);
     probe();
     return () => window.removeEventListener('message', receive);
-  }, [source, target, rules, anchor, onRects]);
+  }, [source, target, rules, anchor, onRects, pins]);
 
   const deviceSize = device === 'desktop' ? { width: 1280, height: 800 } : { width: 390, height: 844 };
   const scale = device && stageSize.width > 0 && stageSize.height > 0
     ? Math.min(1, stageSize.width / deviceSize.width, stageSize.height / deviceSize.height) : 1;
+  const overlaySize = { width: frame.current?.clientWidth ?? 0, height: frame.current?.clientHeight ?? 0 };
   const overlay = rules && onSelect && <AnnotationOverlay
-    badges={badgeLayout(rules, rects, { width: frame.current?.clientWidth ?? 0, height: frame.current?.clientHeight ?? 0 })}
+    badges={badgeLayout(rules, rects, overlaySize)}
     missing={[]} selected={selected ?? null} onSelect={onSelect} onRebind={() => {}} />;
+  const pinEntries = (docBadges ?? []).map((pin, index) => ({
+    id: 'doc:' + pin.number + ':' + index, number: pin.number, anchor: pin.anchor,
+  }));
+  const pinOverlay = pinEntries.length > 0 && (
+    <div className={styles.overlay} data-testid="oneprd-doc-pins">
+      {badgeLayout(pinEntries, rects, overlaySize).map((badge) => {
+        const entry = pinEntries.find(item => item.id === badge.ruleId);
+        if (!entry) return null;
+        const on = !!highlight && highlight === entry.anchor;
+        return <button key={badge.ruleId} type="button" data-oneprd-pin={badge.ruleId}
+          className={on ? `${styles.badge} ${styles.docBadge} ${styles.badgeOn}` : `${styles.badge} ${styles.docBadge}`}
+          style={{ left: badge.x, top: badge.y }} aria-label={'序号 ' + badge.number}
+          onClick={() => onPinSelect?.(entry.anchor)}>{badge.number}</button>;
+      })}
+    </div>
+  );
   return <section className="oneprd-prototype">
     {onClose && <header><strong title={path}>{target.label}</strong>
       <button type="button" className="oneprd-link" onClick={onClose}>{text.close}</button>
@@ -133,8 +192,10 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
       }}>
         <iframe ref={frame} sandbox="allow-scripts" title={path} srcDoc={source} />
         {overlay}
+        {pinOverlay}
       </div> : <iframe ref={frame} sandbox="allow-scripts" title={path} srcDoc={source} />}
       {!device && overlay}
+      {!device && pinOverlay}
     </div> :
       <p>{source === null ? text.loadFailed : t('common.loading')}</p>}
     {rect && (rect.count !== 1 || !rect.visible) && <p>{rect.count > 1 ? text.duplicate : rect.deferred ? text.deferred : !rect.count ? text.missing : text.hidden}</p>}

@@ -59,6 +59,7 @@ import { navigate, registerNavigationGuard } from '../router';
 import { PendingSaves } from '../oneprd/useAutosave';
 import { EditProvider } from '../oneprd/EditQueue';
 import { LiveCanvas } from '../oneprd/LiveCanvas';
+import type { PreviewPayload } from '../oneprd/ProjectPreviewPage';
 import { oneprdEditorText } from '../oneprd/editor-i18n';
 import { oneprdPreviewUrl } from '../oneprd/preview-url';
 import { OneprdShareDialog } from '../oneprd/OneprdShareDialog';
@@ -1684,6 +1685,25 @@ export function FileWorkspace({
   }, []);
   const pendingSaves = useRef(new Map<string, () => Promise<boolean>>());
   const [extraView, setExtraView] = useState<'canvas' | null>(null);
+  const [canvasPrds, setCanvasPrds] = useState<Record<string, PreviewPayload['pages'][number]['prd']>>({});
+  const canvasPrdUrl = extraView === 'canvas'
+    ? workspaceResourceUrl(
+        '/api/projects/' + encodeURIComponent(projectId) + '/oneprd/pages',
+        workspaceContext,
+      )
+    : '';
+  useEffect(() => {
+    if (!canvasPrdUrl) return;
+    const controller = new AbortController();
+    void fetch(canvasPrdUrl, { signal: controller.signal, cache: 'no-store' })
+      .then(response => response.ok ? response.json() as Promise<PreviewPayload> : null)
+      .then(payload => {
+        if (controller.signal.aborted || !payload) return;
+        setCanvasPrds(Object.fromEntries((payload.pages ?? []).map(page => [page.path, page.prd])));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [canvasPrdUrl]);
   useEffect(() => { setExtraView(null); }, [projectId, activeConversationId]);
   const [oneprdDirtyFiles, setOneprdDirtyFiles] = useState<Set<string>>(() => new Set());
   const handleOneprdDirtyChange = useCallback((fileName: string, dirty: boolean) => {
@@ -1739,11 +1759,8 @@ export function FileWorkspace({
     };
   }, [protectedHtmlViewerFileNames.size, settleProtectedManualEdits]);
   async function flushPending() {
-    for (const [path, flush] of pendingSaves.current) {
-      if (!await flush()) {
-        setLauncherToast({ tone: 'error', message: path + ' · ' + oneprdEditorText(locale).saveFailed });
-        return false;
-      }
+    for (const flush of pendingSaves.current.values()) {
+      if (!await flush()) return false;
     }
     return true;
   }
@@ -1996,6 +2013,7 @@ export function FileWorkspace({
   function setPersistedActive(name: string | null) {
     const nextActive = name ?? defaultRootTab;
     if (!extraView && nextActive === activeTab) return;
+    setExtraView(null);
     afterActiveManualEditSettles(() => {
       setExtraView(null);
       if (nextActive === activeTab) return;
@@ -3298,27 +3316,29 @@ export function FileWorkspace({
   useEffect(() => {
     if (activeHtmlViewerFile?.name && window.innerWidth <= 720) onFocusModeChange?.(true);
   }, [activeHtmlViewerFile?.name, onFocusModeChange]);
+  const syncDocumentFocus = useCallback((html: boolean) => {
+    if (!onFocusModeChange) return;
+    onFocusModeChange(html ? window.innerWidth <= 720 : true);
+  }, [onFocusModeChange]);
   const focusModeRef = useRef(focusMode);
   focusModeRef.current = focusMode;
-  const autoFocusKeyRef = useRef(`${projectId}:${activeTab}:${activeFile?.kind ?? ''}`);
+  const autoFocusKeyRef = useRef(`${projectId}:${activeTab}:${activeViewerFile?.kind ?? 'view'}`);
   const autoFocusReadyRef = useRef(false);
   useEffect(() => {
     if (!onFocusModeChange) return;
-    const key = `${projectId}:${activeTab}:${activeFile?.kind ?? ''}`;
-    if (!autoFocusReadyRef.current) {
-      autoFocusReadyRef.current = true;
-      autoFocusKeyRef.current = key;
-      return;
-    }
-    if (autoFocusKeyRef.current === key) return;
+    const key = `${projectId}:${activeTab}:${activeViewerFile?.kind ?? 'view'}`;
+    const first = !autoFocusReadyRef.current;
+    if (!first && autoFocusKeyRef.current === key) return;
+    autoFocusReadyRef.current = true;
     autoFocusKeyRef.current = key;
-    if (isBrowserTabId(activeTab)) return;
-    if (activeFile?.kind === 'html') {
-      if (window.innerWidth > 720) onFocusModeChange(false);
+    const isHtml = activeViewerFile?.kind === 'html';
+    if (isHtml) {
+      if (!first && window.innerWidth > 720) onFocusModeChange(false);
       return;
     }
+    if (first && !activeFile) return;
     if (!focusModeRef.current) onFocusModeChange(true);
-  }, [projectId, activeTab, activeFile?.kind, onFocusModeChange]);
+  }, [projectId, activeTab, activeFile, activeViewerFile?.kind, onFocusModeChange]);
 
   const observedActiveFileRef = useRef<string | null>(null);
   useEffect(() => {
@@ -4639,6 +4659,7 @@ export function FileWorkspace({
           runInFlight={runInFlight}
           pages={files.filter(file => /\.html?$/i.test(file.name)).map(file => ({
             path: file.name, title: file.name.replace(/\.html?$/i, ''), version: file.mtime,
+            prd: canvasPrds[file.name] ?? null,
           }))}
           onClose={() => setExtraView(null)} onOpen={openFile} />}
         {/* Banner moved into DesignFilesPanel for the Design Files tab so
@@ -4725,6 +4746,7 @@ export function FileWorkspace({
             initialPage={liveHtmlViewerFileNames[0]} onSend={onElementEdit}
             onFlow={() => focusWorkspaceTab('__oneprd_flow__')}
             view={projectView.view} files={visibleFiles} dirty={oneprdDirtyFiles} viewerOnly={viewerOnly}
+            onSelectPage={syncDocumentFocus}
             onOpen={(path, view, nodeId) => {
               if (view) setEditRequest({ path, view, nodeId });
               openFile(path);

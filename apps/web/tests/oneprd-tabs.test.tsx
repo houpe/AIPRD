@@ -481,7 +481,7 @@ it('预览承载需求标注，保留设计稿和版本历史入口', async () =
   const labels = Array.from(group.querySelectorAll('button')).map((node) =>
     (node.textContent ?? '').replace('✓', '').trim(),
   );
-  expect(labels).toEqual([expect.stringContaining('预览'), '设计稿', '版本历史']);
+  expect(labels).toEqual([expect.stringContaining('预览'), '设计稿', '版本历史', '分享']);
   expect(screen.queryByRole('tab', { name: '源码' })).toBeNull();
   expect(screen.queryByRole('tab', { name: '代码' })).toBeNull();
 }, 20000);
@@ -541,6 +541,7 @@ it('无标注页面发送给 AI 后退出点选并复用预览文档', async () 
 }, 20000);
 
 it('只有当前一项选中，计数用小圆形数字跟着清单走', async () => {
+  const open = vi.spyOn(window, 'open').mockImplementation(() => null);
   renderViewer();
   const preview = await screen.findByRole('tab', { name: /预览/ });
   expect(preview.getAttribute('aria-selected')).toBe('true');
@@ -566,4 +567,22 @@ it('只有当前一项选中，计数用小圆形数字跟着清单走', async (
   expect(rulesTab.getAttribute('aria-selected')).toBe('false');
   fireEvent.click(rulesTab);
   expect(rulesTab.getAttribute('aria-selected')).toBe('true');
+  expect(open).toHaveBeenCalled();
+  open.mockRestore();
+}, 20000);
+
+it('点击顶部预览在新标签页打开浏览器预览', async () => {
+  const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+  try {
+    renderViewer();
+    fireEvent.click(await screen.findByRole('tab', { name: /预览/ }));
+    expect(open).toHaveBeenCalledWith(
+      expect.stringContaining('?projectId=p1'),
+      '_blank',
+      'noopener,noreferrer',
+    );
+    expect(String(open.mock.calls[0]?.[0])).toContain('page=index.html');
+  } finally {
+    open.mockRestore();
+  }
 }, 20000);

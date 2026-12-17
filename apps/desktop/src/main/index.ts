@@ -60,7 +60,17 @@ import {
 } from "./observability.js";
 import { attachDesktopProcessErrorFilter, markDesktopShutdownInProgress } from "./uncaught-exception.js";
 import {
+  DEFAULT_DESKTOP_UPDATE_MENU_LABELS,
+  deriveDesktopUpdateMenuItem,
+  desktopUpdateMenuItemKey,
+  resolveDesktopUpdateMenuLabelsForLocale,
+  type DesktopUpdateMenuLabels,
+} from "./update-menu.js";
+import {
   createDesktopUpdater,
+  createDesktopUpdaterScheduler,
+  type DesktopUpdater,
+  type DesktopUpdaterScheduler,
 } from "./updater.js";
 import {
   exportDiagnosticsToFile,
@@ -444,14 +454,23 @@ export async function writeAmrEnvironmentProfile(
 
 type DesktopMenuController = {
   dispose(): void;
+  setUpdateLabels(labels: DesktopUpdateMenuLabels): void;
 };
 
 function installDesktopMenu(
   runtime: SidecarRuntimeContext<LegacySidecarRuntimeLayout>,
-  options: Pick<DesktopMainOptions, "discoverDaemonUrl" | "discoverWebUrl" | "amrEndpointBinding">,
+  options: Pick<DesktopMainOptions, "discoverDaemonUrl" | "discoverWebUrl" | "amrEndpointBinding"> & {
+    onOpenUpdateDialog?: () => void;
+    osLocale?: string;
+    updater: DesktopUpdater;
+  },
 ): DesktopMenuController {
   let developMenuVisible = false;
   let lastKnownAmrProfile: AmrEnvironmentProfile = "prod";
+  let updateMenuLabels =
+    resolveDesktopUpdateMenuLabelsForLocale(options.osLocale) ??
+    DEFAULT_DESKTOP_UPDATE_MENU_LABELS;
+  let updateStatus = options.updater.snapshot();
   const developMenuAccelerator = process.platform === "darwin" ? "Command+Option+Shift+D" : "Control+Alt+Shift+D";
 
   const showDevelopMenuError = (message: string, error: unknown): void => {
@@ -528,7 +547,14 @@ function installDesktopMenu(
       console.error("desktop diagnostics export from menu failed", error);
     });
   };
+  let lastUpdateMenuItemKey: string | null = null;
   const rebuild = () => {
+    const updateMenuItem = deriveDesktopUpdateMenuItem({
+      labels: updateMenuLabels,
+      platform: process.platform,
+      status: updateStatus,
+    });
+    lastUpdateMenuItemKey = desktopUpdateMenuItemKey(updateMenuItem);
     const template: MenuItemConstructorOptions[] = [
       ...(process.platform === "darwin"
         ? [
@@ -536,6 +562,14 @@ function installDesktopMenu(
               label: app.name,
               submenu: [
                 { role: "about" as const },
+                ...(updateMenuItem.visible
+                  ? [{
+                      click: options.onOpenUpdateDialog,
+                      enabled: updateMenuItem.enabled,
+                      id: "check-for-updates",
+                      label: updateMenuItem.label,
+                    }]
+                  : []),
                 { type: "separator" as const },
                 { role: "services" as const },
                 { type: "separator" as const },
@@ -643,15 +677,30 @@ function installDesktopMenu(
   };
 
   rebuild();
+  const unsubscribeUpdater = options.updater.subscribe(() => {
+    updateStatus = options.updater.snapshot();
+    const nextKey = desktopUpdateMenuItemKey(deriveDesktopUpdateMenuItem({
+      labels: updateMenuLabels,
+      platform: process.platform,
+      status: updateStatus,
+    }));
+    if (nextKey === lastUpdateMenuItemKey) return;
+    rebuild();
+  });
   const registered = globalShortcut.register(developMenuAccelerator, toggleDevelopMenu);
   if (!registered) {
     console.warn("[open-design desktop] develop menu shortcut unavailable", { accelerator: developMenuAccelerator });
   }
   return {
     dispose() {
+      unsubscribeUpdater();
       if (registered) {
         globalShortcut.unregister(developMenuAccelerator);
       }
+    },
+    setUpdateLabels(labels) {
+      updateMenuLabels = labels;
+      rebuild();
     },
   };
 }
@@ -871,11 +920,13 @@ async function runDesktopMainWithTiming(
 
   let desktop: DesktopRuntime | null = null;
   let disposeMenu: () => void = () => undefined;
+  let updateScheduler: DesktopUpdaterScheduler | null = null;
   let removeDiagnosticsIpc: () => void = () => undefined;
   let removeStartupIpc: () => void = () => undefined;
   let shutdownPromise: Promise<void> | null = null;
   let shutdownComplete = false;
   let shutdownRequestCount = 0;
+  let pendingUpdateDialogRequest = false;
 
   async function snapshotUpdateForStatus(): Promise<{
     update: DesktopUpdateStatusSnapshot;
@@ -943,6 +994,7 @@ async function runDesktopMainWithTiming(
       // are expected from here on, in both this filter and the packaged one.
       markDesktopShutdownInProgress();
       options.onShutdownStarted?.();
+      updateScheduler?.stop("shutdown");
       await updater.recordLifecycle?.({ stage: "shutdown_started", outcome: "started" });
       // Stop the request-producing renderer before retiring its web/daemon
       // targets. Keeping the window alive while packaged sidecars drain leaves
@@ -1046,6 +1098,15 @@ async function runDesktopMainWithTiming(
 
   const menuController = installDesktopMenu(runtime, {
     ...options,
+    osLocale,
+    onOpenUpdateDialog: () => {
+      if (desktop == null) {
+        pendingUpdateDialogRequest = true;
+        return;
+      }
+      desktop.openUpdateDialog({ source: "mac-app-menu" });
+    },
+    updater,
   });
   disposeMenu = menuController.dispose;
 
@@ -1074,6 +1135,7 @@ async function runDesktopMainWithTiming(
       startupTiming.mark("window_revealed");
       markDesktopSessionRunning({ stateFilePath: sessionStatePath });
     },
+    onUpdateMenuLabels: menuController.setUpdateLabels,
     requestQuit: shutdownAndExit,
     onMainWindowReady: () => {
       startupTiming.mark("window_revealed");
@@ -1108,6 +1170,10 @@ async function runDesktopMainWithTiming(
     },
   });
 
+  if (pendingUpdateDialogRequest) {
+    pendingUpdateDialogRequest = false;
+    desktop.openUpdateDialog({ source: "mac-app-menu" });
+  }
   console.info("[open-design desktop] desktop runtime created");
   options.onDesktopReady?.({
     dispatchInviteDeeplink,
@@ -1153,6 +1219,22 @@ async function runDesktopMainWithTiming(
     },
     protocolClientPath: options.inviteProtocolClientPath,
   });
+  const discoverUpdaterAppConfigBaseUrl = resolveDaemonBaseUrl(options);
+  updateScheduler = createDesktopUpdaterScheduler(updater, {
+    backoffInitialMs: updater.config.checkBackoffInitialMs,
+    backoffMaxMs: updater.config.checkBackoffMaxMs,
+    initialDelayMs: updater.config.checkInitialDelayMs,
+    intervalMs: updater.config.checkIntervalMs,
+    startupSilentPayloadUpdate: {
+      isEnabled: async () => {
+        const baseUrl = await discoverUpdaterAppConfigBaseUrl();
+        const config = await readAppConfigFromDaemon(baseUrl);
+        return config.allowSilentUpdates === true;
+      },
+      requestQuit: shutdownAndExit,
+    },
+  });
+  if (updater.shouldAutoCheck()) updateScheduler.start();
   app.on("before-quit", (event) => {
     if (shutdownComplete) return;
     event.preventDefault();

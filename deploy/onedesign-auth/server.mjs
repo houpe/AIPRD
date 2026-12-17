@@ -76,7 +76,7 @@ function handleStart(req, res, url) {
   authUrl.searchParams.set('redirect_uri', `${PUBLIC_URL}/auth/dingtalk/callback`);
   authUrl.searchParams.set('response_type', 'code');
   authUrl.searchParams.set('client_id', CLIENT_ID);
-  authUrl.searchParams.set('scope', 'openid');
+  authUrl.searchParams.set('scope', 'openid Contact.User.Read');
   authUrl.searchParams.set('state', sid);
   authUrl.searchParams.set('prompt', 'consent');
   res.writeHead(302, { location: authUrl.toString() });

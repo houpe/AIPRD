@@ -95,6 +95,7 @@ export {
   pickAndImportHostProject,
   pickAndReplaceHostProjectWorkingDir,
   pickHostWorkingDir,
+  restoreHostWorkingDir,
   HOST_PICK_WORKING_DIR_UNSUPPORTED_REASON,
   isHostPickWorkingDirUnsupported,
   printHostPdf,

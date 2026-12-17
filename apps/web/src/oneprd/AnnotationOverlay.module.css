@@ -43,6 +43,11 @@
   box-shadow: 0 0 0 4px #fff;
 }
 
+/* 文档要素编号角标：与正文里的编号胶囊同色（蓝）。 */
+.docBadge {
+  background: var(--blue, #2f6feb);
+}
+
 .notices {
   position: absolute;
   left: 10px;

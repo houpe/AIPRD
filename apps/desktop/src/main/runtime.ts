@@ -787,6 +787,44 @@ export async function mintHomeWorkingDirToken(
   return { baseDir, ok: true, token: mint(deps.desktopAuthSecret, baseDir) };
 }
 
+export async function restoreHomeWorkingDir(deps: {
+  apiBaseUrl: string;
+  desktopAuthSecret: Buffer;
+  fetchImpl?: typeof globalThis.fetch;
+  mintToken?: (secret: Buffer, baseDir: string) => string;
+  registerDesktopAuth?: () => Promise<boolean>;
+}): Promise<MintHomeWorkingDirTokenResult | { canceled: true; ok: false }> {
+  const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
+  const url = `${deps.apiBaseUrl.replace(/\/+$/, "")}/api/recent-dirs`;
+  try {
+    const response = await fetchImpl(url);
+    if (!response.ok) return { ok: false, reason: `daemon returned HTTP ${response.status}` };
+    const body = await response.json() as { dirs?: unknown };
+    const dirs = Array.isArray(body?.dirs)
+      ? body.dirs.filter((dir): dir is string => typeof dir === "string" && dir.trim().length > 0)
+      : [];
+    for (const candidate of dirs.slice(0, 5)) {
+      const baseDir = candidate.trim();
+      if (!isAbsolute(baseDir)) continue;
+      try {
+        const info = await stat(baseDir);
+        if (!info.isDirectory()) continue;
+      } catch {
+        continue;
+      }
+      return await mintHomeWorkingDirToken({
+        baseDir,
+        desktopAuthSecret: deps.desktopAuthSecret,
+        mintToken: deps.mintToken,
+        registerDesktopAuth: deps.registerDesktopAuth,
+      });
+    }
+    return { canceled: true, ok: false };
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 const MAC_WINDOW_CHROME =
   process.platform === "darwin"
     ? ({
@@ -2034,6 +2072,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions): Prom
   ipcMain.removeHandler("dialog:pick-and-import");
   ipcMain.removeHandler("dialog:pick-and-replace-working-dir");
   ipcMain.removeHandler("dialog:pick-working-dir");
+  ipcMain.removeHandler("dialog:restore-working-dir");
   ipcMain.removeHandler("shell:open-external");
   ipcMain.removeHandler("shell:open-path");
   ipcMain.removeHandler("browser:clear-data");
@@ -2167,6 +2206,20 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions): Prom
     }
     return await mintHomeWorkingDirToken({
       baseDir: result.filePaths[0],
+      desktopAuthSecret: options.desktopAuthSecret,
+      registerDesktopAuth: options.registerDesktopAuthWithDaemon,
+    });
+  });
+  ipcMain.handle("dialog:restore-working-dir", async () => {
+    if (options.desktopAuthSecret == null) {
+      return { ok: false, reason: "desktop auth secret not registered" };
+    }
+    const apiBaseUrl =
+      (options.discoverDaemonUrl ? await options.discoverDaemonUrl() : null) ??
+      (await options.discoverUrl());
+    if (!apiBaseUrl) return { ok: false, reason: "daemon API URL not available" };
+    return await restoreHomeWorkingDir({
+      apiBaseUrl,
       desktopAuthSecret: options.desktopAuthSecret,
       registerDesktopAuth: options.registerDesktopAuthWithDaemon,
     });

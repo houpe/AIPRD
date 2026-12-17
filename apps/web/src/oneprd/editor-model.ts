@@ -49,7 +49,7 @@ export function ruleVisibility(rule: StudioRule, rects: OneprdRect[] | null): Ru
  * size 是舞台尺寸，宿主没测出时传 Infinity，等价于不设边界。
  */
 export function badgeLayout(
-  rules: readonly StudioRule[],
+  rules: readonly Pick<StudioRule, 'id' | 'number' | 'anchor'>[],
   rects: OneprdRect[] | null,
   size: { width: number; height: number } = { width: Infinity, height: Infinity },
 ): RuleBadge[] {

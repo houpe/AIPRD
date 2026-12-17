@@ -59,7 +59,11 @@ function file(name: string): ProjectFile {
   };
 }
 
-function renderWorkspace(tabsState: OpenTabsState, onTabs = vi.fn()) {
+function renderWorkspace(
+  tabsState: OpenTabsState,
+  onTabs = vi.fn(),
+  overrides: Partial<React.ComponentProps<typeof FileWorkspace>> = {},
+) {
   const props: React.ComponentProps<typeof FileWorkspace> = {
     projectId: 'project-1',
     projectKind: 'prototype',
@@ -69,6 +73,7 @@ function renderWorkspace(tabsState: OpenTabsState, onTabs = vi.fn()) {
     isDeck: false,
     tabsState,
     onTabsStateChange: onTabs,
+    ...overrides,
   };
   render(<FileWorkspace {...props} />);
   return onTabs;
@@ -124,6 +129,26 @@ describe('FileWorkspace onePRD 草稿退出保护', () => {
     }
   });
 
+  it('文档目录在 HTML 页面与基础信息之间切换时同步聊天栏状态', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/pages')) return Response.json({ pages: [] });
+      if (url.includes('oneprd-project.json')) {
+        return Response.json({ html: '<h1>基础信息</h1><p>项目背景</p>' });
+      }
+      return new Response(null, { status: 404 });
+    }));
+    vi.mocked(fetchProjectFileText).mockResolvedValue('<button>提交</button>');
+    const onFocus = vi.fn();
+    renderWorkspace(single('index.html'), vi.fn(), { onFocusModeChange: onFocus });
+    fireEvent.click(await screen.findByRole('tab', { name: /文档目录|PRD/ }));
+    const nav = await screen.findByRole('navigation');
+    const page = await within(nav).findByRole('button', { name: 'index' });
+    fireEvent.click(page);
+    await waitFor(() => expect(onFocus).toHaveBeenLastCalledWith(false));
+    fireEvent.click(within(nav).getByRole('button', { name: /基础信息|Basics/ }));
+    await waitFor(() => expect(onFocus).toHaveBeenLastCalledWith(true));
+  });
+
   it('基础信息切到项目目录前自动保存正文', async () => {
     const confirm = vi.fn(() => false);
     vi.stubGlobal('confirm', confirm);
@@ -150,13 +175,13 @@ describe('FileWorkspace onePRD 草稿退出保护', () => {
     expect(saved.html).toContain('待保存内容');
   });
 
-  it('关闭标签时保存失败保留标签并显示文件名', async () => {
+  it('关闭标签时保存失败保留标签且不弹保存 toast', async () => {
     write.mockResolvedValueOnce(false);
     const onTabs = renderWorkspace(single('index.html'));
     fireEvent.click(await screen.findByTestId('dirty-index.html'));
     onTabs.mockClear();
     fireEvent.click(within(screen.getByRole('tab', { name: /index\.html/ })).getByRole('button'));
-    expect((await screen.findByRole('alert')).textContent).toContain('index.html');
+    await waitFor(() => expect(document.querySelector('.od-toast')).toBeNull());
     expect(onTabs).not.toHaveBeenCalled();
   });
 

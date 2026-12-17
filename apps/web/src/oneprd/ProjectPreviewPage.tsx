@@ -394,6 +394,10 @@ export function ProjectPreviewPage() {
     () => payload?.pages.find((page) => page.path === selectedPath) ?? null,
     [payload, selectedPath],
   );
+  const pageArticle = useMemo(
+    () => selected ? (linkedDocs ?? []).find(article => article.page === selected.path) ?? null : null,
+    [linkedDocs, selected],
+  );
 
   const flowPaths = useMemo(() => new Set(payload?.pages.filter(page =>
     !isSketchPage(page) && (page.prd?.nodes.length || page.prd?.edges.length || /(?:vertex|edge)="1"/.test(page.prd?.drawio ?? '')),
@@ -580,7 +584,7 @@ export function ProjectPreviewPage() {
         </section>
       ) : null}
       {design || flow || (showPage && isSketch) ? null : (
-      <main className={`pv-main${projectDoc || docArticle ? ' pv-main--project' : ''}`} key={docArticle ? 'linked-doc:' + docIndex : projectDoc ? 'project-doc' : 'doc:' + selectedPath}>
+      <main className={`pv-main${projectDoc || docArticle || pageArticle ? ' pv-main--project' : ''}`} key={docArticle ? 'linked-doc:' + docIndex : projectDoc ? 'project-doc' : 'doc:' + selectedPath}>
         {docArticle ? (
           <article className="pv-article">
             <header className="pv-article__head">
@@ -618,11 +622,18 @@ export function ProjectPreviewPage() {
                 setFocus({ id });
                 document.querySelector('.pv-shell .oneprd-prototype')?.scrollIntoView?.({ block: 'nearest' });
               }} />
-            ) : (
+            ) : null}
+            {pageArticle ? (
+              <section className="pv-section pv-page-notes" aria-label="页面功能说明">
+                <h3 className="pv-section__title">页面功能说明</h3>
+                <BasicDoc projectId={projectId} draft={{ html: pageArticle.html }} editable={false} preview />
+              </section>
+            ) : null}
+            {!prd && !pageArticle ? (
               <p className="pv-empty">
                 这个页面还没有保存的 PRD 信息，在项目中打开页面并保存需求后会显示在这里。
               </p>
-            )}
+            ) : null}
           </article>
         ) : (
           <p className="pv-empty">这个项目还没有可预览的页面或白板。</p>

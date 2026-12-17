@@ -155,6 +155,23 @@ export async function pickHostWorkingDir(
   }
 }
 
+// Restores the most recently selected working directory through the trusted
+// desktop host. The renderer never supplies the path or mints its own token.
+export async function restoreHostWorkingDir(
+  scope: OpenDesignHostGlobalScope = globalThis,
+): Promise<OpenDesignHostPickWorkingDirResult> {
+  const host = getOpenDesignHost(scope);
+  if (host == null) return unavailable("OpenDesign host is not available");
+  if (typeof host.project.restoreWorkingDir !== "function") {
+    return unavailable(HOST_PICK_WORKING_DIR_UNSUPPORTED_REASON);
+  }
+  try {
+    return await host.project.restoreWorkingDir();
+  } catch (error) {
+    return unavailable(error instanceof Error ? error.message : String(error));
+  }
+}
+
 /** Print HTML to PDF through the host. */
 export async function printHostPdf(
   html: string,

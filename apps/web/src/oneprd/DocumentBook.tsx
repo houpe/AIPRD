@@ -9,7 +9,7 @@ type Page = { path: string; title: string; prd?: ProjectPrd | null };
 type Choice = { kind: 'basic' } | { kind: 'page'; page: string; orphan?: boolean };
 
 export function DocumentBook({ projectId, pages, viewerOnly, children, revision, flushPending, reload,
-  projectName, onBack, onReload, onSend }: {
+  projectName, onBack, onReload, onSend, onSelectPage }: {
   reload?: number;
   onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
   flushPending?: () => Promise<boolean>;
@@ -20,6 +20,7 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
   projectName?: string;
   onBack?: () => void;
   onReload?: () => void;
+  onSelectPage?: (html: boolean) => void;
   children: (path: string, locate: (target: Target) => void, openNav?: () => void) => ReactNode;
 }) {
   const { locale } = useI18n();
@@ -32,10 +33,15 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
   const orphans = (linked.articles ?? []).filter(item => !linkedPaths.has(item.page));
   const activeBasic = choice.kind === 'basic';
 
+  function updateChoice(next: Choice) {
+    setChoice(next);
+    onSelectPage?.(next.kind === 'page' && /\.html?$/iu.test(next.page));
+  }
+
   async function choose(next: Choice) {
     if (linked.articles !== undefined && !await linked.flush()) return;
     if (!linked.loading && flushPending && !await flushPending()) return;
-    setChoice(next);
+    updateChoice(next);
   }
 
   function locate(target: Target) {
@@ -60,7 +66,7 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
     ? linked.articles?.find(item => item.page === choice.page) : undefined;
   const orphan = choice.kind === 'page' && (!!choice.orphan || (!selected && !!selectedArticle));
   const chosen = choice.kind === 'page' && (selected || selectedArticle)
-    ? { path: choice.page, title: selected?.title || selectedArticle?.title || choice.page }
+    ? { path: choice.page, title: selected?.title || selectedArticle?.title || choice.page, prd: selected?.prd ?? null }
     : null;
   const directory = zh ? '文档目录' : 'Documents';
   const openNav = nav ? undefined : () => setNav(true);
@@ -127,8 +133,8 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
         onOpenNav={openNav}
         onSwitchPage={next => { if (next !== chosen.path) void choose({ kind: 'page', page: next }); }}
         onSend={onSend}
-        onRelink={page => setChoice({ kind: 'page', page })}
-        onRemoved={() => setChoice({ kind: 'basic' })}
+        onRelink={page => updateChoice({ kind: 'page', page })}
+        onRemoved={() => updateChoice({ kind: 'basic' })}
       >{chosen ? children(chosen.path, locate) : null}</LinkedDoc> : null}
       {choice.kind === 'page' && !linked.loading && !chosen ? <p>{zh ? '页面已移除' : 'Page removed'}</p> : null}
     </div>

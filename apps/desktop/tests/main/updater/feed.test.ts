@@ -64,5 +64,12 @@ describe("desktop updater feed", () => {
     expect(compareVersions("1.0.0-prerelease.10", "1.0.0-prerelease.2")).toBe(1);
     expect(compareVersions("1.0.0", "1.0.0-beta.9")).toBe(1);
     expect(compareVersions("1.0.0-beta.1", "1.0.0")).toBe(-1);
+    expect(compareVersions("0.27.7-onedesign.6", "0.27.7-onedesign.5")).toBe(1);
+    expect(compareVersions("0.27.7-onedesign.5", "0.27.7-onedesign.6")).toBe(-1);
+    expect(compareVersions("0.27.7-onedesign.10", "0.27.7-onedesign.9")).toBe(1);
+    expect(compareVersions("0.27.7", "0.27.7-onedesign.5")).toBe(-1);
+    expect(compareVersions("0.27.7-onedesign.5", "0.27.7")).toBe(1);
+    expect(compareVersions("0.28.0", "0.27.7-onedesign.5")).toBe(1);
+    expect(compareVersions("0.27.6", "0.27.7-onedesign.5")).toBe(-1);
   });
 });

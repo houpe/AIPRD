@@ -591,4 +591,25 @@ describe('UpdaterPopup', () => {
     expect(await screen.findByTestId('entry-nav-updater')).toBeTruthy();
     expect(screen.queryByTestId('updater-popup')).toBeNull();
   });
+
+  it('labels oneDesign builds with their update channel', async () => {
+    restoreHost = installMockOpenDesignHost({
+      host: {
+        updater: {
+          status: vi.fn(async () => downloadedStatus({
+            availableVersion: '0.27.7-onedesign.6',
+            channel: 'onedesign',
+            currentVersion: '0.27.7-onedesign.5',
+          })),
+        },
+      },
+    });
+
+    render(<UpdaterPopup />);
+
+    fireEvent.click(await screen.findByTestId('entry-nav-updater'));
+
+    expect(await screen.findByText('oneDesign channel')).toBeTruthy();
+    expect(screen.getByText('oneDesign 0.27.7-onedesign.6 is ready. oneDesign will close and open the installer.')).toBeTruthy();
+  });
 });

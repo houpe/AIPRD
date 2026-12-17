@@ -29,6 +29,7 @@ interface Props {
   projectId: string;
   projectName?: string;
   onBack?: () => void;
+  onSelectPage?: (html: boolean) => void;
   view: View;
   files: PageFile[];
   dirty: Set<string>;
@@ -36,7 +37,7 @@ interface Props {
   onOpen: (path: string, view?: View, nodeId?: string) => void;
 }
 
-export function ProjectRequirements({ projectId, projectName, onBack, view, files, dirty, viewerOnly, onOpen, onFlow, onSend, initialPage, refreshKey, flushPending }: Props) {
+export function ProjectRequirements({ projectId, projectName, onBack, onSelectPage, view, files, dirty, viewerOnly, onOpen, onFlow, onSend, initialPage, refreshKey, flushPending }: Props) {
   const { locale, t } = useI18n();
   const text = oneprdEditorText(locale);
   const copy = workflowText(locale);
@@ -139,9 +140,9 @@ export function ProjectRequirements({ projectId, projectName, onBack, view, file
       </div>}
       {payload && !docs.length && (overview || !current) && view === 'flow' && <div className="oneprd-empty"><p>{copy.projectEmpty}</p><p>{text.emptyHint}</p></div>}
       {view === 'doc' && <DocumentBook projectId={projectId} pages={entries}
-        flushPending={flushPending} onSend={onSend} reload={revision}
+        flushPending={flushPending} onSend={onSend} reload={revision + (refreshKey ?? 0)}
         viewerOnly={viewerOnly} revision={revision + (refreshKey ?? 0)}
-        projectName={projectName} onBack={onBack} onReload={reload}>
+        projectName={projectName} onBack={onBack} onReload={reload} onSelectPage={onSelectPage}>
         {(path, locate, openNav) => {
           if (!path) {
             const status = editable ? project.saving ? text.saving : project.dirty ? text.dirty : '' : '';

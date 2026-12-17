@@ -24,7 +24,7 @@ const payload: PreviewPayload = {
         background: '背景内容',
         goal: '目标内容',
         ideal: '理想态内容',
-        testCases: '测试集内容',
+        testCases: '[r1] 测试集内容',
         risks: '风险内容',
         rules: [
           {
@@ -219,14 +219,16 @@ it('页面功能说明的表格增删行列后可保存并在只读模式回放'
   await openPage('第一页');
   fireEvent.click(await screen.findByLabelText('插入表格'));
   fireEvent.click(screen.getByLabelText('3 行 4 列'));
+  const dataTable = () => [...screen.getByLabelText('文档正文').querySelectorAll<HTMLTableElement>('table')]
+    .find(table => table.rows[0]?.cells[0]?.textContent?.trim() !== '页面目标')!;
   fireEvent.click(await screen.findByText('下方插行'));
   fireEvent.click(screen.getByText('右侧插列'));
-  expect(screen.getAllByRole('row')).toHaveLength(4);
-  expect(screen.getAllByRole('columnheader')).toHaveLength(5);
+  expect(dataTable().rows).toHaveLength(4);
+  expect(dataTable().rows[0]?.cells).toHaveLength(5);
   fireEvent.click(screen.getByText('删除行'));
   fireEvent.click(screen.getByText('删除列'));
-  expect(screen.getAllByRole('row')).toHaveLength(3);
-  const cell = screen.getAllByRole('cell')[0]!;
+  expect(dataTable().rows).toHaveLength(3);
+  const cell = dataTable().querySelector('td')!;
   cell.querySelector('p')!.textContent = '司机';
   fireEvent.input(cell);
   await waitFor(() => expect(content).toContain('司机'), { timeout: 3000 });
@@ -234,8 +236,8 @@ it('页面功能说明的表格增删行列后可保存并在只读模式回放'
   render(book(true));
   await openPage('第一页');
   expect(await screen.findByText('司机')).toBeTruthy();
-  expect(screen.getAllByRole('row')).toHaveLength(3);
-  expect(screen.getAllByRole('row')[0]!.children).toHaveLength(4);
+  expect(dataTable().rows).toHaveLength(3);
+  expect(dataTable().rows[0]!.cells).toHaveLength(4);
   expect(screen.getByLabelText('文档正文')).toHaveAttribute('contenteditable', 'false');
   expect(screen.queryByLabelText('插入表格')).toBeNull();
 });
@@ -256,7 +258,7 @@ it('页面功能说明从审阅列表采纳和拒绝建议，保留邻近文字�
   fireEvent.click(screen.getByText('审阅列表'));
   fireEvent.click(screen.getByText('建议 · 退出'));
   fireEvent.click(screen.getByText('拒绝'));
-  expect(editor.textContent).toBe('第一页请交付后确认');
+  expect(editor.querySelector('td')?.textContent).toBe('请交付后确认');
   expect(editor.querySelector('[data-suggestion]')).toBeNull();
   expect(screen.getByLabelText('文末脚注')).toHaveTextContent('请核对订单');
   expect(screen.queryByLabelText('文档模式')).toBeNull();
@@ -303,6 +305,11 @@ it('画布2 缩放后点选元素发送到本会话，整页提问只带文件',
   await waitFor(() => expect(screen.queryByLabelText('修改意见')).toBeNull());
   expect(send.mock.calls[0]![0]).toContain('first.html');
   expect(send.mock.calls[0]![0]).toContain(data.html);
+  expect(send.mock.calls[0]![0]).toContain('背景内容');
+  expect(send.mock.calls[0]![0]).toContain('规则1「提交申请」');
+  expect(send.mock.calls[0]![0]).toContain('验收：进入待审批');
+  expect(send.mock.calls[0]![0]).toContain('→ 填写申请');
+  expect(send.mock.calls[0]![0]).toContain('测试集 · [r1] 测试集内容');
   fireEvent.change(screen.getByLabelText('定位画板'), { target: { value: 'preview/second.html' } });
   fireEvent.click(screen.getByRole('button', { name: '问 Agent' }));
   const question = screen.getByLabelText('修改意见');
@@ -311,6 +318,18 @@ it('画布2 缩放后点选元素发送到本会话，整页提问只带文件',
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
   expect(send.mock.calls[1]![0]).toContain('preview/second.html');
   expect(send.mock.calls[1]![0]).not.toContain(data.html);
+});
+
+it('画布自动跟随原型选择桌面模式，手动切换后保持选择', async () => {
+  const view = render(<I18nProvider initial="zh-CN"><LiveCanvas projectId="make" pages={payload.pages} query="" onOpen={vi.fn()} /></I18nProvider>);
+  const desktop = await screen.findByRole('button', { name: '桌面' });
+  const mobile = screen.getByRole('button', { name: '手机' });
+  await waitFor(() => expect(desktop.getAttribute('aria-pressed')).toBe('true'));
+
+  fireEvent.click(mobile);
+  expect(mobile.getAttribute('aria-pressed')).toBe('true');
+  view.rerender(<I18nProvider initial="zh-CN"><LiveCanvas projectId="make" pages={payload.pages.map(page => ({ ...page, version: 9 }))} query="" onOpen={vi.fn()} /></I18nProvider>);
+  await waitFor(() => expect(mobile.getAttribute('aria-pressed')).toBe('true'));
 });
 
 afterEach(() => {

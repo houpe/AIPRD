@@ -76,6 +76,13 @@ function channelMetadata(channel: FixtureChannel, version: string): Record<strin
       stableVersion: countedVersion.baseVersion,
     };
   }
+  if (channel === "onedesign") {
+    return {
+      baseVersion: countedVersion.baseVersion,
+      releaseNumber: countedVersion.number,
+      releaseVersion: version,
+    };
+  }
   return {
     baseVersion: countedVersion.baseVersion,
     previewNumber: countedVersion.number,
@@ -2981,6 +2988,104 @@ describe("desktop updater", () => {
       const checked = await updater.checkForUpdates();
       expect(checked.state).toBe(DESKTOP_UPDATE_STATES.NOT_AVAILABLE);
       expect(checked.downloadPath).toBeUndefined();
+    } finally {
+      await fixture.close();
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("prompts for a newer oneDesign release and ignores a plain stable base build", async () => {
+    const root = makeRoot();
+    const fixture = await createUpdaterFixture({ channel: "onedesign", version: "0.27.7-onedesign.6" });
+    try {
+      const updater = createDesktopUpdater({
+        arch: "arm64",
+        downloadRoot: root,
+        env: {
+          ...updaterEnv(fixture.metadataUrl),
+          [DESKTOP_UPDATE_ENV.CURRENT_VERSION]: "0.27.7-onedesign.5",
+        },
+        source: SIDECAR_SOURCES.TOOLS_PACK,
+      });
+
+      const checked = await updater.checkForUpdates();
+      expect(checked.channel).toBe("onedesign");
+      expect(checked.error).toBeUndefined();
+      expect(checked.state).toBe(DESKTOP_UPDATE_STATES.DOWNLOADED);
+      expect(checked.availableVersion).toBe("0.27.7-onedesign.6");
+    } finally {
+      await fixture.close();
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("does not treat a plain stable base build as newer than oneDesign serial", async () => {
+    const root = makeRoot();
+    const fixture = await createUpdaterFixture({ version: "0.27.7" });
+    try {
+      const updater = createDesktopUpdater({
+        arch: "arm64",
+        downloadRoot: root,
+        env: {
+          ...updaterEnv(fixture.metadataUrl),
+          [DESKTOP_UPDATE_ENV.CURRENT_VERSION]: "0.27.7-onedesign.5",
+          [DESKTOP_UPDATE_ENV.CHANNEL]: "stable",
+        },
+        source: SIDECAR_SOURCES.TOOLS_PACK,
+      });
+
+      const checked = await updater.checkForUpdates();
+      expect(checked.channel).toBe(DESKTOP_UPDATE_CHANNELS.STABLE);
+      expect(checked.error).toBeUndefined();
+      expect(checked.state).toBe(DESKTOP_UPDATE_STATES.NOT_AVAILABLE);
+    } finally {
+      await fixture.close();
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("accepts legacy stable metadata for oneDesign builds", async () => {
+    const root = makeRoot();
+    const fixture = await createUpdaterFixture({ version: "0.27.7" });
+    try {
+      const updater = createDesktopUpdater({
+        arch: "arm64",
+        downloadRoot: root,
+        env: {
+          ...updaterEnv(fixture.metadataUrl),
+          [DESKTOP_UPDATE_ENV.CURRENT_VERSION]: "0.27.7-onedesign.5",
+        },
+        source: SIDECAR_SOURCES.TOOLS_PACK,
+      });
+
+      const checked = await updater.checkForUpdates();
+      expect(checked.channel).toBe("onedesign");
+      expect(checked.error).toBeUndefined();
+      expect(checked.state).toBe(DESKTOP_UPDATE_STATES.NOT_AVAILABLE);
+    } finally {
+      await fixture.close();
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("keeps oneDesign metadata isolated from stable builds", async () => {
+    const root = makeRoot();
+    const fixture = await createUpdaterFixture({ channel: "onedesign", version: "0.27.7-onedesign.6" });
+    try {
+      const updater = createDesktopUpdater({
+        arch: "arm64",
+        downloadRoot: root,
+        env: {
+          ...updaterEnv(fixture.metadataUrl),
+          [DESKTOP_UPDATE_ENV.CHANNEL]: "stable",
+          [DESKTOP_UPDATE_ENV.CURRENT_VERSION]: "0.27.7",
+        },
+        source: SIDECAR_SOURCES.TOOLS_PACK,
+      });
+
+      const checked = await updater.checkForUpdates();
+      expect(checked.error?.code).toBe("metadata-channel-mismatch");
+      expect(checked.state).toBe(DESKTOP_UPDATE_STATES.ERROR);
     } finally {
       await fixture.close();
       rmSync(root, { force: true, recursive: true });

@@ -1,6 +1,6 @@
 import { MousePointer2, PanelRight, X } from 'lucide-react';
 import type { Editor } from '@tiptap/core';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useProjectCollabContext } from '../collab/collab-context';
 import { Icon } from '../components/Icon';
 import { useI18n } from '../i18n';
@@ -9,6 +9,7 @@ import { cleanDoc } from './docContent';
 import { DocFootnotes, articleTitle, readFootnotes, useDocEditor } from './DocEditor';
 import { DocToolbar } from './DocToolbar';
 import { oneprdEditorText } from './editor-i18n';
+import { buildDocPolishPrompt } from './flow-model';
 import { PrototypePane, type Target } from './PrototypePane';
 import { useAutosave } from './useAutosave';
 import './LinkedDoc.css';
@@ -42,33 +43,246 @@ function pageTemplate(title: string) {
 }
 
 function templateTable(editor: Editor) {
-  let found: { pos: number; size: number } | undefined;
+  let found: { pos: number; size: number; cols: number } | undefined;
   editor.state.doc.descendants((node, pos) => {
     if (found || node.type.name !== 'table' || !node.firstChild) return;
     const labels: string[] = [];
     node.firstChild.forEach(cell => labels.push(cell.textContent.trim()));
     if (labels.length === templateSections.length
       && labels.every((label, index) => label === templateSections[index])) {
-      found = { pos, size: node.nodeSize };
+      found = { pos, size: node.nodeSize, cols: labels.length };
+      return false;
     }
   });
   return found;
 }
 
-function insertControl(editor: Editor, page: string, item: { anchor: string; label: string }) {
-  const table = templateTable(editor);
+function firstTable(editor: Editor) {
+  let found: { pos: number; size: number; cols: number } | undefined;
+  editor.state.doc.descendants((node, pos) => {
+    if (found || node.type.name !== 'table' || !node.firstChild) return;
+    const cols = node.firstChild.childCount;
+    found = { pos, size: node.nodeSize, cols };
+    return false;
+  });
+  return found;
+}
+
+function templateTableDom(root: ParentNode) {
+  return [...root.querySelectorAll('table')].find(table => {
+    const cells = [...(table.rows[0]?.cells ?? [])];
+    return cells.length === templateSections.length
+      && cells.every((cell, index) => cell.textContent?.trim() === templateSections[index]);
+  });
+}
+
+function numberDomControls(root: ParentNode) {
+  let changed = false;
+  let max = 0;
+  const used = new Set<number>();
+  for (const button of root.querySelectorAll<HTMLButtonElement>('button[data-page][data-anchor]')) {
+    let number = Number(button.dataset.number ?? '');
+    if (!Number.isInteger(number) || number <= 0 || used.has(number)) {
+      number = ++max;
+      button.dataset.number = String(number);
+      changed = true;
+    } else {
+      used.add(number);
+      max = Math.max(max, number);
+    }
+  }
+  return changed;
+}
+
+function blockContent(node: ChildNode): HTMLElement | null {
+  if (node.nodeType === Node.ELEMENT_NODE) return node as HTMLElement;
+  const text = node.textContent?.trim();
+  if (!text) return null;
+  const paragraph = document.createElement('p');
+  paragraph.textContent = text;
+  return paragraph;
+}
+
+function setCellHtml(cell: HTMLTableCellElement, html: string) {
+  const holder = document.createElement('div');
+  holder.innerHTML = html;
+  if (holder.children.length) cell.append(...holder.childNodes);
+  else if (html.trim()) {
+    const paragraph = document.createElement('p');
+    paragraph.textContent = html.trim();
+    cell.append(paragraph);
+  } else {
+    cell.append(document.createElement('p'));
+  }
+}
+
+function fillControlCell(cell: HTMLTableCellElement, control: HTMLButtonElement, extra: string) {
+  const paragraph = document.createElement('p');
+  paragraph.append(control);
+  if (extra.trim()) {
+    const holder = document.createElement('div');
+    holder.innerHTML = extra;
+    for (const line of [...holder.children].map(node => node.textContent?.trim()).filter(Boolean) as string[]) {
+      paragraph.append(document.createElement('br'), line);
+    }
+  }
+  cell.append(paragraph);
+}
+
+/** 老版章节式功能说明迁移成固定六列表格；已是新格式时保持原样，只补控件编号。 */
+export function migrateLegacyHtml(raw: string, fallbackTitle = '页面目标'): { html: string; migrated: boolean } {
+  const root = document.createElement('div');
+  root.innerHTML = cleanDoc(raw);
+  const existing = templateTableDom(root);
+  if (existing) {
+    const changed = numberDomControls(root);
+    return { html: changed ? cleanDoc(root.innerHTML) : cleanDoc(raw), migrated: false };
+  }
+  // 已有表格但表头被改动时保持原样，避免把整张表当成老版章节内容再套一层表格。
+  if (root.querySelector('table')) {
+    const changed = numberDomControls(root);
+    return { html: changed ? cleanDoc(root.innerHTML) : cleanDoc(raw), migrated: false };
+  }
+  numberDomControls(root);
+  const heading = root.querySelector('h1');
+  const headingHtml = heading?.outerHTML ?? '';
+  const title = heading?.textContent?.trim() || fallbackTitle;
+  heading?.remove();
+  const rows: { control?: HTMLButtonElement; cells: string[] }[] = [];
+  const pending = templateSections.map(() => '');
+  let lastRow: { control?: HTMLButtonElement; cells: string[] } | undefined;
+  let section = 0;
+  for (const child of [...root.childNodes]) {
+    const block = blockContent(child);
+    if (!block) continue;
+    const marker = templateSections.findIndex(label => (block.textContent ?? '').includes(label));
+    if (marker >= 0) section = marker;
+    const controls = [...block.querySelectorAll<HTMLButtonElement>('button[data-page][data-anchor]')];
+    if (!controls.length) {
+      if (lastRow) lastRow.cells[section] += block.outerHTML;
+      else pending[section] += block.outerHTML;
+      continue;
+    }
+    const clone = block.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll('button[data-page][data-anchor]').forEach(button => button.remove());
+    const residual = clone.textContent?.trim() || clone.querySelector('img,video') ? clone.outerHTML : '';
+    controls.forEach((control, index) => {
+      const row = { control, cells: templateSections.map(() => '') };
+      if (index === 0) {
+        templateSections.forEach((_, cell) => {
+          row.cells[cell] = (row.cells[cell] ?? '') + (pending[cell] ?? '');
+          pending[cell] = '';
+        });
+        if (residual) row.cells[section] += residual;
+      }
+      rows.push(row);
+      lastRow = row;
+    });
+  }
+  const result = document.createElement('div');
+  if (headingHtml) result.insertAdjacentHTML('beforeend', headingHtml);
+  else {
+    const titleNode = document.createElement('h1');
+    titleNode.textContent = title;
+    result.append(titleNode);
+  }
+  const table = document.createElement('table');
+  const head = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  for (const label of templateSections) {
+    const cell = document.createElement('th');
+    const paragraph = document.createElement('p');
+    paragraph.textContent = label;
+    cell.append(paragraph);
+    headRow.append(cell);
+  }
+  head.append(headRow);
+  table.append(head);
+  const body = document.createElement('tbody');
+  if (!rows.length) {
+    rows.push({ cells: pending });
+  }
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    row.cells.forEach((html, index) => {
+      const cell = document.createElement('td');
+      if (index === 0) {
+        if (row.control) fillControlCell(cell, row.control, html);
+        else setCellHtml(cell, html);
+      } else {
+        setCellHtml(cell, html);
+      }
+      tr.append(cell);
+    });
+    body.append(tr);
+  }
+  table.append(body);
+  result.append(table);
+  return { html: cleanDoc(result.innerHTML), migrated: true };
+}
+
+export function nextControlNumber(editor: Editor): number {
+  let max = 0;
+  editor.state.doc.descendants(node => {
+    if (node.type.name !== 'control') return;
+    const n = Number(String(node.attrs['data-number'] ?? ''));
+    if (Number.isInteger(n) && n > max) max = n;
+  });
+  return max + 1;
+}
+
+// 控件编号永远按正文顺序从 1 重排：删掉中间一个后不留空号，老文档也顺带补上。
+export function normalizeControlNumbers(editor: Editor): void {
+  const updates: { pos: number; number: number }[] = [];
+  let count = 0;
+  editor.state.doc.descendants((node, pos) => {
+    if (node.type.name !== 'control') return;
+    count += 1;
+    if (String(node.attrs['data-number'] ?? '') !== String(count)) updates.push({ pos, number: count });
+  });
+  if (!updates.length) return;
+  const tr = editor.state.tr;
+  for (const { pos, number } of updates) tr.setNodeAttribute(pos, 'data-number', String(number));
+  if (!editor.isEditable) tr.setMeta('preventUpdate', true);
+  editor.view.dispatch(tr);
+}
+
+export function controlPins(editor: Editor, page: string): { number: number; anchor: string; label: string }[] {
+  const pins: { number: number; anchor: string; label: string }[] = [];
+  editor.state.doc.descendants(node => {
+    if (node.type.name !== 'control') return;
+    if (String(node.attrs['data-page'] ?? '') !== page) return;
+    const anchor = String(node.attrs['data-anchor'] ?? '');
+    const number = Number(String(node.attrs['data-number'] ?? ''));
+    if (!anchor || !Number.isInteger(number) || number <= 0) return;
+    pins.push({ number, anchor, label: String(node.attrs.label ?? '') });
+  });
+  return pins.sort((a, b) => a.number - b.number);
+}
+
+export function insertControl(editor: Editor, page: string, item: { anchor: string; label: string }) {
+  const number = nextControlNumber(editor);
+  let table = templateTable(editor);
+  if (!table) {
+    const migrated = migrateLegacyHtml(editor.getHTML(), page);
+    if (migrated.migrated) {
+      editor.commands.setContent(migrated.html, { emitUpdate: false });
+      table = templateTable(editor);
+    }
+  }
+  if (!table) table = firstTable(editor);
   const { tableRow, tableCell, paragraph, control } = editor.schema.nodes;
   if (table && tableRow && tableCell && paragraph && control) {
-    const cells = templateSections.map((_, index) => tableCell.create(null,
+    const cells = Array.from({ length: Math.max(1, table.cols) }, (_, index) => tableCell.create(null,
       paragraph.create(null, index === 0 ? control.create({
-        'data-page': page, 'data-anchor': item.anchor, label: item.label,
+        'data-page': page, 'data-anchor': item.anchor, 'data-number': String(number), label: item.label,
       }) : null)));
     editor.view.dispatch(editor.state.tr.insert(table.pos + table.size - 1, tableRow.create(null, cells)));
     editor.commands.focus();
     return;
   }
   editor.chain().focus().insertContent([
-    { type: 'control', attrs: { 'data-page': page, 'data-anchor': item.anchor, label: item.label } },
+    { type: 'control', attrs: { 'data-page': page, 'data-anchor': item.anchor, 'data-number': String(number), label: item.label } },
     { type: 'text', text: ' ' },
   ]).run();
 }
@@ -80,9 +294,13 @@ function pageOf(html: string): string {
   return node.querySelector('[data-page]')?.getAttribute('data-page')?.trim() ?? '';
 }
 
-export async function readLinkedDocs(url: string, signal?: AbortSignal): Promise<LinkedArticle[]> {
+async function readLinkedDocsData(url: string, signal?: AbortSignal): Promise<{
+  articles: LinkedArticle[];
+  original: LinkedArticle[];
+  migrated: boolean;
+}> {
   const response = await fetch(url, { cache: 'no-store', signal });
-  if (response.status === 404) return [];
+  if (response.status === 404) return { articles: [], original: [], migrated: false };
   if (!response.ok) throw new Error();
   const data = await response.json();
   // 兼容老格式：{ html } 或只有 { articles }，没有 articlePages。
@@ -94,15 +312,25 @@ export async function readLinkedDocs(url: string, signal?: AbortSignal): Promise
   const pages: string[] = explicit ? data.articlePages : raws.map((raw: string) => pageOf(raw));
   const seen = new Set<string>();
   const articles: LinkedArticle[] = [];
+  const original: LinkedArticle[] = [];
+  let migrated = false;
   raws.forEach((raw: string, index: number) => {
     const page = pages[index] as string;
     // 老格式可能多篇指向同一页或没有页面，全部保留，免得下次保存把内容写丢。
     if (explicit && seen.has(page)) return;
     seen.add(page);
     const html = cleanDoc(raw);
-    articles.push({ html, title: articleTitle(html), page });
+    const legacy = migrateLegacyHtml(html, page || '页面目标');
+    if (legacy.migrated) migrated = true;
+    const title = articleTitle(html, page || '未命名文档');
+    original.push({ html, title, page });
+    articles.push({ html: legacy.html, title: articleTitle(legacy.html, title), page });
   });
-  return articles;
+  return { articles, original, migrated };
+}
+
+export async function readLinkedDocs(url: string, signal?: AbortSignal): Promise<LinkedArticle[]> {
+  return (await readLinkedDocsData(url, signal)).articles;
 }
 
 export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
@@ -113,13 +341,13 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const writable = !readOnly && saved !== undefined;
-  const dirty = !!articles && !!saved && articles !== saved;
+  const dirty = !readOnly && !!articles && !!saved && articles !== saved;
   const { saving, flush, notice } = useAutosave(docFile, articles, dirty, save);
 
   useEffect(() => {
     const controller = new AbortController();
     setError('');
-    void readLinkedDocs(url, controller.signal).then(items => {
+    void readLinkedDocsData(url, controller.signal).then(({ articles: items }) => {
       if (controller.signal.aborted) return;
       setArticles(items);
       setSaved(items);
@@ -201,7 +429,7 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
 export function LinkedDoc({ projectId, page, orphan, notes, available, book, projectName, onBack, onReload, onOpenNav,
   onSwitchPage, onSend, onRelink, onRemoved, children }: {
   projectId: string;
-  page: PageRef;
+  page: PageRef & { prd?: import('@open-design/contracts/studio').ProjectPrd | null };
   orphan?: boolean;
   notes?: boolean;
   available: PageRef[];
@@ -224,9 +452,11 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
   const [zoom, setZoom] = useState(100);
   const [wide, setWide] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [pins, setPins] = useState<{ number: number; anchor: string; label: string }[]>([]);
   const [relinkPage, setRelinkPage] = useState('');
   const [target, setTarget] = useState<Target>({ path: page.path, anchor: '', label: '' });
   const [device, setDevice] = useState<'mobile' | 'desktop'>('mobile');
+  const manualDeviceRef = useRef(false);
   const [protoRatio, setProtoRatio] = useState(0.5);
   const pageRef = useRef(page);
   const change = useRef(book.edit);
@@ -250,6 +480,32 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
   useEffect(() => {
     if (editor && !editor.isDestroyed) editor.setEditable(editing, false);
   }, [editor, editing]);
+
+  useEffect(() => {
+    manualDeviceRef.current = false;
+    setDevice('mobile');
+  }, [page.path]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return undefined;
+    normalizeControlNumbers(editor);
+    const sync = () => {
+      const next = controlPins(editor, page.path);
+      setPins(prev => JSON.stringify(prev) === JSON.stringify(next) ? prev : next);
+    };
+    sync();
+    editor.on('update', sync);
+    return () => { editor.off('update', sync); };
+  }, [editor, page.path, editing, article?.html]);
+
+  const pinAnchors = useMemo(() => pins.map(pin => pin.anchor), [pins]);
+  const polish = onSend && editor && !editor.isDestroyed ? () => onSend(buildDocPolishPrompt({
+    projectName,
+    page: page.path,
+    title,
+    html: editor.getHTML(),
+    prd: page.prd,
+  }), false) : undefined;
 
   function relinkCurrent() {
     if (!relinkPage || !book.relink(page.path, relinkPage)) return;
@@ -323,7 +579,7 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
       <div className="doc-head__tools">
         {editor && !editor.isDestroyed && <DocToolbar key={page.path} inline editor={editor} projectId={projectId}
           editing={editing} title={title} wide={wide} onWide={() => setWide(!wide)}
-          zoom={zoom} onZoom={setZoom} onSend={onSend} />}
+          zoom={zoom} onZoom={setZoom} onSend={onSend} onPolish={polish} />}
       </div>
       {!orphan && <div className="linked-controls doc-head__actions">
         {editing && <button type="button" className="oneprd-button" title="在右侧点选控件，插入正文光标处"
@@ -370,14 +626,23 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
             {(['mobile', 'desktop'] as const).map(mode => {
               const active = device === mode;
               return <button key={mode} type="button" aria-pressed={active} className={active ? 'is-active' : ''}
-                onClick={() => setDevice(mode)}>{mode === 'mobile' ? '手机' : '桌面'}</button>;
+                onClick={() => { manualDeviceRef.current = true; setDevice(mode); }}>{mode === 'mobile' ? '手机' : '桌面'}</button>;
             })}
           </div>
           <button type="button" className="oneprd-icon" aria-label="关闭页面原型" title="关闭页面原型"
             onClick={() => { setPreview(false); setPicking(false); }}><X size={14} /></button>
         </div>
         <PrototypePane key={page.path} projectId={projectId} target={target.path ? target : { ...target, path: page.path }}
-          device={device}
+          device={device} onDeviceDetect={next => { if (!manualDeviceRef.current) setDevice(next); }}
+          pins={pinAnchors} docBadges={pins} onPinSelect={anchor => {
+            setPicking(false);
+            setPreview(true);
+            const pin = pins.find(item => item.anchor === anchor);
+            setTarget({ path: page.path, anchor, label: pin?.label ?? '' });
+            const chip = Array.from(paper.current?.querySelectorAll<HTMLElement>('button[data-page][data-anchor]') ?? [])
+              .find(node => node.dataset.page === page.path && node.dataset.anchor === anchor);
+            chip?.scrollIntoView?.({ block: 'nearest' });
+          }}
           picking={picking && editing} highlight={target.anchor} onEdit={item => {
             setPicking(false);
             if (!item || !editing || !editor) return;

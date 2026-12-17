@@ -100,6 +100,7 @@ import { DesignsTab } from './DesignsTab';
 import { DesignSystemsTab } from './DesignSystemsTab';
 import { BrandsTab } from './BrandsTab';
 import { EntryNavRail, type EntryView as EntryViewKind } from './EntryNavRail';
+import { UpdaterPopup } from './UpdaterPopup';
 import {
   buildProjectSearchCatalog,
   ProjectSearchModal,
@@ -2080,6 +2081,16 @@ export function EntryShell({
     connectors,
     promptTemplates,
   };
+  const updaterSlot = (
+    <UpdaterPopup
+      allowSilentUpdates={config.allowSilentUpdates}
+      silentUpdatePreferenceReady={daemonAppConfigReady}
+      onAllowSilentUpdatesChange={
+        onSilentUpdatePreferenceChange
+          ?? ((allowSilentUpdates) => onConfigPersist({ ...config, allowSilentUpdates }))
+      }
+    />
+  );
 
   return (
     <div className={`entry-shell entry-shell--no-header${['home', 'all-projects', 'projects', 'drafts'].includes(view) ? ` ${styles.memberFrame}` : ''}`}>
@@ -2125,6 +2136,7 @@ export function EntryShell({
           onInvite={() => changeView('members')}
           onSignInCloud={() => navigate({ kind: 'home', view: 'onboarding' })}
           onSignedOut={onSignedOut}
+          updaterSlot={updaterSlot}
           amrProfile={amrProfile}
           // A loading or unavailable workspace read is not proof of sign-out.
           // Keep the account slot neutral until Cloud answers successfully;

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Stable release version (x.y.z). Defaults to apps/packaged/package.json."
+        description: "oneDesign release version (x.y.z-onedesign.N), e.g. 0.27.7-onedesign.6."
         required: false
         type: string
   push:
@@ -43,10 +43,11 @@ jobs:
             version="${GITHUB_REF_NAME#v}"
           fi
           if [ -z "$version" ]; then
-            version="$(node -p "require('./apps/packaged/package.json').version")"
+            echo "release version is required (expected x.y.z-onedesign.N)" >&2
+            exit 1
           fi
-          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "invalid stable release version: $version (expected x.y.z)" >&2
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-onedesign\.[1-9][0-9]*$'; then
+            echo "invalid oneDesign release version: $version (expected x.y.z-onedesign.N)" >&2
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -89,17 +90,17 @@ jobs:
             os: macos-15
             platform: mac
             to: dmg
-            namespace: release-stable
+            namespace: release-onedesign
           - target: mac-x64
             os: macos-15-intel
             platform: mac
             to: dmg
-            namespace: release-stable-intel
+            namespace: release-onedesign-intel
           - target: win-x64
             os: windows-latest
             platform: win
             to: nsis
-            namespace: release-stable-win
+            namespace: release-onedesign-win
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout

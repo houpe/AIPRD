@@ -11,15 +11,17 @@ type Props = {
   zoom: number; onZoom: (zoom: number) => void;
   inline?: boolean;
   onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
+  onPolish?: () => Promise<boolean>;
 };
 
-export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zoom, onZoom, inline, onSend }: Props) {
+export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zoom, onZoom, inline, onSend, onPolish }: Props) {
   const { workspaceContext } = useProjectCollabContext();
   const [, refresh] = useReducer(count => count + 1, 0);
   const [panel, setPanel] = useState('');
   const [message, setMessage] = useState('');
   const [size, setSize] = useState({ rows: 3, cols: 3 });
   const [tablePos, setTablePos] = useState<{ x: number; y: number }>();
+  const [polishBusy, setPolishBusy] = useState(false);
   const media = useRef<HTMLInputElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const tableBar = useRef<HTMLDivElement>(null);
@@ -181,6 +183,20 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zo
     setPanel('');
   }
 
+  async function polishDoc() {
+    if (!onPolish || polishBusy) return;
+    setPolishBusy(true);
+    setMessage('');
+    try {
+      const ok = await onPolish();
+      setMessage(ok ? '已发送 AI 润色任务' : '发送失败，请重试');
+    } catch {
+      setMessage('发送失败，请重试');
+    } finally {
+      setPolishBusy(false);
+    }
+  }
+
   const tableHost = editor.view.dom.closest('.linked-body');
   const tableBarNode = editing && table && !panel && <div ref={tableBar} className="doc-row doc-table-row doc-table-float" role="toolbar" aria-label="表格工具"
     style={tablePos ? { left: tablePos.x, top: tablePos.y, right: 'auto' } : undefined}>
@@ -243,6 +259,10 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zo
       {tool('查找和替换', Search, () => toggle('查找'), panel === '查找')}
       {tool('宽版正文', Maximize2, onWide, wide)}
       {onSend && <button type="button" className="oneprd-button" title="将选中文字或本文放入当前对话草稿" onClick={() => toggle('问 AI')}><Sparkles size={14} />问 AI</button>}
+      {editing && onPolish && <button type="button" className="oneprd-button" title="让 AI 自动完善当前页控件说明"
+        disabled={polishBusy} onMouseDown={event => event.preventDefault()} onClick={() => void polishDoc()}>
+        <Sparkles size={14} />{polishBusy ? '润色中…' : 'AI 润色'}
+      </button>}
       <button type="button" className="oneprd-button" aria-expanded={panel === '更多'} onClick={() => toggle('更多')}>更多</button>
       <select className="oneprd-button" aria-label="文档缩放" value={zoom} onChange={event => onZoom(Number(event.target.value))}>
         {[75, 90, 100, 110, 125, 150, 200].map(value => <option key={value} value={value}>{value}%</option>)}

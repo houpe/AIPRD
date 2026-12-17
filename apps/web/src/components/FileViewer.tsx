@@ -68,6 +68,7 @@ import {
   workspaceAccountScopedCacheKey,
   workspaceIdentityCacheKey,
   workspaceProjectHeaders,
+  workspaceResourceUrl,
 } from '../collab/workspace-identity';
 import {
   anonymizeArtifactId,
@@ -302,6 +303,7 @@ import { notifyPreview } from '../oneprd/design-preview';
 import { dispatchOneprd } from '../oneprd/composer';
 import { Sparkles } from 'lucide-react';
 import { OneprdTabs, type OneprdTab } from '../oneprd/OneprdTabs';
+import { oneprdPreviewUrl } from '../oneprd/preview-url';
 import { prdDeliveryText } from '../oneprd/PrdDelivery.i18n';
 import { OneprdShareDialog } from '../oneprd/OneprdShareDialog';
 import {
@@ -15584,19 +15586,7 @@ function HtmlViewer({
       setAgentToolsOpen(false);
       return;
     }
-    const activateOneprd = () => {
-      if (view === 'ai') setAiRevision(nextPreviewContentWidthCacheKey);
-      setAiEdit(view === 'ai');
-      if (view && view !== 'ai') setOneprdView(view);
-      setCommentPanelOpen(false);
-      setCommentCreateMode(false);
-      setBoardMode(false);
-      clearBoardComposer();
-      setInspectMode(false);
-      setDrawOverlayOpen(false);
-      setMode('preview');
-      closeArtifactToolMenus();
-    };
+    const activateOneprd = () => activateOneprdView(view);
     if (manualEditMode) {
       void exitManualEditModeAfterFlush().then((ok) => {
         if (ok) activateOneprd();
@@ -15604,6 +15594,52 @@ function HtmlViewer({
       return;
     }
     activateOneprd();
+  }
+
+  function activateOneprdView(view: OneprdTab | 'ai') {
+    if (view === 'ai') setAiRevision(nextPreviewContentWidthCacheKey);
+    setAiEdit(view === 'ai');
+    if (view !== 'ai') setOneprdView(view);
+    setCommentPanelOpen(false);
+    setCommentCreateMode(false);
+    setBoardMode(false);
+    clearBoardComposer();
+    setInspectMode(false);
+    setDrawOverlayOpen(false);
+    setMode('preview');
+    closeArtifactToolMenus();
+  }
+
+  function openOneprdTab(view: OneprdTab) {
+    if (view !== 'rules') {
+      activateOneprdTool(view);
+      return;
+    }
+    const open = () => {
+      activateOneprdView('rules');
+      openBrowserPreview();
+    };
+    if (manualEditMode) {
+      void exitManualEditModeAfterFlush().then((ok) => {
+        if (ok) open();
+      });
+      return;
+    }
+    open();
+  }
+
+  function openBrowserPreview() {
+    const base = oneprdPreviewUrl({
+      origin: window.location.origin,
+      projectId,
+      projectName,
+      path: /\.html?$/i.test(file.name) ? file.name : '',
+    });
+    window.open(
+      workspaceContext ? workspaceResourceUrl(base, workspaceContext) : base,
+      '_blank',
+      'noopener,noreferrer',
+    );
   }
 
   function activateDrawTool() {
@@ -17534,7 +17570,7 @@ function HtmlViewer({
             view={oneprdView}
             count={oneprdCount}
             canDesign={!viewerOnly && !effectiveDeck}
-            onView={activateOneprdTool}
+            onView={openOneprdTab}
             onShare={file.kind === 'html' && !viewerOnly ? () => setOneprdShareOpen(true) : undefined}
           />
           {showPreviewToolbarControls && !designing ? (

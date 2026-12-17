@@ -30,6 +30,8 @@ import styles from './UpdateDialog.module.css';
 
 const RELEASES_URL = 'https://github.com/houpe/onedesign-releases/releases';
 const MENU_SOURCE = 'mac-app-menu';
+const AUTO_SOURCE = 'auto-check';
+const DISMISSED_PROMPT_KEY = 'onedesign.updater.dismissed-prompt';
 
 function withEllipsis(value: string): string {
   return `${value.replace(/[.\u2026]+$/u, '')}…`;
@@ -39,6 +41,40 @@ function shouldRunManualCheck(status: OpenDesignHostUpdaterStatusSnapshot): bool
   return status.state === 'idle' || status.state === 'not-available' || status.state === 'error';
 }
 
+function updatePromptKey(status: OpenDesignHostUpdaterStatusSnapshot): string | null {
+  if (status.availableVersion == null) return null;
+  return [status.channel, status.currentVersion, status.availableVersion].join(':');
+}
+
+function shouldAutoPrompt(status: OpenDesignHostUpdaterStatusSnapshot): boolean {
+  if (!status.enabled || !status.supported || status.installResult != null) return false;
+  const canInstall = status.capabilities.canDownload
+    || status.capabilities.canOpenInstaller
+    || status.capabilities.canApplyInPlace;
+  return canInstall && (
+    status.state === 'available'
+    || status.state === 'downloading'
+    || status.state === 'downloaded'
+  );
+}
+
+function readDismissedPrompt(): string | null {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage.getItem(DISMISSED_PROMPT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function rememberDismissedPrompt(key: string | null): void {
+  if (key == null || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(DISMISSED_PROMPT_KEY, key);
+  } catch {
+    // Storage can be unavailable in private or restricted renderer contexts.
+  }
+}
+
 export function UpdateDialog() {
   const { locale, t } = useI18n();
   const analytics = useAnalytics();
@@ -46,6 +82,8 @@ export function UpdateDialog() {
   analyticsTrackRef.current = analytics.track;
   const statusRef = useRef<OpenDesignHostUpdaterStatusSnapshot | null>(null);
   const statusRevisionRef = useRef(0);
+  const openRef = useRef(false);
+  const autoPromptedKeyRef = useRef<string | null>(null);
   const laterRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const primaryRef = useRef<HTMLButtonElement | null>(null);
@@ -56,6 +94,7 @@ export function UpdateDialog() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [restartSafety, setRestartSafety] = useState<UpdaterRestartSafety | null>(null);
   const model = useMemo(() => deriveUpdaterModel(status, { hostAvailable: status != null }), [status]);
+  openRef.current = open;
   const versionProps = useMemo(() => ({
     ...(model.currentVersion ? { app_version_before: model.currentVersion } : {}),
     ...(model.availableVersion ? { app_version_after: model.availableVersion } : {}),
@@ -65,6 +104,19 @@ export function UpdateDialog() {
     statusRevisionRef.current += 1;
     statusRef.current = next;
     setStatus(next);
+    if (openRef.current || !shouldAutoPrompt(next)) return;
+    const promptKey = updatePromptKey(next);
+    if (
+      promptKey == null
+      || promptKey === readDismissedPrompt()
+      || promptKey === autoPromptedKeyRef.current
+    ) return;
+    autoPromptedKeyRef.current = promptKey;
+    openRef.current = true;
+    setSource(AUTO_SOURCE);
+    setRestartSafety(null);
+    setActionError(null);
+    setOpen(true);
   }, []);
 
   useEffect(() => {
@@ -89,6 +141,7 @@ export function UpdateDialog() {
       setSource(requestSource);
       setRestartSafety(null);
       setActionError(null);
+      openRef.current = true;
       setOpen(true);
       trackUpdateIndicatorClick(analyticsTrackRef.current, {
         action: 'open_prompt',
@@ -176,7 +229,12 @@ export function UpdateDialog() {
       page_name: 'app',
       ...versionProps,
     });
+    openRef.current = false;
     setOpen(false);
+    const current = statusRef.current;
+    if (current != null && shouldAutoPrompt(current)) {
+      rememberDismissedPrompt(updatePromptKey(current));
+    }
     setRestartSafety(null);
     setActionError(null);
   }, [actionBusy, analytics.track, versionProps]);

@@ -26,6 +26,14 @@ type ProjectOption = { id: number; name: string };
 
 const DIR_STORAGE_KEY = 'od.oneprdShare.projectId';
 
+function readRememberedDir(): string {
+  try { return localStorage.getItem(DIR_STORAGE_KEY) || ''; } catch { return ''; }
+}
+
+function rememberDir(dir: string): void {
+  try { localStorage.setItem(DIR_STORAGE_KEY, dir); } catch { /* ignore */ }
+}
+
 const overlayStyle: React.CSSProperties = {
   position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.28)', display: 'flex',
   alignItems: 'center', justifyContent: 'center', zIndex: 10000,
@@ -187,7 +195,7 @@ export function OneprdShareDialog({ projectId, path, onClose }: {
 }) {
   const [phase, setPhase] = useState<'loading' | 'login' | 'ready' | 'uploading' | 'done' | 'error'>('loading');
   const [projects, setProjects] = useState<ProjectOption[]>([]);
-  const [dirId, setDirId] = useState('');
+  const [dirId, setDirId] = useState(readRememberedDir);
   const [result, setResult] = useState<SharePayload | null>(null);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -213,7 +221,6 @@ export function OneprdShareDialog({ projectId, path, onClose }: {
       // 目录以服务端返回为准：老分享可能已经在某个目录里，不能显示成「不放入」。
       const actualDir = data.project_id === null || data.project_id === undefined ? '' : String(data.project_id);
       setDirId(actualDir);
-      try { localStorage.setItem(DIR_STORAGE_KEY, actualDir); } catch { /* ignore */ }
       return data;
     } catch (failure) {
       setError((failure as Error).message);
@@ -243,13 +250,13 @@ export function OneprdShareDialog({ projectId, path, onClose }: {
   const generate = async () => {
     setPhase('uploading');
     // 先按「不改动目录」上传：已有分享留在原目录；只有新建的分享才套用上次记住的目录。
+    // 必须先读记忆再上传，上传回包里的目录不能反过来覆盖用户的偏好。
+    const remembered = readRememberedDir();
     const first = await upload(null);
     if (!first) return;
     let final = first;
-    if (first.created) {
-      let saved = '';
-      try { saved = localStorage.getItem(DIR_STORAGE_KEY) || ''; } catch { saved = ''; }
-      if (saved) final = (await upload(saved)) ?? first;
+    if (first.created && remembered && projects.some((item) => String(item.id) === remembered)) {
+      final = (await upload(remembered)) ?? first;
     }
     setPhase('done');
     setCopied(await copyToClipboard(`${final.url} 访问密码：${final.access_code}`));
@@ -257,7 +264,7 @@ export function OneprdShareDialog({ projectId, path, onClose }: {
 
   const changeDir = (next: string) => {
     setDirId(next);
-    try { localStorage.setItem(DIR_STORAGE_KEY, next); } catch { /* ignore */ }
+    rememberDir(next);
     void upload(next);
   };
 

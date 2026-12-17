@@ -69,9 +69,10 @@ describe('UpdateDialog', () => {
     cleanup();
     restoreHost?.();
     restoreHost = null;
+    window.localStorage.clear();
   });
 
-  it('updates silently in the background and opens ready state only after the native menu request', async () => {
+  it('prompts once when an update is discovered and remembers Later', async () => {
     let statusListener: OpenDesignHostUpdaterStatusListener | null = null;
     let openDialogListener: OpenDesignHostUpdaterOpenDialogListener | null = null;
     const ready = payloadReadyStatus();
@@ -96,17 +97,25 @@ describe('UpdateDialog', () => {
       statusListener?.(ready);
       await Promise.resolve();
     });
+    const dialog = await screen.findByRole('dialog', { name: 'Check for updates' });
+    expect(dialog.querySelector('.od-brand-glyph')).toBeTruthy();
+    expect(screen.getByText('v1.2.4 is ready. Better experiences and smarter design await.')).toBeTruthy();
+    expect(screen.queryByText('Version 1.2.3')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Explore new features' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => {
+      statusListener?.(availableStatus({ state: 'downloading' }));
+      await Promise.resolve();
+    });
     expect(screen.queryByRole('dialog')).toBeNull();
 
     await act(async () => {
       openDialogListener?.({ source: 'mac-app-menu' });
       await Promise.resolve();
     });
-    const dialog = await screen.findByRole('dialog', { name: 'Check for updates' });
-    expect(dialog.querySelector('.od-brand-glyph')).toBeTruthy();
-    expect(screen.getByText('v1.2.4 is ready. Better experiences and smarter design await.')).toBeTruthy();
-    expect(screen.queryByText('Version 1.2.3')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Explore new features' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Check for updates' })).toBeTruthy();
   });
 
   it('shows reinstall copy and the operator link when the feed forces the installer route', async () => {

@@ -1635,6 +1635,55 @@ describe('FileWorkspace upload input', () => {
     fireEvent.click(screen.getByRole('tab', { name: /index/i }));
     await waitFor(() => expect(onFocus).toHaveBeenCalledWith(false));
   });
+
+  it('collapses chat when a non-HTML file is already active on mount', async () => {
+    const notes = { ...workspaceFile('notes.md'), kind: 'text' as const };
+    const onFocus = vi.fn();
+    mockedFetchProjectFileText.mockResolvedValue('# notes');
+    render(
+      <IframeKeepAliveProvider>
+        <CollabProvider value={collabValue(teamContext('workspace-a', 'member-a'))}>
+          <FileWorkspace
+            projectId="project-1"
+            projectKind="prototype"
+            files={[notes]}
+            liveArtifacts={[]}
+            onRefreshFiles={vi.fn()}
+            isDeck={false}
+            tabsState={{ tabs: [notes.name], active: notes.name }}
+            onTabsStateChange={vi.fn()}
+            onFocusModeChange={onFocus}
+          />
+        </CollabProvider>
+      </IframeKeepAliveProvider>,
+    );
+    await waitFor(() => expect(onFocus).toHaveBeenCalledWith(true));
+  });
+
+  it('keeps the chat state when an HTML file is already active on mount', async () => {
+    const page = workspaceFile('index.html');
+    const onFocus = vi.fn();
+    mockedFetchProjectFileText.mockResolvedValue('<html><body>page</body></html>');
+    render(
+      <IframeKeepAliveProvider>
+        <CollabProvider value={collabValue(teamContext('workspace-a', 'member-a'))}>
+          <FileWorkspace
+            projectId="project-1"
+            projectKind="prototype"
+            files={[page]}
+            liveArtifacts={[]}
+            onRefreshFiles={vi.fn()}
+            isDeck={false}
+            tabsState={{ tabs: [page.name], active: page.name }}
+            onTabsStateChange={vi.fn()}
+            onFocusModeChange={onFocus}
+          />
+        </CollabProvider>
+      </IframeKeepAliveProvider>,
+    );
+    await waitFor(() => expect(mockedFetchProjectFileText).toHaveBeenCalled());
+    expect(onFocus).not.toHaveBeenCalledWith(true);
+  });
 });
 
 describe('FileWorkspace launcher tab creation', () => {

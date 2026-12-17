@@ -12,7 +12,7 @@ import DOMPurify from 'dompurify';
 export function cleanDoc(html: string) {
   const body = DOMPurify.sanitize(html, {
     ALLOWED_TAGS: ['p', 'div', 'br', 'h1', 'h2', 'h3', 'strong', 'b', 'i', 'em', 'u', 's', 'del', 'ul', 'ol', 'li', 'button', 'table', 'tbody', 'thead', 'tfoot', 'tr', 'td', 'th', 'colgroup', 'col', 'a', 'img', 'video', 'blockquote', 'pre', 'code', 'hr', 'mark', 'span', 'label', 'input'],
-    ALLOWED_ATTR: ['data-page', 'data-anchor', 'type', 'contenteditable', 'title', 'href', 'src', 'alt', 'colspan', 'rowspan', 'colwidth', 'start', 'style', 'data-type', 'data-checked', 'checked', 'controls', 'data-note', 'data-file', 'data-choices', 'data-suggestion'],
+    ALLOWED_ATTR: ['data-page', 'data-anchor', 'data-number', 'type', 'contenteditable', 'title', 'href', 'src', 'alt', 'colspan', 'rowspan', 'colwidth', 'start', 'style', 'data-type', 'data-checked', 'checked', 'controls', 'data-note', 'data-file', 'data-choices', 'data-suggestion'],
     ADD_TAGS: ['sup'], ADD_ATTR: ['data-footnote'], ALLOW_DATA_ATTR: false, RETURN_DOM: true,
   }) as HTMLElement;
   for (const node of body.querySelectorAll<HTMLElement>('[style]')) {
@@ -107,7 +107,7 @@ function controlLabel(label: string) {
 const control = Node.create({
   name: 'control', group: 'inline', inline: true, atom: true,
   addAttributes: () => ({
-    'data-page': { default: '' }, 'data-anchor': { default: '' },
+    'data-page': { default: '' }, 'data-anchor': { default: '' }, 'data-number': { default: '' },
     label: { default: '', parseHTML: element => controlLabel(element.textContent || ''), rendered: false },
   }),
   parseHTML: () => [{ tag: 'button[data-page][data-anchor]' }],

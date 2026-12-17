@@ -34,7 +34,6 @@
 .oneprd-queue small { display: block; color: var(--text-muted); }
 .oneprd-ai-marks { position: absolute; inset: 0; z-index: 5; overflow: visible; pointer-events: none; }
 .oneprd-ai-mark { position: absolute; box-sizing: border-box; color: var(--red, #e5484d); pointer-events: none; }
-.oneprd-ai-mark[data-status=sent] { color: var(--amber, #f5a524); }
 .oneprd-ai-mark[data-status=done] { color: var(--green, #0c9d58); }
 .oneprd-ai-mark__outline {
   position: absolute;

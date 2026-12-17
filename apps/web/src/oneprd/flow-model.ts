@@ -161,18 +161,14 @@ const clipText = (value: string, max: number) => {
 const promptField = (label: string, value: string | undefined, max: number) =>
   value?.trim() ? label + clipText(value, max) : '';
 
-export function buildSyncPrompt(next: ProjectPrd, ruleIds: readonly string[], previous?: ProjectPrd | null, zh = true): string {
-  const lines = zh
-    ? ['把原型同步到最新需求，只改动下列规则涉及的范围，其他已确认内容保持不变。',
-      '同步更新相关标注、PRD 章节、流程、测试集和已选交付物。保留规则 ID，清除已删除规则的关联，仅将关联清单用于定位。']
-    : ['Sync the prototype with the latest requirements. Change only the rules listed below and keep other confirmed content intact.',
-      'Update related notes, PRD chapters, flow nodes, test cases and selected deliverables. Keep rule IDs, remove links for deleted rules and use the list only for locating context.'];
+function buildRequirementContext(next: ProjectPrd, ruleIds: readonly string[], previous?: ProjectPrd | null, zh = true): string[] {
+  const lines: string[] = [];
   const page = [
     promptField(zh ? '页面：' : 'Page: ', next.title, 160),
     promptField(zh ? '背景：' : 'Background: ', next.background, 400),
     promptField(zh ? '目标：' : 'Goal: ', next.goal, 400),
   ].filter(Boolean);
-  if (page.length) lines.push('', ...page);
+  if (page.length) lines.push(...page);
   for (const id of ruleIds) {
     const rule = next.rules.find((item) => item.id === id);
     const old = previous?.rules.find((item) => item.id === id);
@@ -183,6 +179,17 @@ export function buildSyncPrompt(next: ProjectPrd, ruleIds: readonly string[], pr
       : (zh ? '- 删除规则 [' : '- Delete rule [') + id + '] ' + (old?.title ?? ''));
     lines.push(...ruleLinks(next, id, previous));
   }
+  return lines;
+}
+
+export function buildSyncPrompt(next: ProjectPrd, ruleIds: readonly string[], previous?: ProjectPrd | null, zh = true): string {
+  const lines = zh
+    ? ['把原型同步到最新需求，只改动下列规则涉及的范围，其他已确认内容保持不变。',
+      '同步更新相关标注、PRD 章节、流程、测试集和已选交付物。保留规则 ID，清除已删除规则的关联，仅将关联清单用于定位。']
+    : ['Sync the prototype with the latest requirements. Change only the rules listed below and keep other confirmed content intact.',
+      'Update related notes, PRD chapters, flow nodes, test cases and selected deliverables. Keep rule IDs, remove links for deleted rules and use the list only for locating context.'];
+  const context = buildRequirementContext(next, ruleIds, previous, zh);
+  if (context.length) lines.push('', ...context);
   return lines.join('\n');
 }
 
@@ -235,6 +242,56 @@ export function buildElementEditPrompt({ note, path, target, prd, zh = true }: {
   lines.push('', zh
     ? '只改用户要求涉及的元素及其直接相关的样式和交互，其他布局和已确认内容保持不变。若本次修改新增或调整了规则，请同步更新标注、PRD、流程和测试集；保留规则 ID，仅将关联清单用于定位。'
     : 'Change only the element and directly related styles or behavior requested above; keep the remaining layout and confirmed content intact. If this change adds or adjusts a rule, update the note, PRD, flow and tests together; keep rule IDs and use the list only for locating context.');
+  return lines.join('\n');
+}
+
+export function buildDocPolishPrompt({ projectName, page, title, html, prd, zh = true }: {
+  projectName?: string;
+  page: string;
+  title: string;
+  html: string;
+  prd?: ProjectPrd | null;
+  zh?: boolean;
+}): string {
+  const lines = [
+    zh ? '请对当前页面的功能说明做 AI 润色，自动补全并完善每个控件行的说明列。' : 'Polish this page requirements document and complete each control row.',
+    '',
+    (zh ? '目标文件：' : 'Target file: ') + 'oneprd-doc2.json',
+    (zh ? '页面：' : 'Page: ') + page + ' · ' + title,
+  ];
+  if (projectName) lines.push((zh ? '项目：' : 'Project: ') + projectName);
+  lines.push('', zh ? '## 当前页面文档' : '## Current page document', '```html', html, '```');
+  if (prd) {
+    lines.push('', zh ? '## 当前页面需求与交付上下文' : '## Page requirement and delivery context');
+    lines.push(...buildRequirementContext(prd, prd.rules.map(rule => rule.id), null, zh));
+    lines.push(
+      (zh ? '流程节点：' : 'Flow nodes: ') + (prd.nodes.length
+        ? prd.nodes.map(node => node.label + ' [' + node.ruleIds.join(', ') + ']').join('；')
+        : (zh ? '暂无' : 'none')),
+      (zh ? '测试集引用：' : 'Test references: ') + (prd.testCases.trim() || (zh ? '暂无' : 'none')),
+    );
+  }
+  lines.push(
+    '',
+    zh ? '## 执行要求' : '## Execution requirements',
+    zh
+      ? [
+          '直接修改目标文件中的当前页面文档，不要只回复建议、草稿或代码片段。',
+          '保持固定六列表格，表头依次为：页面目标、交互说明、业务规则、异常处理、验收标准、其他。',
+          '每个控件保持独立一行，第一列「页面目标」中的控件按钮及 data-page、data-anchor、data-number、label 原样保留；不要删除、合并或重排控件行。',
+          '仅润色「交互说明、业务规则、异常处理、验收标准、其他」五列，并结合控件上下文、已有规则、流程节点和测试集引用写成具体、可验收的中文；已有准确内容不要无意义改写。',
+          '不要修改原型 HTML 文件；除目标页面外，不要改动 oneprd-doc2.json 中的其他页面。',
+          '若本次润色新增或调整了需求规则，保留规则 ID，并要求同步更新标注、PRD 文档、流程节点和测试集引用，保持彼此一致。',
+        ].join('\n')
+      : [
+          'Edit the target file directly; do not return only suggestions or snippets.',
+          'Keep the fixed six-column table: 页面目标 / 交互说明 / 业务规则 / 异常处理 / 验收标准 / 其他.',
+          'Keep one control per row. Preserve the control button and data-page, data-anchor, data-number and label in the first column; do not delete, merge or reorder rows.',
+          'Complete the other five columns with concrete Chinese requirements grounded in the control, rules, flow nodes and test references.',
+          'Do not edit HTML prototypes or other pages in oneprd-doc2.json.',
+          'If rules change, keep rule IDs and synchronize annotations, PRD, flow nodes and test references.',
+        ].join('\n'),
+  );
   return lines.join('\n');
 }
 

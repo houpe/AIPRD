@@ -35,10 +35,14 @@ describe("desktop updater host boundary", () => {
     expect([...new Set(listed)].sort()).toEqual([...new Set(registered)].sort());
   });
 
-  it("does not start automatic updater checks during normal desktop startup", () => {
+  it("starts automatic updater checks without native desktop dialogs", () => {
     const main = source("src/main/index.ts");
-    expect(main).not.toContain("createDesktopUpdaterScheduler");
-    expect(main).not.toContain("updateScheduler.start()");
+    const scheduleStart = main.indexOf("updateScheduler = createDesktopUpdaterScheduler");
+    const nextSection = main.indexOf('app.on("before-quit"', scheduleStart);
+    expect(scheduleStart).toBeGreaterThanOrEqual(0);
+    expect(nextSection).toBeGreaterThan(scheduleStart);
+    const scheduleBody = main.slice(scheduleStart, nextSection);
+    expect(scheduleBody).toContain("updateScheduler.start()");
     expect(main).not.toContain("showUpdateResultDialog");
   });
 
@@ -98,13 +102,18 @@ describe("desktop updater host boundary", () => {
     expect(main).not.toContain("return await updater.status()");
   });
 
-  it("does not expose official update prompts in the desktop app menu", () => {
+  it("adds updater access to the macOS app menu without changing the Windows File menu", () => {
     const main = source("src/main/index.ts");
-    expect(main).not.toContain("deriveDesktopUpdateMenuItem");
-    expect(main).not.toContain("DEFAULT_DESKTOP_UPDATE_MENU_LABELS");
-    expect(main).not.toContain('source: "mac-app-menu"');
-    expect(main).not.toContain("updateMenuItem.visible");
-    expect(main).not.toContain("check-for-updates");
+    expect(main).toContain("deriveDesktopUpdateMenuItem");
+    expect(main).toContain("DEFAULT_DESKTOP_UPDATE_MENU_LABELS");
+    expect(main).toContain('source: "mac-app-menu"');
+    expect(main).toContain("updateMenuItem.visible");
+    const fileMenuStart = main.indexOf('label: "File"');
+    const editMenuStart = main.indexOf('label: "Edit"', fileMenuStart);
+    expect(fileMenuStart).toBeGreaterThanOrEqual(0);
+    expect(editMenuStart).toBeGreaterThan(fileMenuStart);
+    const fileMenu = main.slice(fileMenuStart, editMenuStart);
+    expect(fileMenu).not.toContain("updateMenuItem");
     expect(main).not.toContain("showUpdateResultDialog");
     const runtime = source("src/main/runtime.ts");
     expect(runtime).toContain("pendingUpdateDialogRequest");

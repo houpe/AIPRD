@@ -438,6 +438,7 @@ export type OpenDesignHostBridge = {
     // Optional so older host builds still satisfy the bridge shape; callers
     // must feature-detect before invoking.
     pickWorkingDir?(): Promise<OpenDesignHostPickWorkingDirResult>;
+    restoreWorkingDir?(): Promise<OpenDesignHostPickWorkingDirResult>;
   };
   shell: {
     openExternal(url: string): Promise<OpenDesignHostActionResult>;

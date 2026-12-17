@@ -87,7 +87,11 @@ import {
   openFolderDialog,
   pushRecentLinkedDir,
 } from '../providers/registry';
-import { isOpenDesignHostAvailable, pickHostWorkingDir } from '@open-design/host';
+import {
+  isOpenDesignHostAvailable,
+  pickHostWorkingDir,
+  restoreHostWorkingDir,
+} from '@open-design/host';
 import type {
   DesignSystemSummary,
   Project,
@@ -664,10 +668,22 @@ export function HomeView({
   // "Recent folders" submenu. Loaded from the daemon's app-config and bumped
   // whenever the user picks a folder.
   const [recentDirs, setRecentDirs] = useState<string[]>([]);
+  const workingDirTouchedRef = useRef(false);
   useEffect(() => {
     let cancelled = false;
-    void fetchRecentLinkedDirs().then((dirs) => {
-      if (!cancelled) setRecentDirs(dirs);
+    void fetchRecentLinkedDirs().then(async (dirs) => {
+      if (cancelled) return;
+      setRecentDirs(dirs);
+      if (!dirs[0] || workingDirTouchedRef.current) return;
+      if (!isOpenDesignHostAvailable()) {
+        setWorkingDir(dirs[0]);
+        return;
+      }
+      const restored = await restoreHostWorkingDir();
+      if (!cancelled && restored.ok && !workingDirTouchedRef.current) {
+        setWorkingDir(restored.baseDir);
+        setWorkingDirToken(restored.token);
+      }
     });
     return () => {
       cancelled = true;
@@ -2139,6 +2155,7 @@ export function HomeView({
     if (isOpenDesignHostAvailable()) {
       const result = await pickHostWorkingDir();
       if (result.ok) {
+        workingDirTouchedRef.current = true;
         setWorkingDir(result.baseDir);
         setWorkingDirToken(result.token);
         void rememberRecentDir(result.baseDir);
@@ -2163,6 +2180,7 @@ export function HomeView({
     // browser folder path is the expected, working input.
     const picked = await openFolderDialog();
     if (picked) {
+      workingDirTouchedRef.current = true;
       setWorkingDir(picked);
       setWorkingDirToken(null);
       void rememberRecentDir(picked);
@@ -3201,6 +3219,7 @@ export function HomeView({
         onPickWorkingDir={handlePickWorkingDir}
         onPickLocalCodeDir={handlePickLocalCodeDir}
         onSelectRecentWorkingDir={(dir) => {
+          workingDirTouchedRef.current = true;
           setWorkingDir(dir);
           // Recents come from the browser-side picker only; they carry no
           // desktop trust token (and linkedDirs don't need one).
@@ -3208,6 +3227,7 @@ export function HomeView({
           void rememberRecentDir(dir);
         }}
         onClearWorkingDir={() => {
+          workingDirTouchedRef.current = true;
           setWorkingDir(null);
           setWorkingDirToken(null);
         }}

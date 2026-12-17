@@ -12,7 +12,7 @@ function makeRoot(): string {
 }
 
 describe("desktop updater config", () => {
-  it("does not auto-check or auto-download updates by default", () => {
+  it("auto-checks and auto-downloads packaged updates by default", () => {
     const root = makeRoot();
     try {
       const config = resolveDesktopUpdaterConfig({
@@ -24,8 +24,8 @@ describe("desktop updater config", () => {
         source: SIDECAR_SOURCES.PACKAGED,
       });
 
-      expect(config.autoCheck).toBe(false);
-      expect(config.autoDownload).toBe(false);
+      expect(config.autoCheck).toBe(true);
+      expect(config.autoDownload).toBe(true);
     } finally {
       rmSync(root, { force: true, recursive: true });
     }
@@ -44,6 +44,25 @@ describe("desktop updater config", () => {
       });
 
       expect(config.channel).toBe(DESKTOP_UPDATE_CHANNELS.BETA);
+      expect(config.metadataUrl).toBe("https://github.com/houpe/onedesign-releases/releases/latest/download/metadata.json");
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("uses the oneDesign channel on the GitHub feed for oneDesign builds", () => {
+    const root = makeRoot();
+    try {
+      const config = resolveDesktopUpdaterConfig({
+        currentVersion: "0.27.7-onedesign.5",
+        downloadRoot: root,
+        env: {
+          [DESKTOP_UPDATE_ENV.ENABLED]: "1",
+        },
+        source: SIDECAR_SOURCES.PACKAGED,
+      });
+
+      expect(config.channel).toBe("onedesign");
       expect(config.metadataUrl).toBe("https://github.com/houpe/onedesign-releases/releases/latest/download/metadata.json");
     } finally {
       rmSync(root, { force: true, recursive: true });

@@ -101,12 +101,31 @@ export function releaseMatchesCandidate(
 }
 
 export function compareVersions(a: string, b: string): number {
+  const left = onedesignVersion(a);
+  const right = onedesignVersion(b);
+  if (left != null && right != null) {
+    const base = compareLauncherVersions(left.base, right.base);
+    return base !== 0 ? base : Math.sign(left.serial - right.serial);
+  }
   return compareLauncherVersions(a, b);
+}
+
+function onedesignVersion(version: string): { base: string; serial: number } | null {
+  const cleaned = version.trim().replace(/^v/i, "").split("+", 1)[0] ?? "";
+  const one = /^(\d+\.\d+\.\d+)-onedesign\.(\d+)$/i.exec(cleaned);
+  if (one?.[1] != null && one[2] != null) return { base: one[1], serial: Number(one[2]) };
+  const plain = /^(\d+\.\d+\.\d+)$/.exec(cleaned);
+  return plain?.[1] == null ? null : { base: plain[1], serial: 0 };
 }
 
 export function metadataChannel(metadata: Record<string, unknown>): DesktopUpdateChannel | null {
   const channel = stringField(metadata, "channel");
   return isDesktopUpdateChannel(channel) ? channel : null;
+}
+
+function metadataChannelsMatch(metadata: DesktopUpdateChannel, configured: DesktopUpdateChannel): boolean {
+  if (metadata === configured) return true;
+  return configured === "onedesign" && metadata === DESKTOP_UPDATE_CHANNELS.STABLE;
 }
 
 export function releaseVersionForChannel(metadata: Record<string, unknown>, channel: DesktopUpdateChannel): string | null {
@@ -206,7 +225,7 @@ export function selectUpdateCandidate(
       error: createError("metadata-channel-unsupported", "release metadata does not include a supported update channel"),
     };
   }
-  if (channel !== config.channel) {
+  if (!metadataChannelsMatch(channel, config.channel)) {
     return {
       ok: false,
       state: DESKTOP_UPDATE_STATES.ERROR,
