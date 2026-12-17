@@ -2404,6 +2404,7 @@ export function FileWorkspace({
       return;
     }
     if (tabId === DESIGN_FILES_TAB || projectViews.some((item) => item.id === tabId)) {
+      if (tabId !== DESIGN_FILES_TAB) onFocusModeChange?.(true);
       setPersistedActive(tabId);
       return;
     }
@@ -3316,9 +3317,8 @@ export function FileWorkspace({
   useEffect(() => {
     if (activeHtmlViewerFile?.name && window.innerWidth <= 720) onFocusModeChange?.(true);
   }, [activeHtmlViewerFile?.name, onFocusModeChange]);
-  const syncDocumentFocus = useCallback((html: boolean) => {
-    if (!onFocusModeChange) return;
-    onFocusModeChange(html ? window.innerWidth <= 720 : true);
+  const syncDocumentFocus = useCallback(() => {
+    onFocusModeChange?.(true);
   }, [onFocusModeChange]);
   const focusModeRef = useRef(focusMode);
   focusModeRef.current = focusMode;

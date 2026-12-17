@@ -17,6 +17,8 @@ import type {
   PreviewCommentAttachment,
   ProjectBrowserWorkspaceTab,
   ProjectTabsState,
+  ReviewThread,
+  ReviewThreadMessage,
 } from '@open-design/contracts';
 import {
   eventsEndedWithUnfinishedWork,
@@ -329,6 +331,39 @@ function migrate(db: SqliteDb): void {
       ON preview_comments(project_id, conversation_id, updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_preview_comments_conversation_created
       ON preview_comments(project_id, conversation_id, created_at ASC);
+
+    CREATE TABLE IF NOT EXISTS review_threads (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      conversation_id TEXT NOT NULL,
+      owner_key TEXT NOT NULL,
+      number INTEGER NOT NULL,
+      file_path TEXT NOT NULL,
+      anchor TEXT NOT NULL,
+      label TEXT NOT NULL,
+      resolved INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      UNIQUE(project_id, owner_key, number),
+      FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,
+      FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS review_thread_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      thread_id TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+      text TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      assistant_message_id TEXT,
+      state TEXT CHECK (state IS NULL OR state IN ('waiting', 'failed')),
+      FOREIGN KEY(thread_id) REFERENCES review_threads(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_review_threads_owner
+      ON review_threads(project_id, owner_key, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_review_thread_messages_thread
+      ON review_thread_messages(thread_id, id);
 
     CREATE TABLE IF NOT EXISTS tabs (
       project_id TEXT NOT NULL,

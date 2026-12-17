@@ -29,7 +29,7 @@ interface Props {
   projectId: string;
   projectName?: string;
   onBack?: () => void;
-  onSelectPage?: (html: boolean) => void;
+  onSelectPage?: () => void;
   view: View;
   files: PageFile[];
   dirty: Set<string>;

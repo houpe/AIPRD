@@ -20,7 +20,7 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
   projectName?: string;
   onBack?: () => void;
   onReload?: () => void;
-  onSelectPage?: (html: boolean) => void;
+  onSelectPage?: () => void;
   children: (path: string, locate: (target: Target) => void, openNav?: () => void) => ReactNode;
 }) {
   const { locale } = useI18n();
@@ -35,7 +35,7 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
 
   function updateChoice(next: Choice) {
     setChoice(next);
-    onSelectPage?.(next.kind === 'page' && /\.html?$/iu.test(next.page));
+    onSelectPage?.();
   }
 
   async function choose(next: Choice) {

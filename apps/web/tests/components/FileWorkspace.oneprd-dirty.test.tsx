@@ -129,7 +129,7 @@ describe('FileWorkspace onePRD 草稿退出保护', () => {
     }
   });
 
-  it('文档目录在 HTML 页面与基础信息之间切换时同步聊天栏状态', async () => {
+  it('点击文档目录和具体文档时折叠聊天栏', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url.endsWith('/pages')) return Response.json({ pages: [] });
       if (url.includes('oneprd-project.json')) {
@@ -139,12 +139,15 @@ describe('FileWorkspace onePRD 草稿退出保护', () => {
     }));
     vi.mocked(fetchProjectFileText).mockResolvedValue('<button>提交</button>');
     const onFocus = vi.fn();
-    renderWorkspace(single('index.html'), vi.fn(), { onFocusModeChange: onFocus });
+    renderWorkspace({ tabs: ['index.html'], active: '__oneprd_doc__' }, vi.fn(), { onFocusModeChange: onFocus });
     fireEvent.click(await screen.findByRole('tab', { name: /文档目录|PRD/ }));
+    await waitFor(() => expect(onFocus).toHaveBeenLastCalledWith(true));
+    onFocus.mockClear();
     const nav = await screen.findByRole('navigation');
     const page = await within(nav).findByRole('button', { name: 'index' });
     fireEvent.click(page);
-    await waitFor(() => expect(onFocus).toHaveBeenLastCalledWith(false));
+    await waitFor(() => expect(onFocus).toHaveBeenLastCalledWith(true));
+    onFocus.mockClear();
     fireEvent.click(within(nav).getByRole('button', { name: /基础信息|Basics/ }));
     await waitFor(() => expect(onFocus).toHaveBeenLastCalledWith(true));
   });
