@@ -136,7 +136,7 @@ export async function runElectronBuilder(
       entitlementsInherit: config.signed ? macResources.entitlementsInherit : undefined,
       gatekeeperAssess: false,
       hardenedRuntime: config.signed,
-      icon: macResources.iconComposer,
+      icon: macResources.icon,
       identity: config.signed ? undefined : null,
       // The afterSign hook owns notarization, retries, and stapling. Leaving
       // this unset also enables electron-builder's credential-driven notarization.
