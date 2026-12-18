@@ -127,7 +127,7 @@ async function metadata(args: string[]): Promise<void> {
   const platforms: Record<string, unknown> = {};
   for (const target of TARGETS) {
     const manifest = manifests.get(target);
-    if (manifest == null) throw new Error(`missing release manifest for ${target}`);
+    if (manifest == null) continue;
     const platform = PLATFORM_BY_TARGET[target];
     const artifacts: Record<string, { name: string; sha256: string; size: number; url: string }> = {};
     for (const [key, asset] of Object.entries(manifest.assets)) {

@@ -91,11 +91,6 @@ jobs:
             platform: mac
             to: dmg
             namespace: release-onedesign
-          - target: mac-x64
-            os: macos-15-intel
-            platform: mac
-            to: dmg
-            namespace: release-onedesign-intel
           - target: win-x64
             os: windows-latest
             platform: win
@@ -154,15 +149,8 @@ jobs:
           set -euo pipefail
           assets_dir="$RUNNER_TEMP/release-assets"
           for file in "$assets_dir"/*; do
-            case "$(basename "$file")" in manifest-*.json) continue ;; esac
             gh release upload "$TAG" -R "${{ env.DESKTOP_RELEASES_REPO }}" --clobber "$file"
           done
-      - name: Upload release manifest
-        uses: actions/upload-artifact@v7
-        with:
-          name: desktop-manifest-${{ matrix.target }}
-          path: ${{ runner.temp }}/release-assets/manifest-${{ matrix.target }}.json
-          if-no-files-found: error
 
   publish:
     name: Generate metadata and publish release
@@ -176,11 +164,18 @@ jobs:
         with:
           node-version: 24
       - name: Download release manifests
-        uses: actions/download-artifact@v8
-        with:
-          pattern: desktop-manifest-*
-          path: ${{ runner.temp }}/release-manifests
-          merge-multiple: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.ONEDESIGN_RELEASES_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          repo="${{ env.DESKTOP_RELEASES_REPO }}"
+          manifests_dir="$RUNNER_TEMP/release-manifests"
+          mkdir -p "$manifests_dir"
+          for target in mac-arm64 win-x64; do
+            gh release download "$TAG" -R "$repo" --pattern "manifest-$target.json" --dir "$manifests_dir" --clobber
+          done
       - name: Generate and publish updater metadata.json
         shell: bash
         env:
@@ -199,5 +194,8 @@ jobs:
             --out "$metadata_path"
           cat "$metadata_path"
           gh release upload "$TAG" -R "$repo" --clobber "$metadata_path"
+          for target in mac-arm64 win-x64; do
+            gh release delete-asset "$TAG" "manifest-$target.json" -R "$repo" --yes || true
+          done
           gh release edit "$TAG" -R "$repo" --draft=false
           gh release view "$TAG" -R "$repo" --json url,assets --jq '{url, assets: [.assets[].name]}'
