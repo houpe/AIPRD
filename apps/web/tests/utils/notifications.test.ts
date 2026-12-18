@@ -46,6 +46,8 @@ describe('showCompletionNotification', () => {
     expect(MockNotification.instances[0]!.title).toBe('Task completed');
     expect(MockNotification.instances[0]!.options).toMatchObject({
       body: 'Done',
+      icon: '/app-icon.png',
+      badge: '/app-icon.png',
       tag: 'od-task-succeeded',
       renotify: true,
     });
@@ -75,6 +77,8 @@ describe('showCompletionNotification', () => {
       'Task completed',
       expect.objectContaining({
         body: 'Done',
+        icon: '/app-icon.png',
+        badge: '/app-icon.png',
         tag: 'od-task-succeeded',
         renotify: true,
       }),

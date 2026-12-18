@@ -274,6 +274,8 @@ function notificationOptionsFor(
   const tag = opts.tag ?? `od-task-${opts.status}`;
   return {
     body: opts.body,
+    icon: '/app-icon.png',
+    badge: '/app-icon.png',
     tag,
     renotify: true,
     data: {

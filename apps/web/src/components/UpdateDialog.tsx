@@ -476,7 +476,7 @@ export function UpdateDialog() {
           {showSafety ? (
             <Icon name="alert-triangle" size={22} />
           ) : (
-            <span className={`${styles.brandGlyph} od-brand-glyph`} />
+            <img alt="" aria-hidden className={styles.brandGlyph} draggable={false} src="/app-icon.svg" />
           )}
         </div>
         <h2 className={styles.title} id="update-dialog-title">{title}</h2>
