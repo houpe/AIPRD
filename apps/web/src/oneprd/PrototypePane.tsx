@@ -15,7 +15,25 @@ import { useDesignRevision } from './design-preview';
 
 export type Target = { path: string; anchor: string; label: string };
 
-export function detectPrototypeDevice(html: string): 'mobile' | 'desktop' {
+function linkedStylesheets(html: string, pagePath: string): string[] {
+  const folder = pagePath.slice(0, pagePath.lastIndexOf('/') + 1);
+  const paths: string[] = [];
+  for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {
+    if (!/\brel\s*=\s*["'][^"']*\bstylesheet\b/i.test(tag)) continue;
+    const href = tag.match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1]?.trim();
+    if (!href || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) continue;
+    try {
+      const name = decodeURIComponent(new URL(href, 'http://local/' + folder).pathname.slice(1));
+      if (name && !paths.includes(name)) paths.push(name);
+      if (paths.length >= 6) break;
+    } catch {
+      // Ignore malformed stylesheet URLs and keep inspecting the rest.
+    }
+  }
+  return paths;
+}
+
+export function detectPrototypeDevice(html: string, externalCss = ''): 'mobile' | 'desktop' {
   const viewportTag = html.match(/<meta\b[^>]*name=["']viewport["'][^>]*>/i)?.[0]
     ?? html.match(/<meta\b[^>]*content=["'][^"']*["'][^>]*name=["']viewport["'][^>]*>/i)?.[0]
     ?? '';
@@ -26,7 +44,7 @@ export function detectPrototypeDevice(html: string): 'mobile' | 'desktop' {
     /<meta\b[^>]*name=["'](?:mobile-web-app-capable|apple-mobile-web-app-capable)["']/i.test(html)
     || /data-(?:device|layout)=["']mobile["']/i.test(html)
   ) return 'mobile';
-  const style = html.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi)?.join('\n').toLowerCase() ?? '';
+  const style = (html.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi)?.join('\n') ?? '').toLowerCase() + '\n' + externalCss.toLowerCase();
   const hasPhoneClass = /class=["'][^"']*\b(?:phone|mobile)(?:[-_][\w-]+)?\b/i.test(html);
   const hasDesktopClass = /class=["'][^"']*\b(?:desktop|workbench)(?:[-_][\w-]+)?\b/i.test(html);
   const hasMobileQuery = /@media[^{]*max-width\s*:\s*(?:480|576|640|768)px/.test(style);
@@ -39,7 +57,6 @@ export function detectPrototypeDevice(html: string): 'mobile' | 'desktop' {
   if (hasPhoneMarkup && hasNarrowPhone && !hasDesktopClass) return 'mobile';
   if (hasDesktopClass || hasDesktopWidth || hasDesktopQuery) return 'desktop';
   if (hasPhoneMarkup || hasMobileQuery) return 'mobile';
-  if (/width\s*=\s*device-width/.test(viewport)) return 'mobile';
   return 'desktop';
 }
 
@@ -108,12 +125,18 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
       query ? fetch(appendResourceQuery(projectRawUrl(projectId, path), query), { signal, cache: 'no-store' })
         .then(response => response.ok ? response.text() : null) : fetchProjectFileText(projectId, path, { signal, workspaceContext, cache: 'no-store' }),
       fetchProjectPreviewBaseHref(projectId, path, workspaceContext),
-    ]).then(([html, scope]) => {
+    ]).then(async ([html, scope]) => {
       if (signal.aborted) return;
-      if (html !== null) detect.current?.(detectPrototypeDevice(html));
       const folder = path.slice(0, path.lastIndexOf('/') + 1);
       const baseHref = scope?.href ?? new URL(projectRawUrl(projectId, folder, workspaceContext), location.href).href;
       setSource(html === null ? null : buildSrcdoc(html, { baseHref, aiprdBridge: true, previewFocusGuard: true }));
+      if (html !== null) {
+        const sheets = linkedStylesheets(html, path);
+        const css = await Promise.all(sheets.map(name =>
+          fetchProjectFileText(projectId, name, { signal, workspaceContext, cache: 'no-store' })));
+        if (signal.aborted) return;
+        detect.current?.(detectPrototypeDevice(html, css.filter((text): text is string => text !== null).join('\n')));
+      }
     }).catch(() => { if (!signal.aborted) setSource(null); });
     return () => controller.abort();
   }, [projectId, path, workspaceContext, query, revision]);

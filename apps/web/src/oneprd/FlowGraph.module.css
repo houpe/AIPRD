@@ -10,6 +10,10 @@
   background: var(--bg-panel);
 }
 
+.compact {
+  min-height: 0;
+}
+
 .toolbar {
   display: flex;
   align-items: center;

@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { Extension, Mark, Node } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -8,11 +10,13 @@ import { TableKit } from '@tiptap/extension-table';
 import { TextAlign } from '@tiptap/extension-text-align';
 import { StarterKit } from '@tiptap/starter-kit';
 import DOMPurify from 'dompurify';
+import type { Locale } from '../i18n/types';
+import { DocFlowchart, parseFlow } from './DocFlowchart';
 
 export function cleanDoc(html: string) {
   const body = DOMPurify.sanitize(html, {
     ALLOWED_TAGS: ['p', 'div', 'br', 'h1', 'h2', 'h3', 'strong', 'b', 'i', 'em', 'u', 's', 'del', 'ul', 'ol', 'li', 'button', 'table', 'tbody', 'thead', 'tfoot', 'tr', 'td', 'th', 'colgroup', 'col', 'a', 'img', 'video', 'blockquote', 'pre', 'code', 'hr', 'mark', 'span', 'label', 'input'],
-    ALLOWED_ATTR: ['data-page', 'data-anchor', 'data-number', 'type', 'contenteditable', 'title', 'href', 'src', 'alt', 'colspan', 'rowspan', 'colwidth', 'start', 'style', 'data-type', 'data-checked', 'checked', 'controls', 'data-note', 'data-file', 'data-choices', 'data-suggestion'],
+    ALLOWED_ATTR: ['data-page', 'data-anchor', 'data-number', 'type', 'contenteditable', 'title', 'href', 'src', 'alt', 'colspan', 'rowspan', 'colwidth', 'start', 'style', 'data-type', 'data-checked', 'checked', 'controls', 'data-note', 'data-file', 'data-choices', 'data-suggestion', 'data-flow'],
     ADD_TAGS: ['sup'], ADD_ATTR: ['data-footnote'], ALLOW_DATA_ATTR: false, RETURN_DOM: true,
   }) as HTMLElement;
   for (const node of body.querySelectorAll<HTMLElement>('[style]')) {
@@ -148,13 +152,67 @@ const choice = Node.create({
   },
 });
 
-export function docExtensions(fileUrl: (name: string) => string) {
+export function docExtensions(fileUrl: (name: string) => string, locale: Locale = 'zh-CN') {
   const file = { default: null };
+  const flowchart = Node.create({
+    name: 'flowchart', group: 'block', atom: true, draggable: true,
+    addAttributes: () => ({
+      'data-flow': { default: '', parseHTML: element => element.getAttribute('data-flow') ?? '' },
+    }),
+    parseHTML: () => [{ tag: 'div[data-flow]' }],
+    renderHTML: ({ HTMLAttributes }) => ['div', HTMLAttributes],
+    addNodeView: () => ({ editor, node, getPos }) => {
+      const dom = document.createElement('div');
+      dom.className = 'doc-flowchart';
+      dom.contentEditable = 'false';
+      const root = createRoot(dom);
+      let current = node;
+      let observer: MutationObserver | undefined;
+      const render = () => root.render(createElement(DocFlowchart, {
+        flow: parseFlow(String(current.attrs['data-flow'] ?? '')),
+        editable: editor.isEditable,
+        locale,
+        onChange: next => {
+          const pos = getPos();
+          if (!editor.isEditable || pos === undefined) return;
+          editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { 'data-flow': JSON.stringify(next) }));
+        },
+        onRemove: () => {
+          const pos = getPos();
+          if (!editor.isEditable || pos === undefined) return;
+          editor.view.dispatch(editor.state.tr.delete(pos, pos + current.nodeSize));
+        },
+      }));
+      // 节点视图创建时 editor.view 尚未挂好；setEditable 也不重建节点视图，Observe contenteditable 同步编辑态。
+      const sync = () => {
+        render();
+        if (!observer && editor.view?.dom) {
+          observer = new MutationObserver(render);
+          observer.observe(editor.view.dom, { attributes: true, attributeFilter: ['contenteditable'] });
+        }
+      };
+      queueMicrotask(sync);
+      return {
+        dom,
+        update: next => {
+          current = next;
+          sync();
+          return true;
+        },
+        stopEvent: () => true,
+        ignoreMutation: () => true,
+        destroy: () => {
+          observer?.disconnect();
+          root.unmount();
+        },
+      };
+    },
+  });
   return [
     StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false, defaultProtocol: 'https' } }),
     TableKit.configure({ table: { resizable: true, cellMinWidth: 50 } }),
     TextAlign.configure({ types: ['paragraph', 'heading'] }),
-    Highlight, TaskList, TaskItem.configure({ nested: true }), folding, control, reviewMark('note'), reviewMark('suggestion'), choice,
+    Highlight, TaskList, TaskItem.configure({ nested: true }), folding, control, reviewMark('note'), reviewMark('suggestion'), choice, flowchart,
     Node.create({
       name: 'footnote', group: 'inline', inline: true, atom: true,
       addAttributes: () => ({ 'data-footnote': { default: '' } }),

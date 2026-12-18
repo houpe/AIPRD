@@ -33,9 +33,10 @@
 .oneprd-queue li { display: flex; align-items: center; justify-content: space-between; padding: 8px 4px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .oneprd-queue small { display: block; color: var(--text-muted); }
 .oneprd-ai-marks { position: absolute; inset: 0; z-index: 5; overflow: visible; pointer-events: none; }
-.oneprd-ai-mark { --oneprd-mark-color: var(--red, #e5484d); position: absolute; box-sizing: border-box; color: var(--oneprd-mark-color); pointer-events: none; }
+.oneprd-ai-mark { --oneprd-mark-color: var(--text-muted); position: absolute; box-sizing: border-box; color: var(--oneprd-mark-color); pointer-events: none; }
 .oneprd-ai-mark[data-status=sent] { --oneprd-mark-color: var(--amber, #f59e0b); }
 .oneprd-ai-mark[data-status=done] { --oneprd-mark-color: var(--green, #0c9d58); }
+.oneprd-ai-mark[data-status=failed] { --oneprd-mark-color: var(--red, #e5484d); }
 .oneprd-ai-mark__outline {
   position: absolute;
   inset: -2px;
@@ -54,16 +55,17 @@
   width: 24px;
   height: 24px;
   padding: 0;
-  border: 2px solid var(--bg-panel, #fff);
+  border: 2px solid var(--oneprd-mark-color);
   border-radius: 999px;
-  background: var(--oneprd-mark-color);
+  background: var(--bg-panel, #fff);
+  color: var(--oneprd-mark-color);
   cursor: pointer;
   pointer-events: auto;
   box-shadow: var(--shadow-md, 0 3px 10px #0003);
   transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-/* 圆点和状态文字统一使用标记色，图标单独给白色。 */
-.oneprd-ai-mark__bubble svg { color: #fff; }
+/* 图标、圆框和状态文字统一使用状态色。 */
+.oneprd-ai-mark__bubble svg { color: currentColor; }
 .oneprd-ai-mark__bubble:hover,
 .oneprd-ai-mark__bubble:focus-visible { transform: scale(1.1); outline: none; }
 .oneprd-ai-mark[data-flip-y] .oneprd-ai-mark__bubble { top: 2px; }

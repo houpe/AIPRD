@@ -1,6 +1,7 @@
 import { Editor } from '@tiptap/core';
 import { useEffect, useRef, useState } from 'react';
 import { useProjectCollabContext } from '../collab/collab-context';
+import { useI18n } from '../i18n';
 import { projectRawUrl } from '../providers/registry';
 import { cleanDoc, docExtensions } from './docContent';
 
@@ -31,6 +32,7 @@ export function useDocEditor({ projectId, initial, ariaLabel = '文档正文', e
   onChange: (html: string) => void;
 }) {
   const { workspaceContext } = useProjectCollabContext();
+  const { locale } = useI18n();
   const paper = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<Editor>();
   const [footnotes, setFootnotes] = useState(() => readFootnotes(initial));
@@ -48,7 +50,7 @@ export function useDocEditor({ projectId, initial, ariaLabel = '文档正文', e
       element: paper.current,
       content: seed.current,
       editable: editableRef.current,
-      extensions: docExtensions(name => projectRawUrl(projectId, name, workspaceContext)),
+      extensions: docExtensions(name => projectRawUrl(projectId, name, workspaceContext), locale),
       editorProps: {
         attributes: { class: 'linked-editor', role: 'textbox', 'aria-label': ariaLabel, 'aria-multiline': 'true' },
         transformPastedHTML: cleanDoc,
@@ -65,7 +67,7 @@ export function useDocEditor({ projectId, initial, ariaLabel = '文档正文', e
     setFootnotes(readFootnotes(seed.current));
     setEditor(instance);
     return () => instance.destroy();
-  }, [projectId, workspaceContext, ariaLabel]);
+  }, [projectId, workspaceContext, ariaLabel, locale]);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed || initial === applied.current) return;

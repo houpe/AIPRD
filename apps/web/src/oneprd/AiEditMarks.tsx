@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Clock, MessageSquareText, Trash2, X } from 'lucide-react';
+import { Check, CircleAlert, Clock, MessageSquareText, Trash2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { OneprdRect } from './bridge';
 import type { EditItem } from './EditQueue';
@@ -21,6 +21,7 @@ export function AiEditMarks({ marks, bounds, onClear }: {
   return <div className="oneprd-ai-marks" aria-label={zh ? 'AI 修改标记' : 'AI edit marks'}>
     {marks.map(({ item, rect }) => {
       const done = item.status === 'done';
+      const failed = item.status === 'failed';
       const active = open === item.id;
       const flipX = !!bounds && rect.x + rect.width > bounds.width - 260;
       const flipY = !!bounds && rect.y < 16;
@@ -28,7 +29,9 @@ export function AiEditMarks({ marks, bounds, onClear }: {
         ? (zh ? '处理完成' : 'Done')
         : item.status === 'sent'
           ? (zh ? '处理中' : 'In progress')
-          : (zh ? '待开始' : 'Not started');
+          : failed
+            ? (zh ? '失败' : 'Failed')
+            : (zh ? '待开始' : 'Not started');
       return <div key={item.id} className="oneprd-ai-mark" data-status={item.status}
         data-testid="ai-edit-mark" data-flip-x={flipX || undefined} data-flip-y={flipY || undefined}
         style={{ left: rect.x, top: rect.y, width: Math.max(rect.width, 8), height: Math.max(rect.height, 8) }}>
@@ -36,9 +39,10 @@ export function AiEditMarks({ marks, bounds, onClear }: {
         <button type="button" className="oneprd-ai-mark__bubble" aria-expanded={active}
           aria-label={(zh ? '查看修改意见：' : 'View edit: ') + item.note}
           title={item.note} onClick={() => setOpen(active ? null : item.id)}>
-          {item.status === 'done' ? <Check size={12} strokeWidth={2.4} />
+          {done ? <Check size={12} strokeWidth={2.4} />
             : item.status === 'sent' ? <Clock size={12} strokeWidth={2.4} />
-              : <MessageSquareText size={12} />}
+              : failed ? <CircleAlert size={12} strokeWidth={2.4} />
+                : <MessageSquareText size={12} />}
         </button>
         {active && <div className="oneprd-ai-mark__panel" role="dialog" aria-label={zh ? '修改意见' : 'Edit note'}>
           <header>

@@ -48,6 +48,19 @@ describe('AI edit marks', () => {
     expect(screen.getByRole('dialog').textContent).toContain('处理完成');
   });
 
+  it('marks failed edits with a failed status and label', () => {
+    const item = createEditItem({
+      path: 'index.html', note: '把标题改成蓝色', prompt: '把标题改成蓝色', anchor: '@h1',
+      rect: { anchor: '@h1', x: 10, y: 20, width: 80, height: 24, visible: true, count: 1 },
+      status: 'failed',
+    });
+    render(<I18nProvider initial="zh-CN"><AiEditMarks marks={[{ item, rect: item.rect! }]} onClear={() => {}} /></I18nProvider>);
+    const mark = screen.getByTestId('ai-edit-mark');
+    expect(mark.getAttribute('data-status')).toBe('failed');
+    fireEvent.click(screen.getByRole('button', { name: /查看修改意见/ }));
+    expect(screen.getByRole('dialog').textContent).toContain('失败');
+  });
+
   it('opens the note panel and clears a mark', () => {
     render(<I18nProvider initial="zh-CN"><Harness running={false} /></I18nProvider>);
     fireEvent.click(screen.getByText('seed'));

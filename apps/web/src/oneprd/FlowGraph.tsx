@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from 'react';
 
 import { useI18n } from '../i18n';
+import type { Locale } from '../i18n/types';
 import { oneprdEditorText } from './editor-i18n';
 import { graphLayout, LABEL_HEIGHT, LABEL_PAD, LABEL_ROW, NODE_SIZE, type FlowEdge, type FlowNode, type PositionedEdge, type PositionedNode } from './flow-model';
 import styles from './FlowGraph.module.css';
@@ -23,6 +24,11 @@ export interface FlowGraphProps {
   onRenameNode?: (nodeId: string, label: string) => void;
   onRenameEdge?: (from: string, to: string, label: string) => void;
   onAddEdge?: (from: string, to: string) => void;
+  /** 文档内嵌的紧凑只读视图：不渲染工具栏和引导条。 */
+  compact?: boolean;
+  /** 不显示节点下方的「文档/关联规则」说明。 */
+  hideMeta?: boolean;
+  locale?: Locale;
 }
 
 const PAD = 24;
@@ -252,8 +258,12 @@ export function FlowGraph({
   onRenameNode,
   onRenameEdge,
   onAddEdge,
+  compact,
+  hideMeta,
+  locale,
 }: FlowGraphProps): ReactElement {
-  const text = oneprdEditorText(useI18n().locale);
+  const i18n = useI18n();
+  const text = oneprdEditorText(locale ?? i18n.locale);
   const [offsets, setOffsets] = useState<Record<string, Point>>({});
   const geometry = useMemo(() => buildGraph(nodes, edges, offsets), [nodes, edges, offsets]);
   const autoNodes = useMemo(() => graphLayout(nodes, edges).nodes, [nodes, edges]);
@@ -496,8 +506,8 @@ export function FlowGraph({
   const linkingNode = linkingFrom ? geometry.nodes.find((node) => node.id === linkingFrom) : null;
 
   return (
-    <div className={styles.root} data-scale={scale.toFixed(3)} data-fit={fitted ? 'true' : 'false'}>
-      <div className={styles.toolbar}>
+    <div className={`${styles.root}${compact ? ` ${styles.compact}` : ''}`} data-scale={scale.toFixed(3)} data-fit={fitted ? 'true' : 'false'}>
+      {!compact && <div className={styles.toolbar}>
         {onAddNode ? (
           <div className={styles.controls}>
             <button type="button" className="oneprd-button" onClick={() => createNode(false)}>{text.nodeAdd}</button>
@@ -535,8 +545,8 @@ export function FlowGraph({
             <span className={styles.zoomValue}>{Math.round(scale * 100)}%</span>
           </div>
         </div>
-      </div>
-      {onAddNode && <div className={styles.guide}>{text.flowHint}</div>}
+      </div>}
+      {!compact && onAddNode && <div className={styles.guide}>{text.flowHint}</div>}
       <div className={styles.viewport} tabIndex={-1} ref={viewportRef} onPointerDown={startPan}>
         <div className={styles.spacer} style={{ width: left + geometry.width * scale, height: geometry.height * scale }}>
           <div
@@ -636,7 +646,7 @@ export function FlowGraph({
                   }}
                 >
                   <strong>{node.label || text.nodeName}</strong>
-                  <span>{node.ruleIds.length > 0 ? `${node.ruleIds.length} ${text.linkedRules}` : text.document}</span>
+                  {!hideMeta && <span>{node.ruleIds.length > 0 ? `${node.ruleIds.length} ${text.linkedRules}` : text.document}</span>}
                 </button>
               );
             })}

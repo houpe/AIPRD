@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { OneprdRect } from './bridge';
 
-export type EditStatus = 'draft' | 'sent' | 'done';
+export type EditStatus = 'draft' | 'sent' | 'done' | 'failed';
 export type EditItem = {
   id: string;
   path: string;
@@ -78,7 +78,7 @@ export function EditQueue({ queue, send }: {
   const zh = locale.startsWith('zh');
   const [expanded, setExpanded] = useState(false);
   const { items, busy, failed, update } = queue;
-  const pending = items.filter(item => item.status === 'draft');
+  const pending = items.filter(item => item.status === 'draft' || item.status === 'failed');
   async function submit() {
     if (busy || pending.length === 0) return;
     update(current => ({ ...current, busy: true, failed: false }));
@@ -90,7 +90,9 @@ export function EditQueue({ queue, send }: {
         ? current.items.map(item => sentIds.has(item.id)
           ? { ...item, status: 'sent', seenRun: false }
           : item)
-        : current.items }));
+        : current.items.map(item => sentIds.has(item.id)
+          ? { ...item, status: 'failed', seenRun: false }
+          : item) }));
   }
   if (pending.length === 0 && !failed) return null;
   return <aside className="oneprd-note oneprd-queue">

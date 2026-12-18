@@ -43,6 +43,22 @@ describe('detectPrototypeDevice', () => {
     )).toBe('mobile');
   });
 
+  it('detects a desktop page whose responsive layout lives in an external stylesheet', () => {
+    expect(detectPrototypeDevice(
+      '<meta name="viewport" content="width=device-width, initial-scale=1">'
+      + '<link rel="stylesheet" href="assets/app.css"><body><div class="side"></div></body>',
+      '.side { width: 220px; } @media (max-width: 1023px) { .side { transform: translateX(-100%); } }',
+    )).toBe('desktop');
+  });
+
+  it('keeps a phone shell mobile when its width comes from an external stylesheet', () => {
+    expect(detectPrototypeDevice(
+      '<meta name="viewport" content="width=device-width, initial-scale=1">'
+      + '<link rel="stylesheet" href="assets/app.css"><body><div class="phone-shell"></div></body>',
+      '.phone-shell { width: 390px; }',
+    )).toBe('mobile');
+  });
+
   it('does not treat a desktop page with a mobile menu class as mobile', () => {
     expect(detectPrototypeDevice(
       '<meta name="viewport" content="width=device-width, initial-scale=1">'

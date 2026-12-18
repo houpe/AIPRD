@@ -1,9 +1,10 @@
 import { getMarkRange, type Editor } from '@tiptap/core';
-import { AlignCenter, AlignLeft, AlignRight, Bold, Code, Highlighter, ImagePlus, Italic, Link2, List, ListChecks, ListOrdered, Maximize2, MessageSquare, Minus, Quote, Redo2, Search, Sparkles, Strikethrough, Table2, Underline, Undo2, X, type LucideIcon } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, Bold, Code, Highlighter, ImagePlus, Italic, Link2, List, ListChecks, ListOrdered, Maximize2, MessageSquare, Minus, Quote, Redo2, Search, Sparkles, Strikethrough, Table2, Underline, Undo2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useProjectCollabContext } from '../collab/collab-context';
 import { uploadProjectFile } from '../providers/registry';
+import { defaultFlow } from './DocFlowchart';
 
 type Props = {
   editor: Editor; projectId: string; editing: boolean; title: string;
@@ -132,6 +133,11 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zo
     window.print();
     setPanel('');
   }
+  function insertFlowchart() {
+    setMessage('');
+    setPanel('');
+    run().insertContent({ type: 'flowchart', attrs: { 'data-flow': JSON.stringify(defaultFlow()) } }).run();
+  }
   async function upload(file: File) {
     setMessage('上传中…');
     const saved = await uploadProjectFile(projectId, file, 'doc2-' + crypto.randomUUID() + '-' + file.name, workspaceContext);
@@ -247,6 +253,8 @@ export function DocToolbar({ editor, projectId, editing, title, wide, onWide, zo
         <i />
         <button type="button" className="oneprd-button" aria-label="插入表格" aria-expanded={panel === '表格'}
           onMouseDown={event => event.preventDefault()} onClick={() => toggle('表格')}><Table2 size={15} />表格</button>
+        <button type="button" className="oneprd-button" aria-label="插入流程图" title="在光标处插入可编辑流程图"
+          onMouseDown={event => event.preventDefault()} onClick={insertFlowchart}><Workflow size={15} />流程图</button>
         {tool('插入图片或视频', ImagePlus, () => media.current?.click())}
         <input hidden type="file" accept="image/*,video/*" ref={media} onChange={event => {
           const file = event.target.files?.[0];
