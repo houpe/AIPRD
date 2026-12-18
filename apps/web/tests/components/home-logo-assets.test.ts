@@ -16,13 +16,12 @@ const heroLogotypeSvg = read('../../public/logo-03.svg');
 // channel as the glyph mask it assembles out of coloured blocks.
 const heroPixelScanSvg = read('../../public/logo-scan.svg');
 
-// The current OpenDesign brand glyph is the ink superellipse tile introduced
-// with the landing-page rebrand (landing PR #3444): its outline starts with
-// this path command in every export of the mark.
-const CURRENT_GLYPH_PATH_PREFIX = 'M41 0.726562';
+// The current oneDesign brand glyph is the refreshed dark mark: its outline
+// starts with this path command in every export of the mark.
+const CURRENT_GLYPH_PATH_PREFIX = 'M128.76 53.28';
 // The retired glyph was a 444x444 dark tile (#202020) whose cursor arrow was
 // drawn as a separate path starting at this command.
-const RETIRED_GLYPH_MARKERS = ['#202020', 'M212.059', 'width="444"'];
+const RETIRED_GLYPH_MARKERS = ['M41 0.726562', 'M212.059', 'width="444"'];
 
 describe('Home logo assets', () => {
   it('ships the current brand glyph in the public logo assets', () => {
