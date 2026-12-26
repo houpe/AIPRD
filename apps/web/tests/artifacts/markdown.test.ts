@@ -170,6 +170,16 @@ describe('renderMarkdownToSafeHtml', () => {
     expect(out).not.toContain('a\\|b');
   });
 
+  it('marks fenced mermaid blocks for hydration without changing ordinary code blocks', () => {
+    const mermaid = renderMarkdownToSafeHtml('```mermaid\ngraph TD\nA-->B\n```');
+    expect(mermaid).toContain('<pre data-markdown-mermaid="true"><code class="language-mermaid">graph TD');
+    expect(mermaid).toContain('A--&gt;B');
+
+    const ordinary = renderMarkdownToSafeHtml('```ts\nconst x = 1;\n```');
+    expect(ordinary).toContain('<pre><code class="language-ts">const x = 1;</code></pre>');
+    expect(ordinary).not.toContain('data-markdown-mermaid');
+  });
+
   it('does not rewrite fenced code pipes', () => {
     const md = ['```sh', 'echo `date | cut -d" " -f1`', '```'].join('\n');
     const out = renderMarkdownToSafeHtml(md);

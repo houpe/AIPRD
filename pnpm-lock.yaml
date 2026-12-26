@@ -381,6 +381,9 @@ importers:
       lucide-react:
         specifier: 1.16.0
         version: 1.16.0(react@18.3.1)
+      mermaid:
+        specifier: 11.16.0
+        version: 11.16.0
       micromark:
         specifier: 4.0.2
         version: 4.0.2

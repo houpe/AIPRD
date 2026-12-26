@@ -69,6 +69,7 @@ describe('block count invariant (extraction matches rendered DOM)', () => {
     ['headings + paragraphs', ['# A', '', 'one', '', '## B', '', 'two'].join('\n')],
     ['lists', ['- a', '- b', '', '1. c', '2. d'].join('\n')],
     ['fenced code', ['intro', '', '```js', 'const x = 1;', '```', '', 'outro'].join('\n')],
+    ['mermaid fence', ['intro', '', '```mermaid', 'graph TD', 'A-->B', '```', '', 'outro'].join('\n')],
     ['blockquote', ['> quote line one', '> quote line two', '', 'after'].join('\n')],
     ['gfm table', ['| a | b |', '| - | - |', '| 1 | 2 |', '', 'tail'].join('\n')],
     ['thematic break', ['above', '', '---', '', 'below'].join('\n')],

@@ -121,6 +121,7 @@ import { recordFirstLoopStep } from '../onboarding/first-loop';
 import { observeAnalytics } from '../analytics/observe';
 import { MarkdownRenderer, artifactRendererRegistry } from '../artifacts/renderer-registry';
 import { renderMarkdownToSafeHtml } from '../artifacts/markdown';
+import { hydrateMarkdownMermaidBlocks, MARKDOWN_MERMAID_ATTR } from '../runtime/mermaid';
 import {
   artifactExportOriginProps,
   matchingArtifactVersionId,
@@ -910,6 +911,7 @@ function markdownCodeBlockLanguage(content: string): MarkdownCodeLanguage | null
     jsx: { lang: 'jsx', label: 'JSX' },
     markdown: { lang: 'markdown', label: 'Markdown' },
     md: { lang: 'markdown', label: 'Markdown' },
+    mermaid: { lang: 'mermaid', label: 'Mermaid' },
     php: { lang: 'php', label: 'PHP' },
     py: { lang: 'python', label: 'Python' },
     python: { lang: 'python', label: 'Python' },
@@ -943,6 +945,8 @@ async function highlightMarkdownCodeBlocks(html: string): Promise<string> {
   await Promise.all(blocks.map(async (block) => {
     const code = block.querySelector<HTMLElement>('pre > code');
     if (!code) return;
+    const pre = code.closest('pre');
+    if (pre?.getAttribute(MARKDOWN_MERMAID_ATTR) === 'true') return;
     const language = markdownCodeBlockLanguage(code.outerHTML);
     if (!language) return;
     const source = (code.textContent ?? '').replace(/\n$/, '');
@@ -953,7 +957,7 @@ async function highlightMarkdownCodeBlocks(html: string): Promise<string> {
     if (!(highlightedPre instanceof HTMLElement)) return;
     highlightedPre.classList.add('markdown-shiki');
     highlightedPre.setAttribute('data-lang', language.label);
-    code.closest('pre')?.replaceWith(highlightedPre);
+    pre?.replaceWith(highlightedPre);
     block.setAttribute(MARKDOWN_CODE_LANGUAGE_ATTR, language.label);
     changed = true;
     return highlightedPre;
@@ -20805,6 +20809,13 @@ function MarkdownViewer({
       setMarkdownCodeBlockCopiedState(copiedMarkdownBlockRef.current, true, t);
     }
   }, [html, t]);
+
+  useEffect(() => {
+    if (!showPreview) return undefined;
+    const article = markdownArticleRef.current;
+    if (!article) return undefined;
+    return hydrateMarkdownMermaidBlocks(article);
+  }, [html, showPreview]);
 
   useEffect(() => {
     if (mode !== 'split') {

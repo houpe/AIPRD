@@ -62,7 +62,15 @@ function escapeCodeSpanPipes(line: string): string {
 function postProcessMarkdownHtml(html: string): string {
   let out = html.trim();
   out = out.replace(/>\n+</g, '><');
-  out = out.replace(/<pre><code([^>]*)>([\s\S]*?)\n<\/code><\/pre>/g, '<pre><code$1>$2</code></pre>');
+  out = out.replace(
+    /<pre><code\b([^>]*)>([\s\S]*?)<\/code><\/pre>/g,
+    (_match, attrs: string, body: string) => {
+      const normalized = body.endsWith('\n') ? body.slice(0, -1) : body;
+      const isMermaid = /\bclass=(["'])[^"']*\blanguage-mermaid\b[^"']*\1/i.test(attrs);
+      const open = isMermaid ? '<pre data-markdown-mermaid="true">' : '<pre>';
+      return `${open}<code${attrs}>${normalized}</code></pre>`;
+    },
+  );
   out = out.replace(/<blockquote><p>([\s\S]*?)<\/p><\/blockquote>/g, '<blockquote>$1</blockquote>');
   out = out.replace(/\salign="(left|center|right)"/g, ' style="text-align:$1"');
   out = out.replace(/<table>/g, '<div class="md-table-wrap"><table class="md-table">');

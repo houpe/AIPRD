@@ -328,6 +328,18 @@
   border-radius: var(--radius-pill);
   background: rgba(148, 163, 184, 0.34);
 }
+.markdown-mermaid-diagram,
+.md-mermaid-diagram {
+  overflow-x: auto;
+  padding: 16px 18px;
+}
+.markdown-mermaid-diagram svg,
+.md-mermaid-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
 .markdown-rendered :where(p, li, blockquote, th, td, h1, h2, h3, h4, h5, h6) > code {
   padding: 0.13em 0.38em;
   border: 1px solid var(--markdown-inline-code-border);

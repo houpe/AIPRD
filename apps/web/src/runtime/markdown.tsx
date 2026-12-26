@@ -15,6 +15,7 @@ import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode 
 import { useT } from '../i18n';
 import { copyToClipboard } from '../lib/copy-to-clipboard';
 import { Icon } from '../components/Icon';
+import { isMermaidLanguage, MermaidBlock } from './mermaid';
 
 export type MarkdownLinkClickHandler = (
   href: string,
@@ -298,6 +299,21 @@ function renderBlock(block: Block, key: number, options?: RenderMarkdownOptions)
   }
   if (block.kind === 'code') {
     if (block.lang === 'oneprd-json') return <OneprdCard key={key} body={block.body} />;
+    if (isMermaidLanguage(block.lang)) {
+      return (
+        <MermaidBlock
+          key={key}
+          source={block.body}
+          fallback={(
+            <MarkdownCodeBlock
+              body={block.body}
+              lang={block.lang}
+              syntaxHighlight={false}
+            />
+          )}
+        />
+      );
+    }
     return (
       <MarkdownCodeBlock
         key={key}

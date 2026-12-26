@@ -16,6 +16,14 @@ import {
 } from '../../src/collab/collab-context';
 import type { WorkspaceCollabContext } from '@open-design/contracts';
 
+const mermaidMock = vi.hoisted(() => ({
+  initialize: vi.fn(),
+  parse: vi.fn(),
+  render: vi.fn(),
+}));
+
+vi.mock('mermaid', () => ({ default: mermaidMock }));
+
 vi.mock('../../src/providers/registry', async () => {
   const actual = await vi.importActual<typeof import('../../src/providers/registry')>(
     '../../src/providers/registry',
@@ -103,6 +111,11 @@ describe('FileViewer markdown code block copy', () => {
     originalExecCommand = Object.getOwnPropertyDescriptor(document, 'execCommand');
     mockedFetchProjectFileText.mockResolvedValue('```ts\nconsole.log("copied")\n```');
     mockedWriteProjectTextFile.mockResolvedValue(baseFile({ size: 12 }));
+    mermaidMock.parse.mockResolvedValue({ diagramType: 'flowchart' });
+    mermaidMock.render.mockResolvedValue({
+      svg: '<svg data-fileviewer-mermaid="ok"></svg>',
+      diagramType: 'flowchart',
+    });
     writeTextMock = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -422,5 +435,56 @@ describe('FileViewer markdown code block copy', () => {
     expect(editor.value).toBe('initial draft');
     expect(editor.selectionStart).toBe(8);
     expect(editor.selectionEnd).toBe(8);
+  });
+
+  it('hydrates fenced mermaid blocks in the markdown preview and preserves copy controls', async () => {
+    mockedFetchProjectFileText.mockResolvedValue(
+      ['```mermaid', 'graph TD', 'A-->B', '```', '', '```ts', 'const ok = true;', '```'].join('\n'),
+    );
+    const { container } = render(
+      <FileViewer projectId="project-1" projectKind="prototype" file={baseFile()} />,
+    );
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('.markdown-mermaid-diagram svg[data-fileviewer-mermaid="ok"]'),
+      ).toBeTruthy();
+    });
+    const diagram = container.querySelector('.markdown-mermaid-diagram') as HTMLElement;
+    const block = diagram.closest('.markdown-code-block') as HTMLElement;
+    const pre = block.querySelector('pre') as HTMLElement;
+    expect(pre.hidden).toBe(true);
+    expect(pre.getAttribute('data-markdown-mermaid')).toBe('true');
+    expect(block.getAttribute('data-code-language')).toBe('Mermaid');
+    expect(container.querySelectorAll('.markdown-code-block')).toHaveLength(2);
+
+    const copyButton = block.querySelector('.markdown-code-copy') as HTMLButtonElement;
+    expect(copyButton).toBeTruthy();
+    fireEvent.click(copyButton);
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledWith('graph TD\nA-->B');
+    });
+  });
+
+  it('keeps invalid mermaid source visible in the markdown preview', async () => {
+    mermaidMock.parse.mockResolvedValueOnce(false);
+    mockedFetchProjectFileText.mockResolvedValue(
+      ['```mermaid', 'bad graph', '```', '', '```js', 'console.log(1);', '```'].join('\n'),
+    );
+    const { container } = render(
+      <FileViewer projectId="project-1" projectKind="prototype" file={baseFile()} />,
+    );
+
+    await waitFor(() => {
+      expect(mermaidMock.parse).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(container.querySelectorAll('.markdown-code-copy')).toHaveLength(2);
+    });
+    expect(container.querySelector('.markdown-mermaid-diagram')).toBeNull();
+    const pre = container.querySelector('pre[data-markdown-mermaid="true"]') as HTMLElement;
+    expect(pre.hidden).toBe(false);
+    expect(pre.textContent).toContain('bad graph');
+    expect(container.querySelectorAll('.markdown-code-block')).toHaveLength(2);
   });
 });

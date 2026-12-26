@@ -5,6 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { renderMarkdown } from '../../src/runtime/markdown';
 
+const mermaidMock = vi.hoisted(() => ({
+  initialize: vi.fn(),
+  parse: vi.fn(),
+  render: vi.fn(),
+}));
+
+vi.mock('mermaid', () => ({ default: mermaidMock }));
+
 function html(input: string): string {
   return renderToStaticMarkup(<>{renderMarkdown(input)}</>);
 }
@@ -367,5 +375,34 @@ describe('renderMarkdown', () => {
     expect(out).toContain('class="md-oneprd-card"');
     expect(out).not.toContain('md-oneprd-card__meta');
     expect(out).not.toContain('&quot;pages&quot;');
+  });
+
+  it('renders mermaid fenced blocks asynchronously while keeping ordinary code blocks unchanged', async () => {
+    mermaidMock.parse.mockResolvedValue({ diagramType: 'flowchart' });
+    mermaidMock.render.mockResolvedValue({
+      svg: '<svg data-markdown-mermaid-svg="ok"></svg>',
+      diagramType: 'flowchart',
+    });
+    const md = ['```mermaid', 'graph TD', 'A-->B', '```', '', '```tsx', 'export const ok = true;', '```'].join('\n');
+    const { container } = render(<>{renderMarkdown(md)}</>);
+
+    await waitFor(() => {
+      expect(container.querySelector('.md-mermaid-diagram svg[data-markdown-mermaid-svg="ok"]')).toBeTruthy();
+    });
+    const ordinary = container.querySelector('.md-code-block:not(.md-mermaid-block)');
+    expect(ordinary?.textContent).toContain('export const ok = true;');
+    expect(ordinary?.querySelector('.md-code-header')).toBeTruthy();
+  });
+
+  it('keeps invalid mermaid source readable in the fallback code block', async () => {
+    mermaidMock.parse.mockResolvedValueOnce(false);
+    const { container } = render(<>{renderMarkdown('```mermaid\nbroken graph\n```')}</>);
+
+    await waitFor(() => {
+      expect(mermaidMock.parse).toHaveBeenCalledWith('broken graph', { suppressErrors: true });
+    });
+    expect(container.querySelector('.md-mermaid-diagram')).toBeNull();
+    expect(container.querySelector('.md-code-block')?.textContent).toContain('broken graph');
+    expect(container.querySelector('.md-code-header')).toBeTruthy();
   });
 });
