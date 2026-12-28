@@ -195,6 +195,14 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
         const pagePath = String(file.path ?? file.name);
         return /\.html?$/i.test(pagePath) || /\.sketch\.json$/i.test(pagePath);
       });
+      const markdownFiles = files
+        .map((file) => String(file.path ?? file.name))
+        .filter((filePath) => /\.md$/iu.test(filePath))
+        .sort((a, b) => a.localeCompare(b))
+        .map((filePath) => ({
+          path: filePath,
+          title: filePath.split('/').pop()?.replace(/\.md$/iu, '') || filePath,
+        }));
       const pages = await Promise.all(previewFiles.map(async (file) => {
         const pagePath = String(file.path ?? file.name);
         if (/\.sketch\.json$/i.test(pagePath)) {
@@ -242,6 +250,7 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
       res.json({
         project: { id: projectId, name: project.name?.trim() || projectId },
         pages,
+        markdownFiles,
       });
     } catch (error) {
       fail(res, error);
@@ -468,6 +477,8 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
       const files = await listFiles(ctx.projectsRoot, projectId, { metadata: project.metadata });
       const htmlPages: PreviewDocPage[] = [];
       const sketchPages: Array<{ path: string; title: string; kind: 'sketch'; prd: null; sketchText: string }> = [];
+      const markdownFiles: Array<{ path: string; title: string }> = [];
+      const markdownRaw: Record<string, string> = {};
       for (const file of files) {
         const pagePath = String(file.path ?? file.name);
         if (/\.html?$/i.test(pagePath)) {
@@ -477,9 +488,17 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
           const sketch = await readProjectFile(ctx.projectsRoot, projectId, pagePath, project.metadata)
             .then((detail) => detail.buffer.toString('utf8')).catch(() => '');
           sketchPages.push({ path: pagePath, title: fallbackTitle, kind: 'sketch', prd: null, sketchText: sketch });
+        } else if (/\.md$/iu.test(pagePath)) {
+          markdownFiles.push({
+            path: pagePath,
+            title: pagePath.split('/').pop()?.replace(/\.md$/iu, '') || pagePath,
+          });
+          markdownRaw[pagePath] = await readProjectFile(ctx.projectsRoot, projectId, pagePath, project.metadata)
+            .then((detail) => detail.buffer.toString('utf8')).catch(() => '');
         }
       }
       htmlPages.sort((a, b) => a.path.localeCompare(b.path));
+      markdownFiles.sort((a, b) => a.path.localeCompare(b.path));
       if (htmlPages.length === 0) {
         return ctx.sendApiError(res, 400, 'BAD_INPUT', '这个项目还没有可以分享的 HTML 页面。');
       }
@@ -520,10 +539,12 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
                 })),
                 ...sketchPages,
               ],
+              markdownFiles,
             },
             raw: {
               ...Object.fromEntries(htmlPages.map((page) => [page.path, page.html])),
               ...(linkedDocsRaw ? { 'oneprd-doc2.json': linkedDocsRaw } : {}),
+              ...markdownRaw,
             },
             projectDoc: projectDocRaw,
             viewerJs,

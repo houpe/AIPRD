@@ -19,10 +19,16 @@ export function cleanDoc(html: string) {
     ALLOWED_ATTR: ['data-page', 'data-anchor', 'data-number', 'type', 'contenteditable', 'title', 'href', 'src', 'alt', 'colspan', 'rowspan', 'colwidth', 'start', 'style', 'data-type', 'data-checked', 'checked', 'controls', 'data-note', 'data-file', 'data-choices', 'data-suggestion', 'data-flow'],
     ADD_TAGS: ['sup'], ADD_ATTR: ['data-footnote'], ALLOW_DATA_ATTR: false, RETURN_DOM: true,
   }) as HTMLElement;
+  const sizeTags = new Set(['TABLE', 'COL', 'TD', 'TH']);
+  const safeLength = (value: string) => (/^\d+(\.\d+)?(px|%)$/i.test(value) ? value : '');
   for (const node of body.querySelectorAll<HTMLElement>('[style]')) {
     const align = node.style.textAlign;
+    const width = sizeTags.has(node.tagName) ? safeLength(node.style.width) : '';
+    const minWidth = sizeTags.has(node.tagName) ? safeLength(node.style.minWidth) : '';
     node.removeAttribute('style');
     if (['left', 'center', 'right', 'justify'].includes(align)) node.style.textAlign = align;
+    if (width) node.style.width = width;
+    if (minWidth) node.style.minWidth = minWidth;
   }
   for (const input of body.querySelectorAll('input:not([type=checkbox])')) input.remove();
   return body.innerHTML;

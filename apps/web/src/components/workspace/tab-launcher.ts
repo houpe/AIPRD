@@ -113,6 +113,18 @@ export function buildLauncherActions(ctx: LauncherContext): LauncherAction[] {
       },
     });
   }
+  if (ctx.copyPage) {
+    actions.push({
+      id: 'copy-page',
+      iconName: 'copy',
+      labelKey: 'workspace.copyPage',
+      descriptionKey: 'workspace.copyPageDescription',
+      // Opens the URL dialog; the browser tab + capture are wired by FileWorkspace.
+      run: (runCtx) => {
+        runCtx.copyPage?.();
+      },
+    });
+  }
   if (ctx.createBrowser) {
     actions.push({
       id: 'new-browser',
@@ -148,18 +160,6 @@ export function buildLauncherActions(ctx: LauncherContext): LauncherAction[] {
       descriptionKey: 'designFiles.newDocumentTitle',
       run: (runCtx) => {
         runCtx.createDocument?.();
-      },
-    });
-  }
-  if (ctx.copyPage) {
-    actions.push({
-      id: 'copy-page',
-      iconName: 'copy',
-      labelKey: 'workspace.copyPage',
-      descriptionKey: 'workspace.copyPageDescription',
-      // Opens the URL dialog; the browser tab + capture are wired by FileWorkspace.
-      run: (runCtx) => {
-        runCtx.copyPage?.();
       },
     });
   }

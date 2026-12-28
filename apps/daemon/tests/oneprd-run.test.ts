@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { STUDIO_PRESETS, studioPresetPrompt } from '@open-design/contracts/studio';
 import { renderOneprdRequirementDirective } from '@open-design/contracts';
 
-import { finalTurnSegment, parseOneprdPages, readPrdRun } from '../src/oneprd-run.js';
+import { finalTurnSegment, parseOneprdPages, readPrdRun, shouldCollectOneprd } from '../src/oneprd-run.js';
 
 function page(prdPath: string, extra: Record<string, unknown> = {}) {
   return {
@@ -83,6 +83,17 @@ describe('readPrdRun', () => {
     expect(readPrdRun({ mode: 'generate', path: 'index.html' }).ok).toBe(true);
     expect(readPrdRun({ mode: 'generate', base: { versionId: 'v1' } }).ok).toBe(false);
     expect(readPrdRun({ mode: 'generate', extra: true }).ok).toBe(false);
+  });
+});
+
+describe('shouldCollectOneprd', () => {
+  it('collects generated requirement records in direct and clarify approaches only', () => {
+    expect(shouldCollectOneprd({ mode: 'generate', approach: 'clarify' })).toBe(true);
+    expect(shouldCollectOneprd({ mode: 'generate', approach: 'direct' })).toBe(true);
+    expect(shouldCollectOneprd({ mode: 'generate' })).toBe(true);
+    expect(shouldCollectOneprd({ mode: 'generate', approach: 'explore' })).toBe(false);
+    expect(shouldCollectOneprd({ mode: 'extract' })).toBe(false);
+    expect(shouldCollectOneprd(null)).toBe(false);
   });
 });
 

@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify';
-import type { PreviewRuntimeState } from '@open-design/contracts/runtime/preview-runtime-state';
+import { isPreviewRuntimeState, type PreviewRuntimeState } from '@open-design/contracts/runtime/preview-runtime-state';
 
 export type Shape = 'frame' | 'rect' | 'ellipse' | 'text' | 'pen';
 
@@ -46,6 +46,17 @@ export type Design = {
   revision: number;
   changes: Record<string, Change>;
 };
+
+// URL previews above the bridge size cap have no runtime capture script; fall back to the authored body when a design starts from that document.
+export function previewRuntimeStateFromHtml(html: string): PreviewRuntimeState | null {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const attrs = (el: Element) => Object.fromEntries(Array.from(el.attributes, attr => [attr.name, attr.value]));
+  const state: PreviewRuntimeState = {
+    version: 1, hash: '', bodyHtml: doc.body.innerHTML,
+    htmlAttrs: attrs(doc.documentElement), bodyAttrs: attrs(doc.body), entries: [],
+  };
+  return isPreviewRuntimeState(state) ? state : null;
+}
 
 export function designScope(project: string, workspace?: { workspaceId: string; workspaceMemberId: string } | null) {
   return JSON.stringify([workspace?.workspaceId || '', workspace?.workspaceMemberId || '', project]);

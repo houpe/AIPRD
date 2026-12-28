@@ -20,6 +20,11 @@ export type PrdRunRead =
   | { ok: true; run: PrdRun | null }
   | { ok: false; code: 'BAD_REQUEST' | 'ONEPRD_EXTRACT_UNSUPPORTED'; message: string };
 
+/** clarify/direct 生成轮可落 oneprd-json；explore 只做发现，extract 不写需求记录。 */
+export function shouldCollectOneprd(run?: PrdRun | null): boolean {
+  return run?.mode === 'generate' && run.approach !== 'explore';
+}
+
 /** 请求里的 oneprd 直接来自客户端，只认契约里写明的字段，非法就拒绝整次运行。 */
 export function readPrdRun(value: unknown): PrdRunRead {
   if (value === undefined || value === null) return { ok: true, run: null };

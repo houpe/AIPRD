@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FileWorkspace } from '../../src/components/FileWorkspace';
@@ -12,10 +13,13 @@ const write = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('../../src/components/FileViewer', async () => {
   const React = await import('react');
   const { useAutosave } = await import('../../src/oneprd/useAutosave');
-  function FileViewer({ file }: { file: ProjectFile }) {
+  function FileViewer({ file, oneprdRequest }: {
+    file: ProjectFile;
+    oneprdRequest?: { view: 'doc' | 'flow'; nodeId?: string };
+  }) {
     const [dirty, setDirty] = React.useState(false);
     useAutosave(file.name, dirty, dirty, write);
-    return <div data-testid={'viewer-' + file.name}>
+    return <div data-testid={'viewer-' + file.name} data-oneprd-view={oneprdRequest?.view ?? ''}>
       <button data-testid={'dirty-' + file.name} onClick={() => setDirty(true)}>编辑</button>
       <button data-testid={'clean-' + file.name} onClick={() => setDirty(false)}>撤销</button>
     </div>;
@@ -129,7 +133,7 @@ describe('FileWorkspace onePRD 草稿退出保护', () => {
     }
   });
 
-  it('点击文档目录和具体文档时折叠聊天栏', async () => {
+  it('点击文档目录和具体文档时不折叠聊天栏', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url.endsWith('/pages')) return Response.json({ pages: [] });
       if (url.includes('oneprd-project.json')) {
@@ -141,15 +145,11 @@ describe('FileWorkspace onePRD 草稿退出保护', () => {
     const onFocus = vi.fn();
     renderWorkspace({ tabs: ['index.html'], active: '__oneprd_doc__' }, vi.fn(), { onFocusModeChange: onFocus });
     fireEvent.click(await screen.findByRole('tab', { name: /文档目录|PRD/ }));
-    await waitFor(() => expect(onFocus).toHaveBeenLastCalledWith(true));
-    onFocus.mockClear();
     const nav = await screen.findByRole('navigation');
-    const page = await within(nav).findByRole('button', { name: 'index' });
-    fireEvent.click(page);
-    await waitFor(() => expect(onFocus).toHaveBeenLastCalledWith(true));
-    onFocus.mockClear();
+    fireEvent.click(await within(nav).findByRole('button', { name: 'index' }));
     fireEvent.click(within(nav).getByRole('button', { name: /基础信息|Basics/ }));
-    await waitFor(() => expect(onFocus).toHaveBeenLastCalledWith(true));
+    fireEvent.click(screen.getByTestId('design-files-tab'));
+    expect(onFocus).not.toHaveBeenCalledWith(true);
   });
 
   it('基础信息切到项目目录前自动保存正文', async () => {
@@ -163,7 +163,7 @@ describe('FileWorkspace onePRD 草稿退出保护', () => {
     vi.mocked(writeProjectTextFile).mockResolvedValueOnce(file('oneprd-project.json'));
     renderWorkspace(single('index.html'));
     fireEvent.click(await screen.findByRole('tab', { name: /文档目录|PRD/ }));
-    expect(screen.queryByRole('button', { name: /新建文档|New document/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /新建文档|New document/ })).toBeTruthy();
     const editor = await screen.findByLabelText('文档正文');
     await waitFor(() => expect(editor.textContent).toContain('原正文'));
     editor.querySelector('p')!.textContent = '待保存内容';
@@ -241,5 +241,47 @@ describe('FileWorkspace onePRD 草稿退出保护', () => {
     fireEvent.click(screen.getByRole('tab', { name: /about\.html/ }));
     expect(confirm).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByRole('tab', { name: /about\.html/ })).toHaveAttribute('aria-selected', 'true'));
+  });
+
+  it('从流程图视图新建空白页面并直接进入流程编辑', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = String(url);
+      if (path.endsWith('/oneprd/pages')) return Response.json({ pages: [] });
+      return new Response(null, { status: 404 });
+    }));
+    let writtenName = '';
+    vi.mocked(writeProjectTextFile).mockImplementation(async (_projectId, name) => {
+      writtenName = String(name);
+      return file(writtenName);
+    });
+    const onRefreshFiles = vi.fn();
+    function Harness() {
+      const [tabs, setTabs] = useState<OpenTabsState>({ tabs: ['index.html'], active: '__oneprd_flow__' });
+      const [files, setFiles] = useState(() => [file('index.html')]);
+      return <FileWorkspace
+        projectId="project-1"
+        projectKind="prototype"
+        files={files}
+        liveArtifacts={[]}
+        onRefreshFiles={async () => {
+          onRefreshFiles();
+          setFiles([file('index.html'), file(writtenName)]);
+        }}
+        isDeck={false}
+        tabsState={tabs}
+        onTabsStateChange={setTabs}
+      />;
+    }
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole('button', { name: /新建流程图|New flow/ }));
+    await waitFor(() => expect(writeProjectTextFile).toHaveBeenCalled());
+    const [projectId, name, content] = vi.mocked(writeProjectTextFile).mock.calls[0]!;
+    expect(projectId).toBe('project-1');
+    expect(name).toBe(writtenName);
+    expect(name).toMatch(/^(流程图|flowchart)(-\d+)?\.html$/);
+    expect(content).toContain('<!DOCTYPE html>');
+    await waitFor(() => expect(onRefreshFiles).toHaveBeenCalled());
+    const viewer = await screen.findByTestId('viewer-' + writtenName);
+    expect(viewer.getAttribute('data-oneprd-view')).toBe('flow');
   });
 });

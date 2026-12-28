@@ -152,6 +152,14 @@ export async function snapshotAiHtmlVersionsForRun(
   if (input.oneprd?.section && target && !seen.has(target)) {
     work.push({ filePath: '', projectRelPath: target });
   }
+  for (const page of input.oneprd?.pages ?? []) {
+    if (seen.has(page.path)) continue;
+    const filePath = path.join(input.projectRoot, page.path);
+    const exists = await fs.promises.stat(filePath).then((stat) => stat.isFile(), () => false);
+    if (!exists) continue;
+    seen.add(page.path);
+    work.push({ filePath, projectRelPath: page.path });
+  }
   if (work.length === 0) return { snapshots: [] };
 
   const results = await Promise.allSettled(work.map(async ({ filePath, projectRelPath }) => {

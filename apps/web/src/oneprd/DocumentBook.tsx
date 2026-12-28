@@ -3,24 +3,29 @@ import type { ProjectPrd } from '@open-design/contracts/studio';
 import { Icon } from '../components/Icon';
 import { useI18n } from '../i18n';
 import { LinkedDoc, useLinkedDocs } from './LinkedDoc';
+import { PreviewDocsGroup } from './PreviewDocsGroup';
 import type { Target } from './PrototypePane';
 
 type Page = { path: string; title: string; prd?: ProjectPrd | null };
+type Document = { path: string; title: string };
 type Choice = { kind: 'basic' } | { kind: 'page'; page: string; orphan?: boolean };
 
 export function DocumentBook({ projectId, pages, viewerOnly, children, revision, flushPending, reload,
-  projectName, onBack, onReload, onSend, onSelectPage }: {
+  projectName, onBack, onReload, onSend, markdownFiles = [], onOpenDocument, onCreateDocument, onFlow }: {
   reload?: number;
   onSend?: (prompt: string, draft: boolean) => Promise<boolean>;
   flushPending?: () => Promise<boolean>;
   revision: number;
   projectId: string;
   pages: Page[];
+  markdownFiles?: Document[];
+  onOpenDocument?: (path: string) => void;
+  onCreateDocument?: () => void;
+  onFlow?: () => void;
   viewerOnly?: boolean;
   projectName?: string;
   onBack?: () => void;
   onReload?: () => void;
-  onSelectPage?: () => void;
   children: (path: string, locate: (target: Target) => void, openNav?: () => void) => ReactNode;
 }) {
   const { locale } = useI18n();
@@ -35,7 +40,6 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
 
   function updateChoice(next: Choice) {
     setChoice(next);
-    onSelectPage?.();
   }
 
   async function choose(next: Choice) {
@@ -74,11 +78,28 @@ export function DocumentBook({ projectId, pages, viewerOnly, children, revision,
     {nav && <nav className="pv-tree" aria-label={directory}>
       <div className="oneprd-doc-nav-head">
         <strong>{zh ? '文档汇总' : 'Document summary'}</strong>
+        {!viewerOnly && onCreateDocument && <button type="button" className="oneprd-icon od-tooltip"
+          aria-label={zh ? '新建文档' : 'New document'} title={zh ? '新建文档' : 'New document'}
+          onClick={onCreateDocument}><Icon name="plus" size={16} /></button>}
         <button type="button" className="oneprd-icon od-tooltip" aria-label={zh ? '收起文档目录' : 'Hide documents'}
           title={zh ? '收起文档目录' : 'Hide documents'} onClick={() => setNav(false)}>
           <Icon name="panel-left" size={16} />
         </button>
       </div>
+      {markdownFiles.length > 0 && <div className="pv-group" data-testid="pv-group-markdown-docs">
+        <div className="pv-group__head"><span className="pv-group__name">{zh ? 'Markdown 文档' : 'Markdown documents'}</span>
+          <span className="pv-group__count">{markdownFiles.length}</span></div>
+        <div className="pv-group__children">{markdownFiles.map(item => <div className="pv-doc-row" key={item.path}>
+          <button type="button" className="pv-nav-item od-tooltip" title={item.path} data-tooltip={item.path}
+            data-tooltip-placement="right" onClick={() => onOpenDocument?.(item.path)}>
+            <Icon name="file-text" size={16} /><span className="pv-nav-item__name">{item.title}</span>
+          </button>
+        </div>)}</div>
+      </div>}
+      {onFlow && <PreviewDocsGroup label={zh ? '流程图' : 'Flow chart'} testId="pv-group-flow" docs={[{
+        id: 'flow', title: zh ? '流程图' : 'Flow chart', icon: 'fork', active: false,
+        onSelect: () => onFlow(),
+      }]} />}
       <div className="pv-group oneprd-doc-basic" data-testid="pv-group-basic">
         <div className="pv-doc-row">
           <button type="button" className={`pv-nav-item${activeBasic ? ' is-active' : ''}`}

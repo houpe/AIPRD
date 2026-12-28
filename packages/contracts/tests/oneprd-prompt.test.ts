@@ -4,23 +4,39 @@ import { STUDIO_PRESETS, studioPresetPrompt } from '../src/studio';
 import { ONEPRD_JSON_FENCE, renderOneprdRequirementDirective } from '../src/prompts/oneprd-contract';
 
 describe('renderOneprdRequirementDirective', () => {
-  it('separates discovery from delivery and requests only selected extra chapters', () => {
-    for (const approach of ['explore', 'clarify'] as const) {
-      const text = renderOneprdRequirementDirective(undefined, { mode: 'generate', approach });
-      expect(text).toContain('<question-form');
-      expect(text).not.toContain('oneprd-json');
-    }
+  it('keeps explore discovery-only and lets clarify return the requirement record', () => {
     const explore = renderOneprdRequirementDirective(undefined, { mode: 'generate', approach: 'explore' });
     const clarify = renderOneprdRequirementDirective(undefined, { mode: 'generate', approach: 'clarify' });
     const direct = renderOneprdRequirementDirective(undefined, { mode: 'generate', approach: 'direct' });
+    expect(explore).toContain('<question-form');
+    expect(explore).toContain('discovery only');
     expect(explore).toContain('2–3 distinct solutions');
+    expect(explore).not.toContain('oneprd-json');
+    expect(clarify).toContain('<question-form');
     expect(clarify).toContain('1–3 questions');
+    expect(clarify).toContain('oneprd-json');
+    expect(clarify).not.toContain('discovery only');
     expect(explore).not.toBe(clarify);
     expect(direct).not.toContain('discovery only');
     expect(direct).toContain('oneprd-json');
     const text = renderOneprdRequirementDirective(undefined, { mode: 'generate', outputs: ['events'] });
     expect(text).toContain('"events"');
     expect(text).not.toContain('"plan"');
+  });
+
+  it('asks for the flowchart format and keeps chat output inside the built-in canvas or a Mermaid document', () => {
+    for (const approach of ['clarify', 'direct'] as const) {
+      const text = renderOneprdRequirementDirective(undefined, { mode: 'generate', approach });
+      expect(text).toContain('built-in Draw.io');
+      expect(text).toContain('Mermaid Markdown');
+      expect(text).toContain('allowCustom:true');
+      expect(text).toContain('standalone .drawio');
+      expect(text).toContain('online Draw.io');
+      expect(text).toContain('oneprd-json');
+      expect(text).toContain('nodes');
+      expect(text).toContain('edges');
+      expect(text).toContain('```mermaid');
+    }
   });
 
   it('routes unresolved decisions through a grill-me questionnaire in every approach', () => {

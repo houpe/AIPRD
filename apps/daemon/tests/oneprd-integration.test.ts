@@ -56,6 +56,8 @@ it('lists project pages with their latest saved onePRD for the standalone previe
     }
     const sketchText = JSON.stringify({ version: 1, items: [{ kind: 'pen', points: [{ x: 1, y: 2 }], color: '#000', size: 2 }] });
     expect((await post(`/${id}/files`, { name: 'sketches/flow.sketch.json', content: sketchText })).status).toBe(200);
+    expect((await post(`/${id}/files`, { name: 'document.md', content: '# 新文档\n\n正文' })).status).toBe(200);
+    expect((await post(`/${id}/files`, { name: 'notes/计划.md', content: '# 计划' })).status).toBe(200);
     const versions = `/${id}/files/a.html/versions`;
     const { prdBase } = await (await fetch(root + versions)).json() as ProjectFileVersionsResponse;
     const nodes = [{ id: 'n1', label: '申请', ruleIds: [], offset: { x: 98, y: 14 } }];
@@ -69,6 +71,7 @@ it('lists project pages with their latest saved onePRD for the standalone previe
     const body = await response.json() as {
       project: { id: string; name: string };
       pages: Array<{ path: string; title: string; kind?: string; prd: { title: string } | null; sketchText?: string }>;
+      markdownFiles?: Array<{ path: string; title: string }>;
     };
     expect(body.pages[0]?.prd).toMatchObject({ nodes });
     expect(body.project).toEqual({ id, name: 'PRD 演示' });
@@ -78,6 +81,10 @@ it('lists project pages with their latest saved onePRD for the standalone previe
       ['sketches/flow.sketch.json', 'flow', null],
     ]);
     expect(body.pages[2]).toMatchObject({ kind: 'sketch', sketchText });
+    expect(body.markdownFiles).toEqual([
+      { path: 'document.md', title: 'document' },
+      { path: 'notes/计划.md', title: '计划' },
+    ]);
   } finally {
     await fetch(`${root}/${id}`, { method: 'DELETE' });
     await new Promise<void>((resolve) => server.close(() => resolve()));

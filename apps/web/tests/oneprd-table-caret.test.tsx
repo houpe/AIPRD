@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import type { Editor } from '@tiptap/core';
+import { act, cleanup, render } from '@testing-library/react';
+import { useEffect, useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '../src/i18n';
+import { articleTitle, useDocEditor } from '../src/oneprd/DocEditor';
+import { cleanDoc } from '../src/oneprd/docContent';
+import { useLinkedDocs } from '../src/oneprd/LinkedDoc';
+import { useProjectDraft } from '../src/oneprd/ProjectDraft';
+
+type Post = { name: string; content: string };
+
+function stubFiles(initial: Record<string, unknown>) {
+  const files: Record<string, string> = Object.fromEntries(
+    Object.entries(initial).map(([name, value]) => [name, JSON.stringify(value)]),
+  );
+  const posts: Post[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as Post;
+      posts.push(body);
+      files[body.name] = body.content;
+      return Response.json({ file: { name: body.name, path: body.name, size: body.content.length } });
+    }
+    const match = String(input).match(/\/raw\/([^?]+)/);
+    const name = match ? decodeURIComponent(match[1]!) : '';
+    if (files[name] !== undefined) return new Response(files[name], { status: 200 });
+    return new Response(null, { status: 404 });
+  }) as unknown as typeof fetch);
+  return posts;
+}
+
+function caretCellText(editor: Editor): string | null {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth >= 1; depth -= 1) {
+    const name = $from.node(depth).type.name;
+    if (name === 'tableCell' || name === 'tableHeader') return $from.parent.textContent;
+  }
+  return null;
+}
+
+function typeAtText(editor: Editor, needle: string, suffix: string) {
+  let at = -1;
+  editor.state.doc.descendants((node, pos) => {
+    if (at < 0 && node.isText && node.text?.includes(needle)) at = pos + needle.length;
+  });
+  if (at < 0) throw new Error('text not found: ' + needle);
+  act(() => {
+    editor.commands.setTextSelection(at);
+    editor.view.dispatch(editor.state.tr.insertText(suffix, at));
+  });
+}
+
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+function LinkedHarness({ editorRef }: { editorRef: { current?: Editor } }) {
+  const book = useLinkedDocs('p1');
+  const article = book.articles?.find(item => item.page === 'tickets.html');
+  const { editor, paper } = useDocEditor({
+    projectId: 'p1',
+    initial: article?.html ?? '',
+    onChange: html => book.edit('tickets.html', articleTitle(html, 'tickets'), html),
+  });
+  useEffect(() => { editorRef.current = editor; }, [editor]);
+  return <div ref={paper} />;
+}
+
+function ProjectHarness({ editorRef }: { editorRef: { current?: Editor } }) {
+  const { draft, setDraft } = useProjectDraft('p1', true);
+  const { editor, paper } = useDocEditor({
+    projectId: 'p1',
+    initial: draft?.html ?? '',
+    onChange: html => setDraft({ html }),
+  });
+  useEffect(() => { editorRef.current = editor; }, [editor]);
+  return <div ref={paper} />;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('表格内输入后自动保存不把光标挤出单元格', () => {
+  it('功能说明表：停手触发 750ms 自动保存后，光标仍留在原单元格', async () => {
+    vi.useFakeTimers();
+    const posts = stubFiles({
+      'oneprd-doc2.json': {
+        articles: ['<h1>tickets</h1><table><colgroup><col><col></colgroup><tbody><tr><th><p>页面目标</p></th><th><p>交互说明</p></th></tr><tr><td><p>你说的很多</p></td><td><p>另一格</p></td></tr></tbody></table><p></p>'],
+        articlePages: ['tickets.html'],
+      },
+    });
+    const editorRef: { current?: Editor } = {};
+    render(<I18nProvider initial="zh-CN"><LinkedHarness editorRef={editorRef} /></I18nProvider>);
+    await advance(0);
+    const editor = editorRef.current!;
+    expect(editor).toBeTruthy();
+
+    typeAtText(editor, '你说的很多', '啊');
+    expect(caretCellText(editor)).toBe('你说的很多啊');
+
+    await advance(749);
+    expect(posts).toHaveLength(0);
+    await advance(1);
+    await advance(50);
+
+    expect(posts.length).toBeGreaterThanOrEqual(1);
+    expect(posts.at(-1)?.content).toContain('你说的很多啊');
+    expect(editor.getHTML()).toContain('你说的很多啊');
+    expect(caretCellText(editor)).toBe('你说的很多啊');
+  });
+
+  it('基础信息表：自动保存并重新读取回写后，光标仍留在原单元格', async () => {
+    vi.useFakeTimers();
+    const posts = stubFiles({
+      'oneprd-project.json': {
+        html: '<h1>基础信息</h1><table><colgroup><col><col></colgroup><tbody><tr><td><p>背景内容</p></td><td><p>范围内容</p></td></tr></tbody></table><p></p>',
+      },
+    });
+    const editorRef: { current?: Editor } = {};
+    render(<I18nProvider initial="zh-CN"><ProjectHarness editorRef={editorRef} /></I18nProvider>);
+    await advance(0);
+    const editor = editorRef.current!;
+    expect(editor.getHTML()).toContain('背景内容');
+
+    typeAtText(editor, '背景内容', '补充');
+    expect(caretCellText(editor)).toBe('背景内容补充');
+
+    await advance(749);
+    expect(posts).toHaveLength(0);
+    await advance(1);
+    await advance(50);
+
+    expect(posts.length).toBeGreaterThanOrEqual(1);
+    expect(editor.getHTML()).toContain('背景内容补充');
+    expect(caretCellText(editor)).toBe('背景内容补充');
+  });
+
+  it('外部真正改写正文时仍会同步进编辑器', async () => {
+    vi.useFakeTimers();
+    const editorRef: { current?: Editor } = {};
+    let pushExternal: (html: string) => void = () => {};
+    function ExternalHarness() {
+      const book = useLinkedDocs('p1');
+      const article = book.articles?.find(item => item.page === 'tickets.html');
+      const [external, setExternal] = useState<string | undefined>();
+      pushExternal = setExternal;
+      const { editor, paper } = useDocEditor({
+        projectId: 'p1',
+        initial: external ?? article?.html ?? '',
+        onChange: html => book.edit('tickets.html', articleTitle(html, 'tickets'), html),
+      });
+      useEffect(() => { editorRef.current = editor; }, [editor]);
+      return <div ref={paper} />;
+    }
+    stubFiles({
+      'oneprd-doc2.json': {
+        articles: ['<h1>tickets</h1><p>原始内容</p>'],
+        articlePages: ['tickets.html'],
+      },
+    });
+    render(<I18nProvider initial="zh-CN"><ExternalHarness /></I18nProvider>);
+    await advance(0);
+    const editor = editorRef.current!;
+    expect(editor.getHTML()).toContain('原始内容');
+
+    act(() => { pushExternal('<h1>远端标题</h1><p>外部改写的内容</p>'); });
+    expect(editor.getHTML()).toContain('外部改写的内容');
+    expect(editor.getHTML()).not.toContain('原始内容');
+  });
+});
+
+describe('cleanDoc 表格样式', () => {
+  it('保留表格/列/单元格的宽度与对齐，剥掉危险样式', () => {
+    const html = '<table style="min-width: 100px;"><colgroup><col style="width: 120px;"></colgroup>'
+      + '<tbody><tr><td style="text-align: center; min-width: 60px; position: fixed; background: url(javascript:alert(1));">x</td>'
+      + '<td style="width: expression(alert(1))"><script>alert(1)</script>y</td></tr></tbody></table>';
+    const cleaned = cleanDoc(html);
+    expect(cleaned).toContain('<table style="min-width: 100px;">');
+    expect(cleaned).toContain('<col style="width: 120px;">');
+    expect(cleaned).toContain('text-align: center;');
+    expect(cleaned).toContain('min-width: 60px;');
+    expect(cleaned).not.toContain('expression');
+    expect(cleaned).not.toContain('javascript');
+    expect(cleaned).not.toContain('position');
+    expect(cleaned).not.toContain('<script');
+    expect(cleanDoc(cleaned)).toBe(cleaned);
+  });
+});

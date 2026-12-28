@@ -135,6 +135,7 @@ describe('onePRD frozen delivery', () => {
       path.join(projectDir, 'oneprd-project.json'),
       JSON.stringify({ html: '<h1>基础信息</h1><p>project-doc-marker</p>' }),
     );
+    await writeFile(path.join(projectDir, 'document.md'), '# 新文档\n\nprd-markdown-marker');
 
     const digest = (text: string) => createHash('sha256').update(text).digest('hex');
     const versionA = await createProjectFileVersion(
@@ -183,6 +184,7 @@ describe('onePRD frozen delivery', () => {
       path.join(importedDir, 'oneprd-project.json'),
       JSON.stringify({ html: '<h1>基础信息</h1><p>project-doc-marker</p>' }),
     );
+    await writeFile(path.join(importedDir, 'document.md'), '# 导入文档\n\nimport-markdown-marker');
 
     viewerDir = path.join(path.dirname(projectsRoot), 'viewer');
     await mkdir(viewerDir, { recursive: true });
@@ -534,6 +536,9 @@ describe('onePRD frozen delivery', () => {
       // 页面功能说明文档与基础信息文档都随分享带走。
       expect(body).toContain('doc2-marker');
       expect(body).toContain('project-doc-marker');
+      // 普通 Markdown 文档也随分享进入文档目录和嵌入内容。
+      expect(body).toContain('import-markdown-marker');
+      expect(body).toContain('"markdownFiles"');
     } finally {
       activeViewerDir = undefined;
       stub.closeAllConnections();

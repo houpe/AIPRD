@@ -607,7 +607,7 @@ import {
   artifactOriginForRun,
   snapshotAiHtmlVersionsForRun,
 } from './run-html-version-snapshots.js';
-import { finalTurnSegment, parseOneprdPages } from './oneprd-run.js';
+import { finalTurnSegment, parseOneprdPages, shouldCollectOneprd } from './oneprd-run.js';
 import { reportRunCompletedFromDaemon } from './langfuse-bridge.js';
 import {
   describeRunTelemetrySink,
@@ -12598,7 +12598,7 @@ export async function startServer({
       const outcome = await resolveRunArtifactOutcomeBeforeFinishAsync();
       if (!outcome?.diff || !outcome.projectRoot || !run.projectId) return;
       let oneprd: Parameters<typeof snapshotAiHtmlVersionsForRun>[0]['oneprd'];
-      if (prdRun?.mode === 'generate' && !['explore', 'clarify'].includes(prdRun.approach) && run.id) {
+      if (shouldCollectOneprd(prdRun) && run.id) {
         // 只认本轮最终回复里的提案；被取消或截断的回复没有完整代码块，也就没有提案。
         const read = parseOneprdPages(finalTurnSegment(visibleAssistantText, oneprdReplyMark), prdRun);
         if (prdRun.section && (!read.ok || !read.pages.length)) {

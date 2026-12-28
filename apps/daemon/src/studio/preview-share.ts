@@ -34,7 +34,7 @@ const BOOT = String.raw`(function () {
     if (raw) {
       var rel = raw[1];
       if (rel === 'oneprd-project.json') return data.projectDoc == null ? missing() : text(data.projectDoc, 'application/json');
-      if (Object.prototype.hasOwnProperty.call(data.raw, rel)) return text(data.raw[rel], /\.json$/i.test(rel) ? 'application/json' : 'text/html; charset=utf-8');
+      if (Object.prototype.hasOwnProperty.call(data.raw, rel)) return text(data.raw[rel], /\.json$/i.test(rel) ? 'application/json' : /\.md$/i.test(rel) ? 'text/markdown; charset=utf-8' : 'text/html; charset=utf-8');
       return missing();
     }
     return missing();
@@ -54,7 +54,11 @@ export type ViewerShareInput = {
   projectId: string;
   projectName: string;
   /** Same shape as GET /api/projects/:id/oneprd/pages. */
-  payload: { project: { id: string; name: string }; pages: unknown[] };
+  payload: {
+    project: { id: string; name: string };
+    pages: unknown[];
+    markdownFiles?: Array<{ path: string; title: string }>;
+  };
   /** Standalone prototype HTML keyed by page path. */
   raw: Record<string, string>;
   /** Raw text of oneprd-project.json, or null when the project has none. */

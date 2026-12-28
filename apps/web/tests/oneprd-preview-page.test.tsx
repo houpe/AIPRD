@@ -294,7 +294,14 @@ it('分享画布不显示 AI 编辑入口或请求本地评论', () => {
   expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining('/review-threads'), expect.anything());
 });
 
-it('AI 编辑2 点选控件发给当前会话，点编号回看对话，解决后隐藏图钉', async () => {
+it('画布隐藏 AI 编辑2 入口，保留 AI 编辑', () => {
+  render(<I18nProvider initial="zh-CN"><LiveCanvas projectId="make" conversationId="c1" pages={payload.pages} query="" onOpen={vi.fn()} onSend={vi.fn()} /></I18nProvider>);
+  expect(screen.queryByRole('button', {name:'AI 编辑2'})).toBeNull();
+  expect(screen.getByRole('button', {name:'AI 编辑'})).toBeTruthy();
+});
+
+// AI 编辑2 入口已隐藏（与 AI 编辑重叠）；恢复入口时去掉 .skip。
+it.skip('AI 编辑2 点选控件发给当前会话，点编号回看对话，解决后隐藏图钉', async () => {
   const send = vi.fn().mockResolvedValue(true);
   const original = globalThis.fetch;
   const thread = { id: 't', conversationId: 'c1', number: 3, path: 'first.html', label: '标题', anchor: '@h1', resolved: false,
@@ -498,6 +505,26 @@ describe('ProjectPreviewPage', () => {
     expect(screen.queryByText('提交申请')).toBeNull();
   });
 
+  it('页面预览底部可在原型与说明之间切换三种显示方式', async () => {
+    window.history.replaceState({}, '', '/?projectId=make&p=annotation-demo&page=first.html');
+    render(<ProjectPreviewPage />);
+    await waitFor(() => expect(document.querySelector('iframe')?.title).toBe('first.html'));
+    const main = () => document.querySelector('main.pv-main');
+    expect(main()?.querySelector('article')).toBeTruthy();
+    const group = screen.getByRole('group', { name: '预览显示范围' });
+    fireEvent.click(within(group).getByRole('button', { name: '仅原型' }));
+    expect(main()).toBeNull();
+    expect(document.querySelector('iframe')?.title).toBe('first.html');
+    expect(document.querySelector('.pv-shell')?.classList.contains('pv-shell--prototype-only')).toBe(true);
+    fireEvent.click(within(group).getByRole('button', { name: '仅说明' }));
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(main()?.classList.contains('pv-main--solo')).toBe(true);
+    expect(screen.getByRole('heading', { name: '第一页' })).toBeTruthy();
+    fireEvent.click(within(group).getByRole('button', { name: '原型 + 说明' }));
+    await waitFor(() => expect(document.querySelector('iframe')?.title).toBe('first.html'));
+    expect(screen.getByRole('heading', { name: '第一页' })).toBeTruthy();
+  });
+
   it('workspace scope rides on the data request', async () => {
     window.history.replaceState(
       {},
@@ -510,6 +537,27 @@ describe('ProjectPreviewPage', () => {
         '/api/projects/make/oneprd/pages?workspaceId=w1&workspaceMemberId=m1',
       ),
     );
+  });
+
+  it('lists markdown documents from the project and renders one read-only', async () => {
+    window.history.replaceState({}, '', '/?projectId=make&p=annotation-demo&page=first.html');
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('/oneprd/pages')) {
+        return Response.json({ ...payload, markdownFiles: [{ path: 'document.md', title: 'document' }] });
+      }
+      if (url.includes('/raw/document.md')) return new Response('# 新文档\n\n正文内容', { status: 200 });
+      return new Response(null, { status: 404 });
+    }));
+    render(<ProjectPreviewPage />);
+    const group = await screen.findByTestId('pv-group-markdown-docs');
+    const item = within(group).getByRole('button', { name: 'document' });
+    fireEvent.click(item);
+    expect(await screen.findByText('正文内容')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '新文档' })).toBeTruthy();
+    const markdownGroup = screen.getByTestId('pv-group-markdown-docs');
+    expect(within(markdownGroup).getByRole('button', { name: 'document' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByTitle('first.html')).not.toHaveAttribute('aria-current', 'page');
+    expect(new URLSearchParams(window.location.search).get('document')).toBe('md:document.md');
   });
 });
 

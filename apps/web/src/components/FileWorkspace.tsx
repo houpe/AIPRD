@@ -1704,7 +1704,14 @@ export function FileWorkspace({
       .catch(() => {});
     return () => controller.abort();
   }, [canvasPrdUrl]);
-  useEffect(() => { setExtraView(null); }, [projectId, activeConversationId]);
+  const scopeRef = useRef({ projectId, activeConversationId });
+  useEffect(() => {
+    const previous = scopeRef.current;
+    scopeRef.current = { projectId, activeConversationId };
+    // The conversation attaching a few seconds after load is this workspace
+    // still settling, not a switch: keep the page overview open.
+    if (previous.projectId !== projectId || previous.activeConversationId) setExtraView(null);
+  }, [projectId, activeConversationId]);
   const [oneprdDirtyFiles, setOneprdDirtyFiles] = useState<Set<string>>(() => new Set());
   const handleOneprdDirtyChange = useCallback((fileName: string, dirty: boolean) => {
     setOneprdDirtyFiles((current) => {
@@ -2241,6 +2248,9 @@ export function FileWorkspace({
       openFiles(batch, name);
       return;
     }
+    // The host re-announces the active file on route restore and after an
+    // agent turn; nothing to open, so keep the page overview up.
+    if (name === activeTabRef.current) return;
     openFile(name, { forcePersist: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRequest]);
@@ -2404,7 +2414,6 @@ export function FileWorkspace({
       return;
     }
     if (tabId === DESIGN_FILES_TAB || projectViews.some((item) => item.id === tabId)) {
-      if (tabId !== DESIGN_FILES_TAB) onFocusModeChange?.(true);
       setPersistedActive(tabId);
       return;
     }
@@ -2950,6 +2959,46 @@ export function FileWorkspace({
     openFile(file.name, { forcePersist: true });
   }
 
+  async function createFlowPage() {
+    if (pageCreating) return;
+    const title = locale.startsWith('zh') ? '流程图' : 'flowchart';
+    const target = nextHtmlPagePath(visibleFiles, title);
+    const pageTitle = pageTitleFromPath(target, title);
+    const html = `<!DOCTYPE html>
+<html lang="${escapeHtmlText(locale)}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtmlText(pageTitle)}</title>
+</head>
+<body></body>
+</html>`;
+    setPageCreating(true);
+    try {
+      const file = await writeProjectTextFile(
+        projectId,
+        target,
+        html,
+        { versionSource: 'manual' },
+        workspaceContext,
+      );
+      if (!file) {
+        setLauncherToast({ message: t('workspace.pageCreateFailed'), tone: 'error' });
+        return;
+      }
+      onManualFileWritten?.(file);
+      await onRefreshFiles();
+      await refreshProjectFolders();
+      setEditRequest({ path: file.name, view: 'flow' });
+      openFile(file.name, { forcePersist: true });
+    } catch (err) {
+      console.error('[pages] create flow page failed:', err);
+      setLauncherToast({ message: t('workspace.pageCreateFailed'), tone: 'error' });
+    } finally {
+      setPageCreating(false);
+    }
+  }
+
   async function createBlankPage(presetId: ProjectPagePresetId) {
     if (pageCreating) return;
     const preset = projectPagePresetById(presetId, projectPagePresets) ?? projectPagePresets[0] ?? PROJECT_PAGE_PRESETS[0]!;
@@ -3317,9 +3366,6 @@ export function FileWorkspace({
   useEffect(() => {
     if (activeHtmlViewerFile?.name && window.innerWidth <= 720) onFocusModeChange?.(true);
   }, [activeHtmlViewerFile?.name, onFocusModeChange]);
-  const syncDocumentFocus = useCallback(() => {
-    onFocusModeChange?.(true);
-  }, [onFocusModeChange]);
   const focusModeRef = useRef(focusMode);
   focusModeRef.current = focusMode;
   const autoFocusKeyRef = useRef(`${projectId}:${activeTab}:${activeViewerFile?.kind ?? 'view'}`);
@@ -3336,6 +3382,8 @@ export function FileWorkspace({
       if (!first && window.innerWidth > 720) onFocusModeChange(false);
       return;
     }
+    // Document/flow views and the project files list leave the chat column as the person left it.
+    if (activeTab === DESIGN_FILES_TAB || projectViews.some((item) => item.id === activeTab)) return;
     if (first && !activeFile) return;
     if (!focusModeRef.current) onFocusModeChange(true);
   }, [projectId, activeTab, activeFile, activeViewerFile?.kind, onFocusModeChange]);
@@ -4747,11 +4795,12 @@ export function FileWorkspace({
             initialPage={liveHtmlViewerFileNames[0]} onSend={onElementEdit}
             onFlow={() => focusWorkspaceTab('__oneprd_flow__')}
             view={projectView.view} files={visibleFiles} dirty={oneprdDirtyFiles} viewerOnly={viewerOnly}
-            onSelectPage={syncDocumentFocus}
             onOpen={(path, view, nodeId) => {
               if (view) setEditRequest({ path, view, nodeId });
               openFile(path);
             }}
+            onCreateDocument={() => void createMarkdownDocument()}
+            onCreateFlow={createFlowPage}
           />
         ) : activeTab === DESIGN_SYSTEM_TAB && designSystemProject ? (
           <DesignSystemProjectPanel

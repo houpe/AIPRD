@@ -68,7 +68,6 @@ import {
   workspaceAccountScopedCacheKey,
   workspaceIdentityCacheKey,
   workspaceProjectHeaders,
-  workspaceResourceUrl,
 } from '../collab/workspace-identity';
 import {
   anonymizeArtifactId,
@@ -298,15 +297,13 @@ import { SocialShareGrid } from './SocialShareGrid';
 import { Toast } from './Toast';
 import { OneprdEditor } from '../oneprd/OneprdEditor';
 import { DesignEditor } from '../oneprd/DesignEditor';
-import { designScope, freezeDesign, type Design } from '../oneprd/design-store';
+import { designScope, freezeDesign, previewRuntimeStateFromHtml, type Design } from '../oneprd/design-store';
 import { designSource, type DesignEdit } from '../oneprd/design-source';
 import { notifyPreview } from '../oneprd/design-preview';
 import { dispatchOneprd } from '../oneprd/composer';
 import { Sparkles } from 'lucide-react';
 import { OneprdTabs, type OneprdTab } from '../oneprd/OneprdTabs';
-import { oneprdPreviewUrl } from '../oneprd/preview-url';
 import { prdDeliveryText } from '../oneprd/PrdDelivery.i18n';
-import { OneprdShareDialog } from '../oneprd/OneprdShareDialog';
 import {
   LocalizedExportError,
   exportFailureToast,
@@ -8789,7 +8786,6 @@ function HtmlViewer({
   const [oneprdActionsHost, setOneprdActionsHost] = useState<HTMLDivElement | null>(null);
   const [oneprdView, setOneprdView] = useState<OneprdTab>('rules');
   const [oneprdCount, setOneprdCount] = useState(0);
-  const [oneprdShareOpen, setOneprdShareOpen] = useState(false);
   // for hint managing hint box state
   const [openHintBox, setOpenHintBox] = useState(true);
   const [manualEditMode, setManualEditModeRaw] = useState(false);
@@ -10131,6 +10127,7 @@ function HtmlViewer({
     !manualEditMode &&
     !manualEditSrcDocActive &&
     !boardMode &&
+    !designing &&
     !inspectMode &&
     !drawOverlayOpen &&
     !isDeck;
@@ -15614,38 +15611,6 @@ function HtmlViewer({
     closeArtifactToolMenus();
   }
 
-  function openOneprdTab(view: OneprdTab) {
-    if (view !== 'rules') {
-      activateOneprdTool(view);
-      return;
-    }
-    const open = () => {
-      activateOneprdView('rules');
-      openBrowserPreview();
-    };
-    if (manualEditMode) {
-      void exitManualEditModeAfterFlush().then((ok) => {
-        if (ok) open();
-      });
-      return;
-    }
-    open();
-  }
-
-  function openBrowserPreview() {
-    const base = oneprdPreviewUrl({
-      origin: window.location.origin,
-      projectId,
-      projectName,
-      path: /\.html?$/i.test(file.name) ? file.name : '',
-    });
-    window.open(
-      workspaceContext ? workspaceResourceUrl(base, workspaceContext) : base,
-      '_blank',
-      'noopener,noreferrer',
-    );
-  }
-
   function activateDrawTool() {
     if (viewerOnly) return; // read-only viewer: mark (annotate) is an edit action
     fireArtifactToolbarClick('mark');
@@ -17574,8 +17539,7 @@ function HtmlViewer({
             view={oneprdView}
             count={oneprdCount}
             canDesign={!viewerOnly && !effectiveDeck}
-            onView={openOneprdTab}
-            onShare={file.kind === 'html' && !viewerOnly ? () => setOneprdShareOpen(true) : undefined}
+            onView={activateOneprdTool}
           />
           {showPreviewToolbarControls && !designing ? (
             <div className="viewer-toolbar-oneprd-slot" data-testid="oneprd-actions-slot">
@@ -17746,13 +17710,6 @@ function HtmlViewer({
           ) : null}
 
           <div className="viewer-toolbar-more" ref={toolbarMoreRef}>
-            {oneprdShareOpen ? (
-              <OneprdShareDialog
-                projectId={projectId}
-                path={file.path || file.name}
-                onClose={() => setOneprdShareOpen(false)}
-              />
-            ) : null}
             <button
               ref={toolbarMoreTriggerRef}
               type="button"
@@ -18639,7 +18596,7 @@ function HtmlViewer({
                 capture={async () => {
                   const frame = iframeRef.current;
                   const html = previewSource ?? routingHtmlSource;
-                  const state = await capturePreviewRuntimeState(frame);
+                  const state = await capturePreviewRuntimeState(frame) ?? (html ? previewRuntimeStateFromHtml(html) : null);
                   if (!frame || frame !== iframeRef.current || !html || !state) throw new Error('Preview unavailable');
                   return {
                     html: freezeDesign(html, state, srcDocBaseHref || frame.src || document.baseURI),

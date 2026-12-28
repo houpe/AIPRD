@@ -3,7 +3,6 @@ import { ArrowUpRight, Maximize, Minus, Play, Plus, RotateCcw, Sparkles, Spline,
 import type { ProjectPrd } from '@open-design/contracts/studio';
 import { AiEditMarks } from './AiEditMarks';
 import { Button } from '@open-design/components';
-import { MessageSquarePlus } from 'lucide-react';
 import { AiEdit2Panel } from './AiEdit2Panel';
 import { useCanvasReviews, type ReviewSend } from './useCanvasReviews';
 import { buildElementEditPrompt } from './flow-model';
@@ -214,11 +213,6 @@ export function LiveCanvas({ projectId, conversationId, pages, query, onOpen, on
         }}><Spline size={14} />{linking ? '取消连线' : '连线'}</button>}
       {!shareOnly && <button className="pvc-tool-btn" type="button" disabled={!current || !!note} aria-pressed={picking} title="点击画板内的元素，提出修改意见"
         onClick={() => { exitReview(); stopLink(); setRunning(''); setPicking(!picking); }}><Sparkles size={14} />{picking ? '取消点选' : 'AI 编辑'}</button>}
-      {!shareOnly && conversationId && <Button className="pvc-tool-btn" size="sm" disabled={!current || !!note} aria-pressed={reviewing}
-        onClick={() => {
-          if (reviewing) return exitReview();
-          stopLink(); setRunning(''); setPicking(false); review.enable(true);
-        }}><MessageSquarePlus size={14} />{review.copy.title}</Button>}
       {!shareOnly && <button className="pvc-tool-btn" type="button" disabled={!current || !!note} title="就选中的页面提问"
         onClick={() => { exitReview(); stopLink(); setPicking(false); if (current) setNote({ path: current.path, target: null }); }}>问 Agent</button>}
       <button className="pvc-tool-btn" type="button" title="重新排列所有页面" onClick={() => { setOffsets({}); setCamera(null); }}>排齐</button>

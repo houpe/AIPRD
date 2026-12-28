@@ -43,4 +43,11 @@ describe('copied-page helpers', () => {
     expect(COPIED_PAGE_INLINE_SCRIPT).not.toContain('</script>');
     expect(() => new Function(COPIED_PAGE_INLINE_SCRIPT)).not.toThrow();
   });
+
+  it('inline capture script carries the fixed dead-css and hidden-dom pruning rules', () => {
+    expect(COPIED_PAGE_INLINE_SCRIPT).toContain("display === 'none'");
+    expect(COPIED_PAGE_INLINE_SCRIPT).toContain('matchingPseudoSelectors');
+    expect(COPIED_PAGE_INLINE_SCRIPT).toContain('(?:min-|max-)?(?:block|inline)-size');
+    expect(COPIED_PAGE_INLINE_SCRIPT).toContain("data-cpb");
+  });
 });

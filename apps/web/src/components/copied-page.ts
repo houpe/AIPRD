@@ -104,22 +104,33 @@ export const COPIED_PAGE_INLINE_SCRIPT = `(() => {
       const cs = window.getComputedStyle(el);
       const h0 = parseFloat(cs.height);
       const w0 = parseFloat(cs.width);
+      const parent = el.parentElement;
+      const parentDisplay = parent ? window.getComputedStyle(parent).display : '';
       el.style.setProperty('transition', 'none', 'important');
       el.style.setProperty('height', 'auto', 'important');
       el.style.setProperty('width', 'auto', 'important');
-      // Flex/grid stretch can keep an auto-sized item at its container's
+      el.style.setProperty('block-size', 'auto', 'important');
+      el.style.setProperty('inline-size', 'auto', 'important');
+      // Grid/flex stretch can keep an auto-sized item at its container's
       // cross size; release both axes so explicit CSS sizes are measurable.
-      el.style.setProperty('align-self', 'flex-start', 'important');
-      el.style.setProperty('justify-self', 'start', 'important');
+      // Never apply align-self to abspos boxes: it changes top/bottom stretch sizing.
+      if (/flex|grid/.test(parentDisplay)) {
+        el.style.setProperty('align-self', 'flex-start', 'important');
+        el.style.setProperty('justify-self', 'start', 'important');
+      }
       const autoCs = window.getComputedStyle(el);
       const h1 = parseFloat(autoCs.height);
       const w1 = parseFloat(autoCs.width);
       if (prev === null) el.removeAttribute('style'); else el.setAttribute('style', prev);
       const hAuto = Number.isFinite(h0) && (!Number.isFinite(h1) || Math.abs(h0 - h1) <= 0.5);
       const wAuto = Number.isFinite(w0) && (!Number.isFinite(w1) || Math.abs(w0 - w1) <= 0.5);
+      // Flex/grid children can report the same auto size only because their
+      // siblings/container constrain them; keep explicit sizes so pruning
+      // one item cannot collapse the rest of the row.
+      const flexChild = /flex|grid/.test(parentDisplay);
       explicitSizes.set(el, {
-        h: !hAuto,
-        w: !wAuto,
+        h: flexChild || !hAuto,
+        w: flexChild || !wAuto,
       });
     }
   }
@@ -325,9 +336,10 @@ export const COPIED_PAGE_INLINE_SCRIPT = `(() => {
         if (kind === 10 && cs['outline-style'] === 'none') continue;
       }
       const prop = PROP_NAMES[i];
+      if (writing === 'horizontal-tb' && /^(?:min-|max-)?(?:block|inline)-size$/.test(prop)) continue;
       const value = cs[prop];
       if (!value) continue;
-      if (PROP_CURRENT_COLOR[i] && value === color) continue;
+      if ((PROP_CURRENT_COLOR[i] || prop === '-webkit-text-stroke-color') && value === color) continue;
       const isWidth = prop === 'width' || prop === 'inline-size';
       const isHeight = prop === 'height' || prop === 'block-size';
       if (isWidth && explicit && !explicit.w) continue;
@@ -423,6 +435,9 @@ export const COPIED_PAGE_INLINE_SCRIPT = `(() => {
     for (const attr of Array.from(node.attributes || [])) {
       const name = attr.name;
       if (/^on/i.test(name) || name === 'style' || name === 'nonce' || name === 'integrity') continue;
+      if ((name === 'data-cp' && /^s\\d+$/.test(attr.value))
+        || (name === 'data-cpb' && /^b\\d+$/.test(attr.value))
+        || (name === 'data-cpa' && /^a\\d+$/.test(attr.value))) continue;
       if (tag === 'img' && (name === 'srcset' || name === 'sizes' || name === 'loading' || name === 'decoding')) continue;
       let value = attr.value;
       if (tag === 'img' && name === 'src') {
@@ -458,7 +473,20 @@ export const COPIED_PAGE_INLINE_SCRIPT = `(() => {
       if (frameCs.display === 'none' || frameCs.visibility === 'hidden' || frameRect.width < 2 || frameRect.height < 2) return null;
       return placeholder(node, 'iframe 占位');
     }
+    // Fixed copy rule: hidden subtrees are dead weight in a static capture.
+    if (window.getComputedStyle(node).display === 'none') return null;
+    // Fixed copy rule: drop text-free watermark/text-background layers.
+    const label = (node.id || '') + ' ' + (node.getAttribute('class') || '');
+    if (/watermark|water-mark/i.test(label) && !(node.textContent || '').trim()) return null;
     const isSvg = node.namespaceURI === SVG_NS;
+    if (isSvg && tag === 'symbol' && node.id && !referencedIds.has(node.id)) return null;
+    if (isSvg && tag === 'svg' && node.children.length > 0) {
+      const symbolsOnly = Array.from(node.children).every((child) => (
+        child.namespaceURI === SVG_NS
+        && child.tagName.toLowerCase() === 'symbol'
+      ));
+      if (symbolsOnly && !Array.from(node.children).some((child) => child.id && referencedIds.has(child.id))) return null;
+    }
     if (tag === 'canvas') {
       try {
         const img = document.createElement('img');
@@ -534,11 +562,97 @@ export const COPIED_PAGE_INLINE_SCRIPT = `(() => {
     return /::|:before\\b|:after\\b|:first-line\\b|:first-letter\\b|:placeholder\\b|:marker\\b|:file-selector-button\\b|:backdrop\\b/i.test(selector);
   }
 
+  // Fixed copy rule: keep original pseudo-element rules only when their base selector still matches.
+  function selectorMatches(selector) {
+    const base = selector.replace(/::?(?:[-a-z]+)\\b/gi, '').trim();
+    if (!base) return true;
+    try {
+      return !!document.querySelector(base);
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function matchingPseudoSelectors(selectorText) {
+    return splitSelectors(selectorText)
+      .filter(hasPseudoElement)
+      .filter((selector) => !/^\\[data-(?:cpb|cpa)="[ab]\\d+"\\]::/.test(selector.trim()))
+      .filter(selectorMatches);
+  }
+
+  // Generated computed rules already resolve var(), so keep only custom properties reachable from retained pseudo/font rules.
+  const neededVars = new Set();
+  const customValues = [];
+  const referencedIds = new Set();
+
+  function addIdRefs(text) {
+    if (!text || text.indexOf('#') < 0) return;
+    const re = /url\\(\\s*['"]?#([^'")\\s]+)/g;
+    let match;
+    while ((match = re.exec(text))) referencedIds.add(match[1]);
+  }
+
+  function collectReferencedIds(cssText) {
+    for (const el of Array.from(document.querySelectorAll('*'))) {
+      for (const attr of Array.from(el.attributes)) {
+        const value = attr.value || '';
+        if ((attr.name === 'href' || attr.name.slice(-5) === ':href') && value.charAt(0) === '#') {
+          referencedIds.add(value.slice(1));
+        }
+        addIdRefs(value);
+      }
+    }
+    addIdRefs(cssText);
+  }
+
+  function collectVarRefs(text) {
+    const re = /var\\(\\s*(--[\\w-]+)/g;
+    let match;
+    while ((match = re.exec(text))) neededVars.add(match[1]);
+  }
+
+  function scanVars(rule) {
+    if (!rule) return;
+    if (typeof rule.selectorText === 'string' && rule.style) {
+      if (rule.style.length && matchingPseudoSelectors(rule.selectorText).length) {
+        collectVarRefs(rule.style.cssText);
+      }
+      for (let i = 0; i < rule.style.length; i += 1) {
+        const name = rule.style[i];
+        if (name.slice(0, 2) !== '--') continue;
+        const value = rule.style.getPropertyValue(name);
+        if (value) customValues.push([name, value]);
+      }
+      return;
+    }
+    if (typeof CSSRule !== 'undefined' && rule.type === CSSRule.FONT_FACE_RULE) {
+      collectVarRefs(rule.cssText || '');
+      return;
+    }
+    if (typeof CSSRule !== 'undefined' && rule.type === CSSRule.KEYFRAMES_RULE) return;
+    if (rule.cssRules && rule.cssRules.length) {
+      for (const child of Array.from(rule.cssRules)) scanVars(child);
+    }
+  }
+
+  function resolveNeededVars() {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const [name, value] of customValues) {
+        if (!neededVars.has(name)) continue;
+        const before = neededVars.size;
+        collectVarRefs(value);
+        if (neededVars.size !== before) changed = true;
+      }
+    }
+  }
+
   function customDeclarations(style) {
     const parts = [];
     for (let i = 0; i < style.length; i += 1) {
       const name = style[i];
-      if (name.slice(0, 2) !== '--') continue;
+      if (name.slice(0, 2) !== '--' || !neededVars.has(name)) continue;
       const value = style.getPropertyValue(name);
       if (!value) continue;
       parts.push(name + ':' + value + (style.getPropertyPriority(name) ? ' !important' : ''));
@@ -556,7 +670,7 @@ export const COPIED_PAGE_INLINE_SCRIPT = `(() => {
     }
     if (typeof rule.selectorText === 'string') {
       const out = [];
-      const pseudoSelectors = splitSelectors(rule.selectorText).filter(hasPseudoElement);
+      const pseudoSelectors = matchingPseudoSelectors(rule.selectorText);
       if (pseudoSelectors.length && rule.style && rule.style.length) {
         out.push(pseudoSelectors.join(',') + '{' + rule.style.cssText + '}');
       }
@@ -603,7 +717,16 @@ export const COPIED_PAGE_INLINE_SCRIPT = `(() => {
     probeSizes();
     preloadBaselines();
     const retainedCss = [];
-    for (const sheet of Array.from(document.styleSheets || [])) {
+    const sheets = Array.from(document.styleSheets || []);
+    for (const sheet of sheets) {
+      try {
+        const rules = sheet.cssRules;
+        if (!rules) continue;
+        for (const rule of Array.from(rules)) scanVars(rule);
+      } catch (_) {}
+    }
+    resolveNeededVars();
+    for (const sheet of sheets) {
       try {
         const rules = sheet.cssRules;
         if (!rules) continue;
@@ -615,6 +738,7 @@ export const COPIED_PAGE_INLINE_SCRIPT = `(() => {
         // Cross-origin sheet: per-element computed styles already carry the look.
       }
     }
+    collectReferencedIds(retainedCss.join('\\n'));
     const htmlCs = window.getComputedStyle(document.documentElement);
     const htmlRef = getStyleRef(htmlCs, null, getBaseline('html', false, ''), 'html', explicitSizes.get(document.documentElement));
     const bodyClone = copyNode(document.body, htmlCs, false);

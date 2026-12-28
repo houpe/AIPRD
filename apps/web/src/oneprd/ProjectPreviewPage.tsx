@@ -39,6 +39,7 @@ export type PreviewPage = {
 export type PreviewPayload = {
   project: { id: string; name: string };
   pages: PreviewPage[];
+  markdownFiles?: Array<{ path: string; title: string }>;
 };
 
 const RULE_STATUS: Record<RuleStatus, string> = {
@@ -288,6 +289,12 @@ export function ProjectPreviewPage() {
   const [projectId] = useState(() => readParam('projectId') ?? '');
   const [requestedPage] = useState(() => readParam('page'));
   const [docId, setDocId] = useState(() => readParam('document'));
+  const markdownPath = docId?.startsWith('md:') ? docId.slice(3) : null;
+  const [markdownDoc, setMarkdownDoc] = useState<{
+    path: string;
+    text: string | null;
+    error: string;
+  } | null>(null);
   const [linkedDocs, setLinkedDocs] = useState<LinkedArticle[]>();
   const docIndex = docId?.startsWith('doc:') ? Number(docId.slice(4)) : -1;
   const docArticle = Number.isInteger(docIndex) && docIndex >= 0 ? linkedDocs?.[docIndex] ?? null : null;
@@ -297,6 +304,7 @@ export function ProjectPreviewPage() {
   const [canvas, setCanvas] = useState(() => readParam('view'));
   const canvasOpen = canvas === 'canvas';
   const live = canvas === 'canvas2';
+  const [pageSplit, setPageSplit] = useState<'both' | 'prototype' | 'notes'>('both');
   const [draft, setDraft] = useState<ProjectDraft>();
   const [focus, setFocus] = useState<{ id: string } | null>(null);
   const [rects, setRects] = useState<OneprdRect[]>([]);
@@ -394,6 +402,42 @@ export function ProjectPreviewPage() {
     () => payload?.pages.find((page) => page.path === selectedPath) ?? null,
     [payload, selectedPath],
   );
+  const markdownTitle = markdownPath
+    ? payload?.markdownFiles?.find((file) => file.path === markdownPath)?.title
+      || markdownPath.split('/').pop()?.replace(/\.md$/iu, '')
+      || markdownPath
+    : '';
+  useEffect(() => {
+    if (!projectId || !markdownPath) {
+      setMarkdownDoc(null);
+      return undefined;
+    }
+    let alive = true;
+    const controller = new AbortController();
+    setMarkdownDoc({ path: markdownPath, text: null, error: '' });
+    const query = workspaceQuery();
+    const url = projectRawUrl(projectId, markdownPath);
+    fetch(query ? appendResourceQuery(url, query) : url, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`加载失败（HTTP ${response.status}）`);
+        return response.text();
+      })
+      .then((text) => {
+        if (alive) setMarkdownDoc({ path: markdownPath, text, error: '' });
+      })
+      .catch((failure: unknown) => {
+        if (!alive) return;
+        setMarkdownDoc({
+          path: markdownPath,
+          text: null,
+          error: failure instanceof Error ? failure.message : '加载失败',
+        });
+      });
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, [projectId, markdownPath]);
   const pageArticle = useMemo(
     () => selected ? (linkedDocs ?? []).find(article => article.page === selected.path) ?? null : null,
     [linkedDocs, selected],
@@ -404,8 +448,8 @@ export function ProjectPreviewPage() {
   ).map(page => page.path)), [payload]);
   const flow = docId === 'prd:flow' && selected && flowPaths.has(selected.path) ? selected.prd : null;
   const design = docId === 'prd:design' && selected && designPaths.has(selected.path);
-  const showPage = !projectDoc && !docArticle && !flow && !design;
-  const docTitle = live ? (payload?.project.name || '项目') + ' · 画布' : canvasOpen ? (payload?.project.name || '项目') + ' · 脑图' : design ? selected?.title + ' · 设计稿' : flow ? selected?.title + ' · 流程图' : docArticle ? docArticle.title || '功能说明' : projectDoc ? '基础信息' : selected?.title || payload?.project.name || '';
+  const showPage = !projectDoc && !docArticle && !markdownPath && !flow && !design;
+  const docTitle = live ? (payload?.project.name || '项目') + ' · 画布' : canvasOpen ? (payload?.project.name || '项目') + ' · 脑图' : design ? selected?.title + ' · 设计稿' : flow ? selected?.title + ' · 流程图' : markdownPath ? markdownTitle : docArticle ? docArticle.title || '功能说明' : projectDoc ? '基础信息' : selected?.title || payload?.project.name || '';
   useEffect(() => {
     if (docTitle) document.title = docTitle;
   }, [docTitle]);
@@ -428,6 +472,16 @@ export function ProjectPreviewPage() {
     if (child) url.searchParams.set('document', child);
     else url.searchParams.delete('document');
     url.searchParams.set('page', pagePath);
+    window.history.replaceState(window.history.state, '', url.toString());
+  };
+
+  const selectMarkdown = (path: string) => {
+    if (live) setCanvasView(false);
+    setFocus(null);
+    setDocId(`md:${path}`);
+    const url = new URL(window.location.href);
+    url.searchParams.set('document', `md:${path}`);
+    url.searchParams.delete('page');
     window.history.replaceState(window.history.state, '', url.toString());
   };
 
@@ -464,6 +518,7 @@ export function ProjectPreviewPage() {
   if (!payload) return null;
 
   const pages = payload.pages ?? [];
+  const markdownFiles = payload.markdownFiles ?? [];
   const pageItems = pages.filter((page) => !isSketchPage(page));
   const sketchItems = pages.filter(isSketchPage);
   const docItems = [
@@ -500,11 +555,14 @@ export function ProjectPreviewPage() {
   const isSketch = Boolean(
     selected && (selected.kind === 'sketch' || /\.sketch\.json$/iu.test(selected.path)),
   );
+  const splitReady = showPage && !!selected && !isSketch;
+  const hidePrototype = splitReady && pageSplit === 'notes';
+  const hideNotes = splitReady && pageSplit === 'prototype';
   const confirmed = prd?.rules.filter((rule) => rule.status === 'confirmed').length ?? 0;
   const pending = prd?.rules.filter((rule) => rule.status === 'question').length ?? 0;
 
   return (
-    <div className="pv-shell">
+    <div className={`pv-shell${splitReady ? ' pv-shell--split' : ''}${hideNotes ? ' pv-shell--prototype-only' : ''}`}>
       <aside className="pv-sidebar" aria-label="项目页面">
         <header className="pv-sidebar__head">
           <span className="pv-eyebrow">PRD 预览</span>
@@ -540,7 +598,22 @@ export function ProjectPreviewPage() {
               </button>}
             </>;
           }}
-          leading={<PreviewDocsGroup docs={docItems} label="文档汇总" />}
+          leading={<>
+            <PreviewDocsGroup docs={docItems} label="文档汇总" />
+            {markdownFiles.length > 0 ? (
+              <PreviewDocsGroup
+                docs={markdownFiles.map((file) => ({
+                  id: `md:${file.path}`,
+                  title: file.title,
+                  path: file.path,
+                  active: markdownPath === file.path,
+                  onSelect: () => selectMarkdown(file.path),
+                }))}
+                label="Markdown 文档"
+                testId="pv-group-markdown-docs"
+              />
+            ) : null}
+          </>}
         />
         {pages.length === 0 ? (
           <p className="pv-sidebar__empty">这个项目还没有可预览的页面或白板。</p>
@@ -558,7 +631,7 @@ export function ProjectPreviewPage() {
       <>
       {flow && <FlowPreview key={selectedPath} prd={flow} title={docTitle} />}
       {design && selected && <DesignEditor key={selected.path} scope={scope} path={selected.path} />}
-      {showPage && selected && !isSketch && <PrototypePane key={selected.path} projectId={projectId} query={workspaceQuery()} target={target}
+      {splitReady && !hidePrototype && <PrototypePane key={selected.path} projectId={projectId} query={workspaceQuery()} target={target}
         rules={prd?.rules ?? []} onRects={setRects} selected={focus?.id ?? null} onSelect={id => {
           if (!id) return;
           setFocus({ id });
@@ -583,9 +656,28 @@ export function ProjectPreviewPage() {
           </div>
         </section>
       ) : null}
-      {design || flow || (showPage && isSketch) ? null : (
-      <main className={`pv-main${projectDoc || docArticle || pageArticle ? ' pv-main--project' : ''}`} key={docArticle ? 'linked-doc:' + docIndex : projectDoc ? 'project-doc' : 'doc:' + selectedPath}>
-        {docArticle ? (
+      {design || flow || (showPage && isSketch) || hideNotes ? null : (
+      <main className={`pv-main${projectDoc || docArticle || pageArticle || markdownPath ? ' pv-main--project' : ''}${splitReady && pageSplit === 'notes' ? ' pv-main--solo' : ''}`} key={markdownPath ? 'markdown:' + markdownPath : docArticle ? 'linked-doc:' + docIndex : projectDoc ? 'project-doc' : 'doc:' + selectedPath}>
+        {markdownPath ? (
+          <article className="pv-article">
+            <header className="pv-article__head">
+              <p className="pv-path">{markdownPath}</p>
+              <h2 className="pv-title">{markdownTitle}</h2>
+              <div className="pv-meta">
+                <span>Markdown</span>
+              </div>
+            </header>
+            {markdownDoc?.path === markdownPath && markdownDoc.error ? (
+              <p className="pv-empty" role="alert">{markdownDoc.error}</p>
+            ) : !markdownDoc || markdownDoc.path !== markdownPath || markdownDoc.text === null ? (
+              <p className="pv-empty">正在加载文档…</p>
+            ) : markdownDoc.text.trim() ? (
+              <div className="oneprd-markdown">{renderMarkdown(markdownDoc.text)}</div>
+            ) : (
+              <p className="pv-empty">这个文档还没有内容。</p>
+            )}
+          </article>
+        ) : docArticle ? (
           <article className="pv-article">
             <header className="pv-article__head">
               <p className="pv-path">{docArticle.page || '功能说明'}</p>
@@ -640,6 +732,13 @@ export function ProjectPreviewPage() {
         )}
       </main>
       )}
+      {splitReady ? (
+        <div className="pv-split-switch" role="group" aria-label="预览显示范围">
+          <button type="button" className={pageSplit === 'both' ? 'is-active' : ''} aria-pressed={pageSplit === 'both'} onClick={() => setPageSplit('both')}>原型 + 说明</button>
+          <button type="button" className={pageSplit === 'prototype' ? 'is-active' : ''} aria-pressed={pageSplit === 'prototype'} onClick={() => setPageSplit('prototype')}>仅原型</button>
+          <button type="button" className={pageSplit === 'notes' ? 'is-active' : ''} aria-pressed={pageSplit === 'notes'} onClick={() => setPageSplit('notes')}>仅说明</button>
+        </div>
+      ) : null}
       </>
       )}
     </div>

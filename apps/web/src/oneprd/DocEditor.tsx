@@ -71,6 +71,12 @@ export function useDocEditor({ projectId, initial, ariaLabel = '文档正文', e
 
   useEffect(() => {
     if (!editor || editor.isDestroyed || initial === applied.current) return;
+    // 自动保存会把 cleanDoc 清洗后的 HTML 回写到 state。只要清洗结果与当前正文一致，就仍是本次输入的回显：
+    // 不能 setContent 整篇替换，否则光标会被冲到表格外。只有外部真正改写了内容才重灌编辑器。
+    if (cleanDoc(initial) === cleanDoc(applied.current)) {
+      applied.current = initial;
+      return;
+    }
     editor.commands.setContent(initial, { emitUpdate: false });
     applied.current = initial;
     setFootnotes(readFootnotes(initial));

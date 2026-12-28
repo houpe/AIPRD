@@ -193,6 +193,24 @@ it('双击项目流程节点时传递所属文件和原始节点 ID', async () =
   expect(open).toHaveBeenCalledWith('目录/申请.html', 'flow', 'end');
 });
 
+it('流程图视图提供新建入口，只读用户不可见', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url.endsWith('/pages') ? Response.json({ pages: [] }) : new Response('', { status: 404 }),
+  ));
+  const create = vi.fn();
+  const renderFlow = (viewerOnly?: boolean) => render(<I18nProvider initial="zh-CN">
+    <ProjectRequirements projectId="p1" view="flow" files={[]} dirty={new Set()} onOpen={vi.fn()}
+      viewerOnly={viewerOnly} onCreateFlow={create} />
+  </I18nProvider>);
+  const rendered = renderFlow();
+  fireEvent.click(await screen.findByRole('button', { name: '新建流程图' }));
+  expect(create).toHaveBeenCalledTimes(1);
+  rendered.unmount();
+  renderFlow(true);
+  expect(await screen.findByText(/还没有|暂未|可预览/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '新建流程图' })).toBeNull();
+});
+
 it('项目 PRD 文档头部提供返回按钮', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) =>
     url.endsWith('/pages') ? Response.json({ pages: sources }) : new Response('', { status: 404 }),
@@ -224,7 +242,7 @@ it('页面功能说明按页面列出，点击即可打开该页文章', async (
     ['页面目标', '交互说明', '业务规则', '异常处理', '验收标准', '其他'],
   );
   expect(editor.querySelectorAll('tr')).toHaveLength(1);
-  expect(within(nav).queryByRole('button', { name: /新建文档|添加章节/ })).toBeNull();
+  expect(within(nav).queryByRole('button', { name: /添加章节/ })).toBeNull();
   expect(fetchPages.mock.calls.filter(([url]) => url.endsWith('/pages'))).toHaveLength(1);
 });
 
@@ -285,15 +303,20 @@ it('基础信息自动保存失败时显示在文档保存状态处', async () =
   expect(document.querySelector('.od-toast')).toBeNull();
 });
 
-it('文档目录分为基础信息与页面功能说明，不再出现新建文档入口', async () => {
+it('文档目录提供新建入口并列出已有 Markdown 文档', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) =>
     url.endsWith('/pages')
       ? Response.json({ pages: [...sources, { path: 'sketch/流程图.sketch.json', title: '流程图', kind: 'sketch', prd: null }] })
       : new Response('', { status: 404 }),
   ));
+  const open = vi.fn();
+  const create = vi.fn();
+  const flow = vi.fn();
   render(<I18nProvider initial="zh-CN">
-    <ProjectRequirements projectId="p1" view="doc" files={sources.map(({ path }) => ({ name: path }))}
-      dirty={new Set()} onOpen={vi.fn()} />
+    <ProjectRequirements projectId="p1" view="doc" files={sources.map(({ path }) => ({ name: path })).concat(
+      { name: 'notes/计划.md' }, { name: 'sketch/流程图.sketch.json' },
+    )}
+      dirty={new Set()} onOpen={open} onCreateDocument={create} onFlow={flow} />
   </I18nProvider>);
   const nav = await screen.findByRole('navigation', { name: '文档目录' });
   expect(within(nav).getByText('文档汇总')).toBeTruthy();
@@ -303,10 +326,15 @@ it('文档目录分为基础信息与页面功能说明，不再出现新建文�
   expect(within(nav).queryByRole('button', { name: '申请' })).toBeNull();
   fireEvent.click(toggle);
   expect(within(nav).getByRole('button', { name: '申请' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: '新建文档' })).toBeNull();
+  fireEvent.click(within(nav).getByRole('button', { name: '新建文档' }));
+  expect(create).toHaveBeenCalledTimes(1);
+  fireEvent.click(within(nav).getByRole('button', { name: '计划' }));
+  expect(open).toHaveBeenCalledWith('notes/计划.md');
   expect(screen.queryByRole('button', { name: '添加章节' })).toBeNull();
   expect(within(nav).queryByText('白板')).toBeNull();
-  expect(within(nav).queryByText('流程图')).toBeNull();
+  const flowGroup = within(nav).getByTestId('pv-group-flow');
+  fireEvent.click(within(flowGroup).getByRole('button', { name: '流程图' }));
+  expect(flow).toHaveBeenCalledTimes(1);
   const editor = await screen.findByRole('textbox', { name: '文档正文' });
   expect(editor.querySelectorAll('h2')).toHaveLength(6);
 });
@@ -481,9 +509,20 @@ it('预览承载需求标注，保留设计稿和版本历史入口', async () =
   const labels = Array.from(group.querySelectorAll('button')).map((node) =>
     (node.textContent ?? '').replace('✓', '').trim(),
   );
-  expect(labels).toEqual([expect.stringContaining('预览'), '设计稿', '版本历史', '分享']);
+  expect(labels).toEqual([expect.stringContaining('预览'), '设计稿', '版本历史']);
   expect(screen.queryByRole('tab', { name: '源码' })).toBeNull();
   expect(screen.queryByRole('tab', { name: '代码' })).toBeNull();
+}, 20000);
+
+it('点击预览标签停留在当前内嵌预览，不打开浏览器新窗口', async () => {
+  const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+  renderViewer();
+  const group = await screen.findByRole('tablist', { name: 'View mode' });
+  const preview = within(group).getByRole('tab', { name: /预览/ });
+  fireEvent.click(preview);
+  expect(open).not.toHaveBeenCalled();
+  expect(preview.getAttribute('aria-selected')).toBe('true');
+  open.mockRestore();
 }, 20000);
 
 it('预览内快捷编辑支持中文输入、取消、连续暂存、删除和失败重试', async () => {
@@ -541,7 +580,6 @@ it('无标注页面发送给 AI 后退出点选并复用预览文档', async () 
 }, 20000);
 
 it('只有当前一项选中，计数用小圆形数字跟着清单走', async () => {
-  const open = vi.spyOn(window, 'open').mockImplementation(() => null);
   renderViewer();
   const preview = await screen.findByRole('tab', { name: /预览/ });
   expect(preview.getAttribute('aria-selected')).toBe('true');
@@ -567,22 +605,4 @@ it('只有当前一项选中，计数用小圆形数字跟着清单走', async (
   expect(rulesTab.getAttribute('aria-selected')).toBe('false');
   fireEvent.click(rulesTab);
   expect(rulesTab.getAttribute('aria-selected')).toBe('true');
-  expect(open).toHaveBeenCalled();
-  open.mockRestore();
-}, 20000);
-
-it('点击顶部预览在新标签页打开浏览器预览', async () => {
-  const open = vi.spyOn(window, 'open').mockImplementation(() => null);
-  try {
-    renderViewer();
-    fireEvent.click(await screen.findByRole('tab', { name: /预览/ }));
-    expect(open).toHaveBeenCalledWith(
-      expect.stringContaining('?projectId=p1'),
-      '_blank',
-      'noopener,noreferrer',
-    );
-    expect(String(open.mock.calls[0]?.[0])).toContain('page=index.html');
-  } finally {
-    open.mockRestore();
-  }
 }, 20000);

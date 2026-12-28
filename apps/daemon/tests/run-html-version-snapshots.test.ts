@@ -196,6 +196,45 @@ describe('AI HTML version snapshots', () => {
     await expect(update('late')).rejects.toMatchObject({ code: 'HTML_VERSION_SNAPSHOT_FAILED' });
   });
 
+  it('records a flow-only requirement update on an existing page without rewriting its HTML', async () => {
+    const { projectsRoot, projectId, projectRoot } = await makeProject();
+    const flowPath = path.join(projectRoot, 'flow.html');
+    const html = '<html><body></body></html>';
+    await fs.writeFile(flowPath, html);
+    await createProjectFileVersion(projectsRoot, projectId, 'flow.html', html, { source: 'manual' });
+    const flowPage = {
+      ...prdPage('流程图', 'submit'),
+      rules: [],
+      nodes: [
+        { id: 'start', label: '用户下单', ruleIds: [] },
+        { id: 'check', label: '库存充足？', ruleIds: [] },
+      ],
+      edges: [{ from: 'start', to: 'check', label: '' }],
+    };
+    const result = await snapshotAiHtmlVersionsForRun({
+      projectsRoot,
+      projectId,
+      projectRoot,
+      prompt: '把流程图补完整',
+      promptSource: 'message',
+      diff: { touchedPaths: [] },
+      oneprd: {
+        runId: 'run-flow',
+        pages: [
+          { path: 'flow.html', raw: flowPage },
+          { path: 'missing.html', raw: flowPage },
+        ],
+      },
+    });
+    expect(result.snapshots).toHaveLength(1);
+    const versions = await listProjectFileVersions(projectsRoot, projectId, 'flow.html');
+    expect(versions).toHaveLength(2);
+    const detail = await readProjectFileVersion(projectsRoot, projectId, 'flow.html', versions[versions.length - 1]!.id);
+    expect(detail.content).toBe(html);
+    expect(detail.oneprd?.nodes.map((node) => node.label)).toEqual(['用户下单', '库存充足？']);
+    expect(detail.oneprd?.edges).toEqual([expect.objectContaining({ from: 'start', to: 'check' })]);
+  });
+
   it('attaches only the pages this run actually produced', async () => {
     const { projectsRoot, projectId, projectRoot } = await makeProject();
     const aPath = path.join(projectRoot, 'a.html');

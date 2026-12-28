@@ -29,15 +29,16 @@ interface Props {
   projectId: string;
   projectName?: string;
   onBack?: () => void;
-  onSelectPage?: () => void;
   view: View;
   files: PageFile[];
   dirty: Set<string>;
   viewerOnly?: boolean;
   onOpen: (path: string, view?: View, nodeId?: string) => void;
+  onCreateDocument?: () => void;
+  onCreateFlow?: () => void | Promise<void>;
 }
 
-export function ProjectRequirements({ projectId, projectName, onBack, onSelectPage, view, files, dirty, viewerOnly, onOpen, onFlow, onSend, initialPage, refreshKey, flushPending }: Props) {
+export function ProjectRequirements({ projectId, projectName, onBack, view, files, dirty, viewerOnly, onOpen, onCreateDocument, onCreateFlow, onFlow, onSend, initialPage, refreshKey, flushPending }: Props) {
   const { locale, t } = useI18n();
   const text = oneprdEditorText(locale);
   const copy = workflowText(locale);
@@ -48,6 +49,7 @@ export function ProjectRequirements({ projectId, projectName, onBack, onSelectPa
   const [flowTools, setFlowTools] = useState<HTMLDivElement | null>(null);
   const [flowActions, setFlowActions] = useState<HTMLDivElement | null>(null);
   const [revision, setRevision] = useState(0);
+  const [creatingFlow, setCreatingFlow] = useState(false);
   const project = useProjectDraft(projectId, view === 'doc', viewerOnly, revision + (refreshKey ?? 0));
   const editable = !viewerOnly && !!project.draft;
   const url = workspaceResourceUrl('/api/projects/' + encodeURIComponent(projectId) + '/oneprd/pages', workspaceContext);
@@ -69,6 +71,10 @@ export function ProjectRequirements({ projectId, projectName, onBack, onSelectPa
       ...page, prd: records.get(page.path),
     }));
   }, [projectId, files, payload]);
+  const markdownFiles = useMemo(() => files
+    .map(file => file.path || file.name)
+    .filter(path => /\.md$/iu.test(path))
+    .map(path => ({ path, title: path.split('/').pop()!.replace(/\.md$/iu, '') })), [files]);
 
   const docs = useMemo(() => entries.filter((entry): entry is Source => !!entry.prd), [entries]);
   const graph = useMemo(() => projectGraph(docs), [docs]);
@@ -99,6 +105,15 @@ export function ProjectRequirements({ projectId, projectName, onBack, onSelectPa
     if (flushPending && !await flushPending()) return;
     setRevision(value => value + 1);
   }
+  async function createFlowPage() {
+    if (!onCreateFlow || creatingFlow) return;
+    setCreatingFlow(true);
+    try {
+      await onCreateFlow();
+    } finally {
+      setCreatingFlow(false);
+    }
+  }
   return (
     <section className={editingFlow ? 'oneprd-project oneprd-project--flow' : 'oneprd-project'} aria-label={title}>
       {view === 'flow' && <header>
@@ -118,6 +133,11 @@ export function ProjectRequirements({ projectId, projectName, onBack, onSelectPa
             <option value="">{locale.startsWith('zh') ? '全部页面概览' : 'All pages'}</option>
             {entries.map(item => <option value={item.path} key={item.path}>{item.title}</option>)}
           </select>
+        )}
+        {view === 'flow' && !viewerOnly && onCreateFlow && (
+          <button type="button" className="oneprd-button" disabled={creatingFlow} onClick={() => void createFlowPage()}>
+            <Icon name="plus" size={14} />{locale.startsWith('zh') ? '新建流程图' : 'New flow'}
+          </button>
         )}
         {editingFlow && <div className="oneprd-flow-tools" ref={setFlowTools} />}
         {payload === null && <span className="oneprd-coverage">{text.loadFailed}</span>}
@@ -140,9 +160,10 @@ export function ProjectRequirements({ projectId, projectName, onBack, onSelectPa
       </div>}
       {payload && !docs.length && (overview || !current) && view === 'flow' && <div className="oneprd-empty"><p>{copy.projectEmpty}</p><p>{text.emptyHint}</p></div>}
       {view === 'doc' && <DocumentBook projectId={projectId} pages={entries}
+        markdownFiles={markdownFiles} onOpenDocument={onOpen} onCreateDocument={onCreateDocument} onFlow={onFlow}
         flushPending={flushPending} onSend={onSend} reload={revision + (refreshKey ?? 0)}
         viewerOnly={viewerOnly} revision={revision + (refreshKey ?? 0)}
-        projectName={projectName} onBack={onBack} onReload={reload} onSelectPage={onSelectPage}>
+        projectName={projectName} onBack={onBack} onReload={reload}>
         {(path, locate, openNav) => {
           if (!path) {
             const status = editable ? project.saving ? text.saving : project.dirty ? text.dirty : '' : '';

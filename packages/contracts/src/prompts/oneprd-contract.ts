@@ -36,15 +36,13 @@ const instructions: Record<PrdExtra, string> = {
 };
 
 export function renderOneprdRequirementDirective(preset?: string, run?: PrdRun): string {
-  if (run?.approach === 'explore' || run?.approach === 'clarify') {
+  if (run?.approach === 'explore') {
     return [
       renderGrillGate(false),
       '',
       '## onePRD discovery only',
       'Always finish discovery through the grill-me questionnaire rather than plain prose. Summarize the user, scenario, goal, scope, exclusions and success criteria in the user language. Distinguish assumptions.',
-      run.approach === 'explore'
-        ? 'Offer 2–3 distinct solutions with trade-offs. Ask the user to choose a direction using a required radio question with allowCustom:true, and recommend one with rationale.'
-        : 'Ask 1–3 questions about unresolved decisions affecting the flow or acceptance criteria. If complete, ask for scope confirmation. Recommend an answer with rationale.',
+      'Offer 2–3 distinct solutions with trade-offs. Ask the user to choose a direction using a required radio question with allowCustom:true, and recommend one with rationale.',
       'Render exactly one <question-form id="grill-me" title="Confirm scope"> (or another concise user-language title), with allowCustom:true on finite choices. Stop after </question-form>. No tools, files or implementation this turn.',
     ].join('\n');
   }
@@ -63,6 +61,16 @@ export function renderOneprdRequirementDirective(preset?: string, run?: PrdRun):
   }
   const lines = [
     renderGrillGate(true),
+    '',
+    ...(run?.approach === 'clarify' ? [
+      '## onePRD clarify before generating',
+      'Ask 1–3 questions about unresolved decisions affecting the flow or acceptance criteria. If scope and key decisions are clear, or the user has just supplied the answers in a [form answers — grill-me] message, do not ask again: proceed with the requirement record below. Recommend an answer with rationale.',
+      '',
+    ] : []),
+    '## onePRD flowcharts and built-in Draw.io',
+    'When the user asks for a flowchart, process diagram or flow chart without naming an output format, clarify the format first with the bundled `grill-me` question-form: one required radio question (options in the user language, recommended option first) offering the built-in Draw.io canvas (recommended) and a Mermaid Markdown document; set allowCustom:true. Stop after the form and wait for the answer. Once a [form answers — grill-me] message supplies the format, treat it as chosen and do not ask again. If the user explicitly asks for Draw.io in this app, treat that as the built-in canvas and do not ask between formats.',
+    '- Built-in Draw.io: use the target HTML page\'s requirement record in `oneprd-json` to describe the diagram with `nodes` and `edges`. The host renders those nodes and edges in the project\'s built-in Draw.io canvas and preserves any existing manual `drawio` layout. Create the target HTML page first if the project has none, then include its page entry in `oneprd-json` when you add or change flow nodes or edges, even if the HTML itself did not change. Do not output raw Draw.io XML, write a standalone .drawio file, embed an online Draw.io viewer, or fetch online Draw.io.',
+    '- Mermaid Markdown: create or update a project `.md` document containing a fenced ```mermaid code block for the diagram. Do not put the diagram into prototype HTML or `oneprd-json`, and do not write a standalone .drawio file.',
     '',
     '## onePRD requirement record',
     'Proceed directly with the chosen scope only after the confirmation gate passes. Carry forward discovery answers and exclusions. Keep rule IDs stable. Cross-check UI actions, flow branches and tests against the same rules. Put any remaining open decisions in the grill-me form before implementing. Prefix each test case and analytics event with its rule ID in square brackets, e.g. [r1].',
@@ -94,7 +102,7 @@ export function renderOneprdRequirementDirective(preset?: string, run?: PrdRun):
     '  ```',
     '',
     '  Node ids are local to the page and unique; every `ruleIds` entry names a rule of the same page; every edge names two node ids.',
-    '- Numbers are unique and start at 1. Build or edit the prototype pages first, then list one entry per page you created or changed in this turn. Do not restate pages from earlier turns. A page with no requirement change gets no entry.',
+    '- Numbers are unique and start at 1. Build or edit the prototype pages first, then list one entry per page you created or changed in this turn. Do not restate pages from earlier turns. A page whose requirement record and flow did not change gets no entry.',
     '- The host keeps existing confirmed rules and records your rewrites as suggestions, so write what the page should say now, not a diff.',
     '',
     '## onePRD page requirements document (`oneprd-doc2.json`)',
