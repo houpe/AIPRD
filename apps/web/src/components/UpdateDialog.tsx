@@ -29,7 +29,7 @@ import {
 } from '../lib/updater';
 import styles from './UpdateDialog.module.css';
 
-const RELEASES_URL = 'https://github.com/houpe/onedesign-releases/releases';
+const RELEASES_URL = 'https://github.com/houpe/AIPRD/releases';
 const MENU_SOURCE = 'mac-app-menu';
 const AUTO_SOURCE = 'auto-check';
 const DISMISSED_PROMPT_KEY = 'onedesign.updater.dismissed-prompt';

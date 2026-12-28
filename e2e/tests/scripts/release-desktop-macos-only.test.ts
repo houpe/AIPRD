@@ -32,8 +32,9 @@ afterEach(() => {
 });
 
 describe("release-desktop macOS-only packaging and metadata", () => {
-  it("builds only mac-arm64 and downloads only the mac manifest in publish", () => {
+  it("builds only mac-arm64 into houpe/AIPRD and downloads only the mac manifest in publish", () => {
     const workflow = readFileSync(workflowPath, "utf8");
+    expect(workflow).toContain("DESKTOP_RELEASES_REPO: houpe/AIPRD");
     expect(workflow).toContain("target: mac-arm64");
     expect(workflow).not.toContain("target: win-x64");
     expect(workflow).toContain("for target in mac-arm64; do");
@@ -68,7 +69,7 @@ describe("release-desktop macOS-only packaging and metadata", () => {
       "--input-dir", dir,
       "--version", "0.27.7-onedesign.12",
       "--tag", "v0.27.7-onedesign.12",
-      "--repo", "houpe/onedesign-releases",
+      "--repo", "houpe/AIPRD",
       "--out", outPath,
     ], { stdio: "pipe" });
 
@@ -76,6 +77,9 @@ describe("release-desktop macOS-only packaging and metadata", () => {
     expect(Object.keys(metadata.platforms)).toEqual(["mac"]);
     expect(metadata.platforms.mac.arch).toBe("arm64");
     expect(metadata.platforms.mac.artifacts.dmg.sha256).toBe("a".repeat(64));
+    expect(metadata.platforms.mac.artifacts.dmg.url).toBe(
+      "https://github.com/houpe/AIPRD/releases/download/v0.27.7-onedesign.12/onedesign-0.27.7-onedesign.12-mac-arm64.dmg",
+    );
     expect(metadata.releaseVersion).toBe("0.27.7-onedesign.12");
     expect(metadata.channel).toBe("stable");
 

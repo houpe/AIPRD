@@ -6203,7 +6203,7 @@ describe('SettingsDialog about interactions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: en['settings.updateViewReleases'] }));
 
-    expect(openExternalUrlMock).toHaveBeenCalledWith('https://github.com/houpe/onedesign-releases/releases');
+    expect(openExternalUrlMock).toHaveBeenCalledWith('https://github.com/houpe/AIPRD/releases');
   });
 
   it('downloads an available packaged update from the about page', async () => {

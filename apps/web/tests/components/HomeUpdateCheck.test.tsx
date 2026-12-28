@@ -131,7 +131,7 @@ describe('HomeUpdateCheck', () => {
       </I18nProvider>,
     );
     const link = screen.getByTestId('home-check-update-link') as HTMLAnchorElement;
-    expect(link.getAttribute('href')).toBe('https://github.com/houpe/onedesign-releases/releases/latest');
+    expect(link.getAttribute('href')).toBe('https://github.com/houpe/AIPRD/releases/latest');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.textContent).toContain('检查更新');
   });

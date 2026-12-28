@@ -13,7 +13,7 @@ import {
 import { Icon } from './Icon';
 import styles from './HomeUpdateCheck.module.css';
 
-const RELEASES_LATEST_URL = 'https://github.com/houpe/onedesign-releases/releases/latest';
+const RELEASES_LATEST_URL = 'https://github.com/houpe/AIPRD/releases/latest';
 
 type HomeStatusInfo = {
   key: keyof Dict;
