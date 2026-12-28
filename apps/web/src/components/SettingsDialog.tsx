@@ -1692,6 +1692,7 @@ export function SettingsDialog({
   const [agentTestState, setAgentTestState] = useState<TestState>({
     status: 'idle',
   });
+  const [agentTestElapsedSec, setAgentTestElapsedSec] = useState(0);
   const [amrCardStatus, setAmrCardStatus] = useState<VelaLoginStatus | null>(null);
   const [amrCardStatusReady, setAmrCardStatusReady] = useState(false);
   const amrCardSignedIn = isAmrSessionAuthenticated(amrCardStatus);
@@ -2128,6 +2129,20 @@ export function SettingsDialog({
     agentChoiceForTest?.reasoning,
     cfg.agentCliEnv,
   ]);
+  // A local CLI smoke test is one real CLI round trip — 20s and more for a
+  // plugin-heavy OpenCode, bounded server-side by the agent timeout. Count
+  // the seconds it has been running so the status row visibly moves instead
+  // of reading as a frozen label.
+  useEffect(() => {
+    if (agentTestState.status !== 'running') return;
+    const startedAt = performance.now();
+    const timer = window.setInterval(() => {
+      setAgentTestElapsedSec(
+        Math.floor((performance.now() - startedAt) / 1000),
+      );
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [agentTestState.status]);
   // Rescan notices are list-level feedback for a one-shot action and
   // shouldn't linger in the content stream. After 6s, fade them out so
   // repeated Rescan clicks don't pile up; the next click resets the
@@ -2379,17 +2394,25 @@ export function SettingsDialog({
       setAmrPendingSelect(false);
       setCfg((current) => ({ ...current, agentId: installed.id, mode: 'daemon' }));
       setDshSetup(null);
+      const controller = new AbortController();
+      agentTestAbortRef.current = controller;
+      setAgentTestElapsedSec(0);
       setAgentTestState({ status: 'running' });
       const choice = cfg.agentModels?.[installed.id] ?? {};
-      const result = await testAgent({
-        agentId: installed.id,
-        model: choice.model || undefined,
-        reasoning: choice.reasoning || undefined,
-        serviceTier: choice.serviceTier || undefined,
-        agentCliEnv: cfg.agentCliEnv ?? {},
-      });
+      const result = await testAgent(
+        {
+          agentId: installed.id,
+          model: choice.model || undefined,
+          reasoning: choice.reasoning || undefined,
+          serviceTier: choice.serviceTier || undefined,
+          agentCliEnv: cfg.agentCliEnv ?? {},
+        },
+        controller.signal,
+      );
       setAgentTestState({ status: 'done', result });
     } catch (error) {
+      // A cancelled smoke test stays cancelled: the row is already idle.
+      if (error instanceof DOMException && error.name === 'AbortError') return;
       setDshSetup({
         busy: false,
         error: error instanceof Error ? error.message : t('settings.dshSetupRequired'),
@@ -2531,6 +2554,7 @@ export function SettingsDialog({
     const controller = new AbortController();
     const revision = agentTestRevisionRef.current;
     agentTestAbortRef.current = controller;
+    setAgentTestElapsedSec(0);
     setAgentTestState({ status: 'running' });
     const startedAt = performance.now();
     const cliProviderId = agentIdToTracking(selected.id);
@@ -2593,6 +2617,14 @@ export function SettingsDialog({
         agentTestAbortRef.current = null;
       }
     }
+  };
+
+  const handleCancelAgentTest = () => {
+    if (agentTestState.status !== 'running') return;
+    agentTestRevisionRef.current += 1;
+    agentTestAbortRef.current?.abort();
+    agentTestAbortRef.current = null;
+    setAgentTestState({ status: 'idle' });
   };
 
   const handleTestProvider = async (
@@ -5099,13 +5131,35 @@ export function SettingsDialog({
                                 className="agent-test-result-row"
                               >
                                 {agentTestState.status === 'running' ? (
-                                  <p
-                                    className="settings-test-status running"
-                                    role="status"
-                                    aria-live="polite"
-                                  >
-                                    {t('settings.testRunning')}
-                                  </p>
+                                  <>
+                                    {/* The label is the live-region text;
+                                        the counter changes twice a second
+                                        and stays out of it. */}
+                                    <p
+                                      className="settings-test-status running"
+                                      role="status"
+                                      aria-live="polite"
+                                    >
+                                      {t('settings.testRunning')}{' '}
+                                      <span
+                                        data-testid="settings-agent-test-elapsed"
+                                        aria-hidden="true"
+                                      >
+                                        {agentTestElapsedSec}s
+                                      </span>
+                                    </p>
+                                    <div className="settings-test-actions">
+                                      <div className="settings-test-actions-row">
+                                        <Button
+                                          variant="ghost"
+                                          data-testid="settings-agent-test-cancel"
+                                          onClick={handleCancelAgentTest}
+                                        >
+                                          {t('settings.testCancel')}
+                                        </Button>
+                                      </div>
+                                    </div>
+                                  </>
                                 ) : (
                                   <>
                                     <p

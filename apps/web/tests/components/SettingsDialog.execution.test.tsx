@@ -2896,6 +2896,72 @@ describe('SettingsDialog execution settings Local CLI interactions', () => {
     ]);
   });
 
+  it('counts how long a Local CLI connection test has run and lets the user cancel it', () => {
+    let testRequest: RequestInit | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input.toString();
+      if (url === '/api/workspace/context') {
+        return new Response(JSON.stringify({ context: null }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === '/api/memory') {
+        return new Response(
+          JSON.stringify({ enabled: true, memories: [], extraction: null }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url === '/api/integrations/vela/status') {
+        return new Response(
+          JSON.stringify({
+            loggedIn: false,
+            loginInFlight: false,
+            profile: 'local',
+            user: null,
+            configPath: '/Users/test/.amr/config.json',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url === '/api/test/connection') {
+        testRequest = init;
+        // The daemon answers once the CLI has; leave the reply outstanding.
+        return new Promise<Response>(() => undefined);
+      }
+      return new Response('{}', { status: 200 });
+    }));
+    // Only the elapsed counter's clock runs on the test clock — its interval
+    // and the `performance.now()` it reads; React's own scheduling stays real.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+
+    try {
+      renderSettingsDialog({ mode: 'daemon', agentId: 'codex' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+
+      const status = screen.getByText('Testing connection…').closest('[role="status"]');
+      expect(status).not.toBeNull();
+      const elapsed = within(status as HTMLElement).getByTestId('settings-agent-test-elapsed');
+      expect(elapsed.textContent).toBe('0s');
+      // The label is what assistive technology hears; the ticking counter is not.
+      expect(elapsed.getAttribute('aria-hidden')).toBe('true');
+
+      act(() => {
+        vi.advanceTimersByTime(2_400);
+      });
+      expect(elapsed.textContent).toBe('2s');
+
+      fireEvent.click(screen.getByTestId('settings-agent-test-cancel'));
+
+      expect(testRequest?.signal?.aborted).toBe(true);
+      expect(screen.queryByText('Testing connection…')).toBeNull();
+      expect(screen.queryByTestId('settings-agent-test-elapsed')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('lets users switch to Local CLI, select an installed agent, and autosave', async () => {
     const installed = availableAgents[0]!;
     const unavailable: AgentInfo = {
