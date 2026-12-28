@@ -64,6 +64,7 @@ describe("desktop updater config", () => {
 
       expect(config.channel).toBe("onedesign");
       expect(config.metadataUrl).toBe("https://github.com/houpe/onedesign-releases/releases/latest/download/metadata.json");
+      expect(config.checkIntervalMs).toBe(30 * 60 * 1000);
     } finally {
       rmSync(root, { force: true, recursive: true });
     }

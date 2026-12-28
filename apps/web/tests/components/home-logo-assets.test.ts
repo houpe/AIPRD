@@ -8,6 +8,8 @@ const homeHeroSource = read('../../src/components/HomeHero.tsx');
 const entryNavRailSource = read('../../src/components/EntryNavRail.tsx');
 const logoSvg = read('../../public/logo.svg');
 const brandIconSvg = read('../../public/brand-icon.svg');
+const appIconSvg = read('../../public/app-icon.svg');
+const appIconDarkSvg = read('../../public/app-icon-dark.svg');
 // #5517: the home hero header shows the full OpenDesign logotype instead of
 // the small glyph + name pair; the asset must ship with the app.
 const heroLogotypeSvg = read('../../public/logo-03.svg');
@@ -25,11 +27,11 @@ const RETIRED_GLYPH_MARKERS = ['M41 0.726562', 'M212.059', 'width="444"'];
 
 describe('Home logo assets', () => {
   it('ships the current brand glyph in the public logo assets', () => {
-    expect(logoSvg).toContain(CURRENT_GLYPH_PATH_PREFIX);
-    expect(brandIconSvg).toContain(CURRENT_GLYPH_PATH_PREFIX);
-    for (const marker of RETIRED_GLYPH_MARKERS) {
-      expect(logoSvg).not.toContain(marker);
-      expect(brandIconSvg).not.toContain(marker);
+    for (const asset of [logoSvg, brandIconSvg, appIconSvg, appIconDarkSvg]) {
+      expect(asset).toContain(CURRENT_GLYPH_PATH_PREFIX);
+      for (const marker of RETIRED_GLYPH_MARKERS) {
+        expect(asset).not.toContain(marker);
+      }
     }
   });
 

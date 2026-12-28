@@ -36,7 +36,7 @@ export interface PrdRoutesContext {
   /** Daemon data dir: AxureShare token lives in <dataDir>/oneprd-share.json. */
   dataDir: string;
   /** Directory holding the prebuilt preview viewer (apps/web/public/oneprd-share). */
-  viewerDir?: string;
+  viewerDir?: string | undefined;
   getProject: (projectId: string) => Promise<{ name?: string; metadata?: unknown } | null | undefined>;
   resolveProjectDir: (projectId: string, metadata?: unknown) => string;
   authorizeRead: (req: Request, res: Response, projectId: string) => Promise<boolean>;

@@ -3068,7 +3068,7 @@ describe("desktop updater", () => {
     }
   });
 
-  it("keeps oneDesign metadata isolated from stable builds", async () => {
+  it("lets stable-channel clients receive newer oneDesign releases from the shared feed", async () => {
     const root = makeRoot();
     const fixture = await createUpdaterFixture({ channel: "onedesign", version: "0.27.7-onedesign.6" });
     try {
@@ -3084,8 +3084,10 @@ describe("desktop updater", () => {
       });
 
       const checked = await updater.checkForUpdates();
-      expect(checked.error?.code).toBe("metadata-channel-mismatch");
-      expect(checked.state).toBe(DESKTOP_UPDATE_STATES.ERROR);
+      expect(checked.channel).toBe(DESKTOP_UPDATE_CHANNELS.STABLE);
+      expect(checked.error).toBeUndefined();
+      expect(checked.state).toBe(DESKTOP_UPDATE_STATES.DOWNLOADED);
+      expect(checked.availableVersion).toBe("0.27.7-onedesign.6");
     } finally {
       await fixture.close();
       rmSync(root, { force: true, recursive: true });

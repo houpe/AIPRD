@@ -176,6 +176,79 @@ describe('表格内输入后自动保存不把光标挤出单元格', () => {
     expect(editor.getHTML()).toContain('外部改写的内容');
     expect(editor.getHTML()).not.toContain('原始内容');
   });
+
+  it('本地有未保存输入时收到文件监听 reload，不回滚正文、不丢光标', async () => {
+    vi.useFakeTimers();
+    stubFiles({
+      'oneprd-doc2.json': {
+        articles: ['<h1>tickets</h1><table><colgroup><col><col></colgroup><tbody><tr><td><p>你说的很多</p></td><td><p>另一格</p></td></tr></tbody></table><p></p>'],
+        articlePages: ['tickets.html'],
+      },
+    });
+    const editorRef: { current?: Editor } = {};
+    let bumpReload: (updater: (value: number) => number) => void = () => {};
+    function ReloadableLinkedHarness() {
+      const [reload, setReload] = useState(0);
+      bumpReload = setReload;
+      const book = useLinkedDocs('p1', false, reload);
+      const article = book.articles?.find(item => item.page === 'tickets.html');
+      const { editor, paper } = useDocEditor({
+        projectId: 'p1',
+        initial: article?.html ?? '',
+        onChange: html => book.edit('tickets.html', articleTitle(html, 'tickets'), html),
+      });
+      useEffect(() => { editorRef.current = editor; }, [editor]);
+      return <div ref={paper} />;
+    }
+    render(<I18nProvider initial="zh-CN"><ReloadableLinkedHarness /></I18nProvider>);
+    await advance(0);
+    const editor = editorRef.current!;
+
+    // 刚输入还没落盘（磁盘仍是旧内容），此刻 chokidar 文件变动触发 refreshKey 递增。
+    typeAtText(editor, '你说的很多', '啊');
+    expect(caretCellText(editor)).toBe('你说的很多啊');
+    act(() => { bumpReload(value => value + 1); });
+    await advance(50);
+
+    expect(editor.getHTML()).toContain('你说的很多啊');
+    expect(caretCellText(editor)).toBe('你说的很多啊');
+  });
+
+  it('外部真正改写同一篇文档重灌时，光标仍留在原单元格内而不是表格下方', async () => {
+    vi.useFakeTimers();
+    const editorRef: { current?: Editor } = {};
+    let pushExternal: (html: string) => void = () => {};
+    function ExternalTableHarness() {
+      const book = useLinkedDocs('p1');
+      const article = book.articles?.find(item => item.page === 'tickets.html');
+      const [external, setExternal] = useState<string | undefined>();
+      pushExternal = setExternal;
+      const { editor, paper } = useDocEditor({
+        projectId: 'p1',
+        initial: external ?? article?.html ?? '',
+        onChange: html => book.edit('tickets.html', articleTitle(html, 'tickets'), html),
+      });
+      useEffect(() => { editorRef.current = editor; }, [editor]);
+      return <div ref={paper} />;
+    }
+    stubFiles({
+      'oneprd-doc2.json': {
+        articles: ['<h1>tickets</h1><table><colgroup><col><col></colgroup><tbody><tr><td><p>第一格原文</p></td><td><p>第二格原文</p></td></tr></tbody></table><p></p>'],
+        articlePages: ['tickets.html'],
+      },
+    });
+    render(<I18nProvider initial="zh-CN"><ExternalTableHarness /></I18nProvider>);
+    await advance(0);
+    const editor = editorRef.current!;
+
+    typeAtText(editor, '第一格原文', 'x');
+    expect(caretCellText(editor)).toBe('第一格原文x');
+
+    // 外部进程改写了同一篇文档的另一格（先落盘保存语义：用户当前未在输入，但焦点在编辑器内）。
+    act(() => { pushExternal('<h1>tickets</h1><table><colgroup><col><col></colgroup><tbody><tr><td><p>第一格原文</p></td><td><p>第二格被外部改写了</p></td></tr></tbody></table><p></p>'); });
+    expect(editor.getHTML()).toContain('第二格被外部改写了');
+    expect(caretCellText(editor)).not.toBeNull();
+  });
 });
 
 describe('cleanDoc 表格样式', () => {

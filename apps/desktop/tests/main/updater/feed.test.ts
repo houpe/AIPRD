@@ -7,7 +7,7 @@ import { SIDECAR_SOURCES } from "@open-design/sidecar-proto";
 import { describe, expect, it } from "vitest";
 
 import { resolveDesktopUpdaterConfig } from "../../../src/main/updater/config.js";
-import { compareVersions, resolveInstalledOuterVersion } from "../../../src/main/updater/feed.js";
+import { compareVersions, resolveInstalledOuterVersion, selectUpdateCandidate } from "../../../src/main/updater/feed.js";
 
 function makeRoot(): string {
   return mkdtempSync(join(tmpdir(), "od-updater-feed-test-"));
@@ -71,5 +71,73 @@ describe("desktop updater feed", () => {
     expect(compareVersions("0.27.7-onedesign.5", "0.27.7")).toBe(1);
     expect(compareVersions("0.28.0", "0.27.7-onedesign.5")).toBe(1);
     expect(compareVersions("0.27.6", "0.27.7-onedesign.5")).toBe(-1);
+  });
+
+  function onedesignMetadata(channel: "stable" | "onedesign", releaseVersion = "0.27.7-onedesign.12") {
+    return {
+      baseVersion: "0.27.7",
+      channel,
+      releaseNumber: Number(releaseVersion.split(".").pop()),
+      releaseVersion,
+      platforms: {
+        mac: {
+          enabled: true,
+          arch: "arm64",
+          artifacts: {
+            dmg: {
+              name: `onedesign-${releaseVersion}-mac-arm64.dmg`,
+              url: `https://example.test/onedesign-${releaseVersion}-mac-arm64.dmg`,
+              sha256: "a".repeat(64),
+              size: 100,
+            },
+          },
+        },
+      },
+    };
+  }
+
+  it("lets stable-channel clients read onedesign-labelled feed metadata and vice versa", () => {
+    const plainClient = resolveDesktopUpdaterConfig({
+      currentVersion: "0.27.7",
+      env: {},
+      platform: "darwin",
+      arch: "arm64",
+      source: SIDECAR_SOURCES.PACKAGED,
+    });
+    expect(plainClient.channel).toBe("stable");
+    const fromPlainClient = selectUpdateCandidate(onedesignMetadata("onedesign"), plainClient, false);
+    expect(fromPlainClient.ok).toBe(true);
+    if (fromPlainClient.ok) {
+      expect(fromPlainClient.candidate.version).toBe("0.27.7-onedesign.12");
+      expect(compareVersions(fromPlainClient.candidate.version, plainClient.currentVersion)).toBe(1);
+    }
+
+    const countedClient = resolveDesktopUpdaterConfig({
+      currentVersion: "0.27.7-onedesign.10",
+      env: {},
+      platform: "darwin",
+      arch: "arm64",
+      source: SIDECAR_SOURCES.PACKAGED,
+    });
+    expect(countedClient.channel).toBe("onedesign");
+    // Feed with top-level channel "stable" and releaseVersion x.y.z-onedesign.N is readable by both channels.
+    const stableLabelled = selectUpdateCandidate(onedesignMetadata("stable"), countedClient, false);
+    expect(stableLabelled.ok).toBe(true);
+    if (stableLabelled.ok) expect(stableLabelled.candidate.version).toBe("0.27.7-onedesign.12");
+    const plainFromStableLabel = selectUpdateCandidate(onedesignMetadata("stable"), plainClient, false);
+    expect(plainFromStableLabel.ok).toBe(true);
+  });
+
+  it("still rejects unrelated channels like beta against the oneDesign feed", () => {
+    const betaClient = resolveDesktopUpdaterConfig({
+      currentVersion: "0.27.7-beta.2",
+      env: {},
+      platform: "darwin",
+      arch: "arm64",
+      source: SIDECAR_SOURCES.PACKAGED,
+    });
+    const selected = selectUpdateCandidate(onedesignMetadata("stable"), betaClient, false);
+    expect(selected.ok).toBe(false);
+    if (!selected.ok) expect(selected.error.code).toBe("metadata-channel-mismatch");
   });
 });

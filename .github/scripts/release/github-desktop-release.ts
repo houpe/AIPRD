@@ -142,21 +142,25 @@ async function metadata(args: string[]): Promise<void> {
     platforms[platform.key] = {
       arch: platform.arch,
       artifacts,
-      channel: parsed.channel,
+      channel: "stable",
       enabled: true,
       platform: platform.platform,
       platformKey: platform.key,
       releaseVersion: parsed.releaseVersion,
     };
   }
+  // Top-level channel stays "stable" even for x.y.z-onedesign.N releases: clients installed from
+  // plain 0.27.x run update channel "stable" and reject channel "onedesign" metadata, whereas
+  // "onedesign" clients accept "stable" metadata. Both read `releaseVersion` (which keeps the
+  // full 0.27.7-onedesign.N string) and compareVersions on it, so every installed client updates.
+  const feedChannel = "stable";
   const metadata = {
     baseVersion: parsed.baseVersion,
-    channel: parsed.channel,
+    channel: feedChannel,
     generatedAt: new Date().toISOString(),
     platforms,
     ...(parsed.releaseNumber == null ? {} : { releaseNumber: parsed.releaseNumber }),
     releaseVersion: parsed.releaseVersion,
-    ...(parsed.channel === "stable" ? { stableVersion: parsed.baseVersion } : {}),
     version: 1,
     versionTag: tag,
   };

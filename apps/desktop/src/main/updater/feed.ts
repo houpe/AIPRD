@@ -125,7 +125,11 @@ export function metadataChannel(metadata: Record<string, unknown>): DesktopUpdat
 
 function metadataChannelsMatch(metadata: DesktopUpdateChannel, configured: DesktopUpdateChannel): boolean {
   if (metadata === configured) return true;
-  return configured === "onedesign" && metadata === DESKTOP_UPDATE_CHANNELS.STABLE;
+  // The self-hosted oneDesign feed uses either "onedesign" or "stable" in metadata.channel,
+  // while installed builds may run either configured channel. Accept the pair both ways so
+  // neither side ever strands on metadata-channel-mismatch.
+  const labels = new Set<string>([metadata, configured]);
+  return labels.size === 2 && labels.has("onedesign") && labels.has(DESKTOP_UPDATE_CHANNELS.STABLE);
 }
 
 export function releaseVersionForChannel(metadata: Record<string, unknown>, channel: DesktopUpdateChannel): string | null {

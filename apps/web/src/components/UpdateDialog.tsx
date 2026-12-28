@@ -23,6 +23,7 @@ import {
   restartSafetyFromUpdaterStatus,
   subscribeToUpdaterOpenDialog,
   subscribeToUpdaterStatus,
+  OPEN_UPDATE_DIALOG_EVENT,
   syncUpdaterMenuLabels,
   type UpdaterRestartSafety,
 } from '../lib/updater';
@@ -87,6 +88,7 @@ export function UpdateDialog() {
   const laterRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const primaryRef = useRef<HTMLButtonElement | null>(null);
+  const applyStatusIfMountedRef = useRef<(next: OpenDesignHostUpdaterStatusSnapshot | null) => void>(() => {});
   const [status, setStatus] = useState<OpenDesignHostUpdaterStatusSnapshot | null>(null);
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState(MENU_SOURCE);
@@ -130,73 +132,87 @@ export function UpdateDialog() {
     });
   }, [t]);
 
+  const openForManualRequest = useCallback((requestSource: string, analyticsArea: 'app' | 'home') => {
+    setSource(requestSource);
+    setRestartSafety(null);
+    setActionError(null);
+    openRef.current = true;
+    setOpen(true);
+    trackUpdateIndicatorClick(analyticsTrackRef.current, {
+      action: 'open_prompt',
+      area: analyticsArea === 'home' ? 'update_indicator' : 'mac_app_menu',
+      element: 'check_for_updates',
+      page_name: analyticsArea,
+    });
+    void (async () => {
+      let current = statusRef.current;
+      if (current == null) {
+        const result = await readUpdaterStatus({ payload: { source: requestSource } });
+        if (result.ok) {
+          current = result.status;
+          applyStatus(current);
+        }
+      }
+      if (!current || !shouldRunManualCheck(current)) return;
+      const result = await checkForUpdaterUpdate({
+        payload: { autoDownload: true, source: requestSource },
+      });
+      applyStatusIfMountedRef.current(result.ok ? result.status : null);
+      if (result.ok) {
+        trackUpdateCheckResult(analyticsTrackRef.current, {
+          area: 'update_dialog',
+          page_name: 'app',
+          result: result.status.state === 'not-available'
+            ? 'up_to_date'
+            : result.status.state === 'error'
+              ? 'failed'
+              : 'available',
+          ...(result.status.currentVersion ? { app_version_before: result.status.currentVersion } : {}),
+          ...(result.status.availableVersion ? { app_version_after: result.status.availableVersion } : {}),
+          ...(result.status.error?.code ? { error_code: result.status.error.code } : {}),
+        });
+      } else {
+        setActionError(result.reason);
+        trackUpdateCheckResult(analyticsTrackRef.current, {
+          area: 'update_dialog',
+          error_code: result.reason,
+          page_name: 'app',
+          result: 'failed',
+        });
+      }
+    })();
+  }, [applyStatus]);
+
   useEffect(() => {
     let mounted = true;
+    applyStatusIfMountedRef.current = (next) => {
+      if (mounted && next) applyStatus(next);
+    };
     const unsubscribeStatus = subscribeToUpdaterStatus((next) => {
       if (mounted) applyStatus(next);
     });
     const unsubscribeOpen = subscribeToUpdaterOpenDialog((request) => {
-      if (!mounted) return;
-      const requestSource = request.source || MENU_SOURCE;
-      setSource(requestSource);
-      setRestartSafety(null);
-      setActionError(null);
-      openRef.current = true;
-      setOpen(true);
-      trackUpdateIndicatorClick(analyticsTrackRef.current, {
-        action: 'open_prompt',
-        area: 'mac_app_menu',
-        element: 'check_for_updates',
-        page_name: 'app',
-      });
-      void (async () => {
-        let current = statusRef.current;
-        if (current == null) {
-          const result = await readUpdaterStatus({ payload: { source: requestSource } });
-          if (!mounted || !result.ok) return;
-          current = result.status;
-          applyStatus(current);
-        }
-        if (!shouldRunManualCheck(current)) return;
-        const result = await checkForUpdaterUpdate({
-          payload: { autoDownload: true, source: requestSource },
-        });
-        if (!mounted) return;
-        if (result.ok) {
-          applyStatus(result.status);
-          trackUpdateCheckResult(analyticsTrackRef.current, {
-            area: 'update_dialog',
-            page_name: 'app',
-            result: result.status.state === 'not-available'
-              ? 'up_to_date'
-              : result.status.state === 'error'
-                ? 'failed'
-                : 'available',
-            ...(result.status.currentVersion ? { app_version_before: result.status.currentVersion } : {}),
-            ...(result.status.availableVersion ? { app_version_after: result.status.availableVersion } : {}),
-            ...(result.status.error?.code ? { error_code: result.status.error.code } : {}),
-          });
-        } else {
-          setActionError(result.reason);
-          trackUpdateCheckResult(analyticsTrackRef.current, {
-            area: 'update_dialog',
-            error_code: result.reason,
-            page_name: 'app',
-            result: 'failed',
-          });
-        }
-      })();
+      if (mounted) openForManualRequest(request.source || MENU_SOURCE, 'app');
     });
+    const onWindowOpenDialog = (event: Event) => {
+      if (!mounted) return;
+      const detail = (event as CustomEvent<{ source?: unknown }>).detail;
+      const requestSource = typeof detail?.source === 'string' && detail.source ? detail.source : 'home-manual-check';
+      openForManualRequest(requestSource, 'home');
+    };
+    window.addEventListener(OPEN_UPDATE_DIALOG_EVENT, onWindowOpenDialog);
     const mountStatusRevision = statusRevisionRef.current;
     void readUpdaterStatus({ payload: { source: 'update-dialog:mount' } }).then((result) => {
       if (mounted && result.ok && statusRevisionRef.current === mountStatusRevision) applyStatus(result.status);
     });
     return () => {
       mounted = false;
+      applyStatusIfMountedRef.current = () => {};
       unsubscribeStatus();
       unsubscribeOpen();
+      window.removeEventListener(OPEN_UPDATE_DIALOG_EVENT, onWindowOpenDialog);
     };
-  }, [applyStatus]);
+  }, [applyStatus, openForManualRequest]);
 
   const readySurfaceKey = open && model.shouldShowControl ? model.promptKey : null;
   const lastReadySurfaceKeyRef = useRef<string | null>(null);

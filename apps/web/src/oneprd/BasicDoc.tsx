@@ -32,6 +32,7 @@ export function BasicDoc({ projectId, draft, editable, preview = false, status, 
   const { editor, footnotes, paper } = useDocEditor({
     projectId,
     initial: draft?.html ?? '',
+    docKey: `${projectId}:basic`,
     ariaLabel: '文档正文',
     editable: writing,
     onChange: html => onChange?.({ html }),

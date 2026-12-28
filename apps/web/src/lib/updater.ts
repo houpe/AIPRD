@@ -223,6 +223,14 @@ export function subscribeToUpdaterOpenDialog(listener: OpenDesignHostUpdaterOpen
   return subscribeHostUpdaterOpenDialog(listener);
 }
 
+export const OPEN_UPDATE_DIALOG_EVENT = 'onedesign:open-update-dialog';
+
+/** Ask the mounted UpdateDialog to open and run a manual check from an in-app surface. */
+export function requestOpenUpdateDialog(source = 'home-manual-check'): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<{ source: string }>(OPEN_UPDATE_DIALOG_EVENT, { detail: { source } }));
+}
+
 export async function syncUpdaterMenuLabels(
   labels: OpenDesignHostUpdaterMenuLabels,
 ): Promise<OpenDesignHostActionResult> {

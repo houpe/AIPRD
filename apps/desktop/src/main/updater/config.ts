@@ -40,6 +40,7 @@ export const DESKTOP_UPDATE_ENV = Object.freeze({
 
 const DEFAULT_GITHUB_RELEASES_METADATA_URL = "https://github.com/houpe/onedesign-releases/releases/latest/download/metadata.json";
 const BETA_POLL_INTERVAL_MS = 15 * 60 * 1000;
+const ONEDESIGN_POLL_INTERVAL_MS = 30 * 60 * 1000;
 const STABLE_POLL_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_POLL_INITIAL_DELAY_MS = 5000;
 const DEFAULT_POLL_BACKOFF_INITIAL_MS = 60 * 1000;
@@ -151,9 +152,8 @@ function positiveDurationEnv(value: string | undefined, fallback: number, name: 
 }
 
 function defaultPollIntervalMs(channel: DesktopUpdateChannel): number {
-  return channel === DESKTOP_UPDATE_CHANNELS.STABLE || channel === "onedesign"
-    ? STABLE_POLL_INTERVAL_MS
-    : BETA_POLL_INTERVAL_MS;
+  if (channel === "onedesign") return ONEDESIGN_POLL_INTERVAL_MS;
+  return channel === DESKTOP_UPDATE_CHANNELS.STABLE ? STABLE_POLL_INTERVAL_MS : BETA_POLL_INTERVAL_MS;
 }
 
 export function defaultChannelForVersion(version: string): DesktopUpdateChannel {

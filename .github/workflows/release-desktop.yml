@@ -76,7 +76,7 @@ jobs:
             gh release create "$TAG" -R "$repo" \
               --draft \
               --title "oneDesign $VERSION" \
-              --notes "oneDesign 桌面版 $VERSION（macOS / Windows）。应用内会自动检查新版本并在下载完成后提示安装。"
+              --notes "oneDesign 桌面版 $VERSION（macOS Apple Silicon）。应用内会自动检查新版本并在下载完成后提示安装。"
           fi
 
   build:
@@ -91,11 +91,6 @@ jobs:
             platform: mac
             to: dmg
             namespace: release-onedesign
-          - target: win-x64
-            os: windows-latest
-            platform: win
-            to: nsis
-            namespace: release-onedesign-win
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -112,14 +107,6 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Setup NSIS (Windows)
-        if: matrix.platform == 'win'
-        shell: pwsh
-        run: |
-          if ((Get-Command makensis.exe -ErrorAction SilentlyContinue) -or (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
-            exit 0
-          }
-          choco install nsis -y --no-progress
       - name: Build packaged desktop artifacts
         shell: bash
         env:
@@ -173,7 +160,7 @@ jobs:
           repo="${{ env.DESKTOP_RELEASES_REPO }}"
           manifests_dir="$RUNNER_TEMP/release-manifests"
           mkdir -p "$manifests_dir"
-          for target in mac-arm64 win-x64; do
+          for target in mac-arm64; do
             gh release download "$TAG" -R "$repo" --pattern "manifest-$target.json" --dir "$manifests_dir" --clobber
           done
       - name: Generate and publish updater metadata.json
@@ -194,7 +181,7 @@ jobs:
             --out "$metadata_path"
           cat "$metadata_path"
           gh release upload "$TAG" -R "$repo" --clobber "$metadata_path"
-          for target in mac-arm64 win-x64; do
+          for target in mac-arm64; do
             gh release delete-asset "$TAG" "manifest-$target.json" -R "$repo" --yes || true
           done
           gh release edit "$TAG" -R "$repo" --draft=false

@@ -379,6 +379,9 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
   const { saving, flush, notice } = useAutosave(docFile, articles, dirty, save);
 
   useEffect(() => {
+    // 本地还有没保存完（或正在保存）的输入时，不能拿磁盘旧稿覆盖内存：
+    // 自动保存写文件本身就会触发 chokidar 文件监听把 reload 往上抛，若不拦，回流的旧稿会把编辑器 setContent 冲掉、光标跳出表格。
+    if (dirty || saving) return undefined;
     const controller = new AbortController();
     setError('');
     void readLinkedDocsData(url, controller.signal).then(({ articles: items }) => {
@@ -389,7 +392,7 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
       if (!controller.signal.aborted) setError('读取失败，请重新打开文档');
     });
     return () => controller.abort();
-  }, [url, reload, attempt]);
+  }, [url, reload, attempt, dirty, saving]);
 
   async function save(value?: LinkedArticle[]) {
     if (!value || readOnly) return false;
@@ -509,6 +512,7 @@ export function LinkedDoc({ projectId, page, orphan, notes, available, book, pro
   const { editor, footnotes, paper } = useDocEditor({
     projectId,
     initial: article?.html || pageTemplate(page.title),
+    docKey: page.path,
     editable: editing,
     onChange: html => {
       const nextTitle = articleTitle(html, pageRef.current.title);

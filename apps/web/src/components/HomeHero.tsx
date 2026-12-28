@@ -37,6 +37,7 @@ import type {
 import { DesignSystemPicker } from './DesignSystemPicker';
 import type { SkillSummary } from '../types';
 import { Icon, type IconName } from './Icon';
+import { HomeUpdateCheck } from './HomeUpdateCheck';
 import {
   FileTypeIcon,
   fileTypePreviewKind,
@@ -1686,6 +1687,7 @@ export const HomeHero = forwardRef<HomeHeroHandle, Props>(function HomeHero(
           </button>
         </ContextChipHoverCard>
       ))}
+      {!isDock ? <HomeUpdateCheck /> : null}
     </div>
   );
 
