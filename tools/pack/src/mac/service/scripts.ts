@@ -208,7 +208,7 @@ cleanup() { rm -rf "$TMP_DIR"; }
 trap cleanup EXIT
 
 echo "[oneDesign] 下载本地服务 v$VERSION …"
-curl -fL --retry 3 --connect-timeout 20 -o "$TMP_DIR/service.tar.gz" "$TARBALL_URL"
+curl --http1.1 -fL --retry 3 --connect-timeout 20 -o "$TMP_DIR/service.tar.gz" "$TARBALL_URL"
 
 ACTUAL_SHA256="$(/usr/bin/shasum -a 256 "$TMP_DIR/service.tar.gz" | awk '{print $1}')"
 if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
