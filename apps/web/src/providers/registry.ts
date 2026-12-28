@@ -1,5 +1,7 @@
 import { prepareAmrWebUrl } from "./amr-web-intent";
 import {
+  AGENT_SCAN_STREAM_EVENTS,
+  AGENT_SCAN_STREAM_QUERY,
   PUBLIC_FILE_MANUAL_REVOKE_REQUIRED,
   SHARE_ENTRY_INDEX_CONFLICT,
   workspaceContextHasWorkspaceIdentity,
@@ -231,103 +233,140 @@ export async function fetchAgents(options?: { throwOnError?: boolean }): Promise
   }
 }
 
-// Incremental agent detection over Server-Sent Events: `onAgent` fires once
-// per agent the moment its probe settles (completion order, not registry
-// order), so a caller can paint cards as they resolve instead of waiting for
-// the slowest CLI. Resolves with every agent collected once the stream's
-// terminal `done` event arrives. This is additive: callers that don't need
+// Incremental agent detection over Server-Sent Events: `onAgent` fires each
+// time the daemon publishes an agent (completion order, not registry order),
+// so a caller can paint cards as they resolve instead of waiting for the
+// slowest CLI. Resolves once every agent has been published at least once —
+// with the latest record per agent, in first-seen order — while model lists
+// the daemon was still loading keep arriving through `onAgent` until the
+// stream's terminal `done` event. This is additive: callers that don't need
 // incremental delivery keep using `fetchAgents()` (whose batch probe is now
 // parallelized per-agent and so is itself faster). Pass an AbortSignal to
 // cancel the underlying request.
-export async function fetchAgentsStream(args: {
+export function fetchAgentsStream(args: {
   onAgent: (agent: AgentInfo) => void;
   signal?: AbortSignal;
 }): Promise<AgentInfo[]> {
-  const { onAgent, signal } = args;
-  const resp = await fetch('/api/agents?stream=1', {
-    cache: 'no-store',
-    headers: { Accept: 'text/event-stream' },
-    ...(signal ? { signal } : {}),
+  return new Promise<AgentInfo[]>((resolve, reject) => {
+    void consumeAgentStream(args, resolve, reject);
   });
-  if (!resp.ok || !resp.body) {
-    throw new Error(`agents stream ${resp.status}`);
-  }
-  const collected: AgentInfo[] = [];
-  const reader = resp.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let done = false;
-  const errorMessageFromData = (data: string): string => {
-    if (!data.trim()) return 'agents stream error';
-    try {
-      const parsed = JSON.parse(data) as { error?: unknown; message?: unknown };
-      const message = parsed.error ?? parsed.message;
-      if (typeof message === 'string' && message.trim()) return message;
-    } catch {
-      // Fall through to the raw data string below.
-    }
-    return data;
-  };
+}
 
-  const handleEvent = (rawEvent: string) => {
-    // Each SSE record is `event: <name>\ndata: <json>`; we act on `agent`
-    // (one AgentInfo), `error` (terminal failure), and `done` (terminal
-    // success). Unknown events are ignored so the protocol can grow without
-    // breaking older clients.
-    let eventName = 'message';
-    const dataLines: string[] = [];
-    for (const line of rawEvent.split('\n')) {
-      if (line.startsWith('event:')) eventName = line.slice(6).trim();
-      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
-    }
-    const data = dataLines.join('\n');
-    if (eventName === 'done') {
-      done = true;
-      return;
-    }
-    if (eventName === 'error') {
-      throw new Error(errorMessageFromData(data));
-    }
-    if (eventName === 'agent' && data) {
-      try {
-        const agent = JSON.parse(data) as AgentInfo;
-        if (!isSelectableAgent(agent)) return;
-        collected.push(agent);
-        onAgent(agent);
-      } catch {
-        // Ignore a malformed record rather than aborting the whole stream.
-      }
-    }
+async function consumeAgentStream(
+  args: { onAgent: (agent: AgentInfo) => void; signal?: AbortSignal },
+  resolve: (agents: AgentInfo[]) => void,
+  reject: (error: unknown) => void,
+): Promise<void> {
+  const { onAgent, signal } = args;
+  // After the scan has resolved the stream only carries model lists, so a
+  // later failure has nothing left to fail.
+  let published = false;
+  const publish = (agents: AgentInfo[]) => {
+    if (published) return;
+    published = true;
+    resolve(agents);
   };
-
+  const fail = (error: unknown) => {
+    if (published) return;
+    published = true;
+    reject(error);
+  };
   try {
-    while (!done) {
-      const { value, done: streamDone } = await reader.read();
-      if (streamDone) break;
-      buffer += decoder.decode(value, { stream: true });
-      let sep: number;
-      // SSE records are separated by a blank line ("\n\n").
-      while ((sep = buffer.indexOf('\n\n')) !== -1) {
-        const rawEvent = buffer.slice(0, sep);
-        buffer = buffer.slice(sep + 2);
-        if (rawEvent.trim().length > 0) handleEvent(rawEvent);
-        if (done) break;
+    const resp = await fetch(
+      `/api/agents?${AGENT_SCAN_STREAM_QUERY.stream}=1&${AGENT_SCAN_STREAM_QUERY.progressive}=1`,
+      {
+        cache: 'no-store',
+        headers: { Accept: 'text/event-stream' },
+        ...(signal ? { signal } : {}),
+      },
+    );
+    if (!resp.ok || !resp.body) {
+      throw new Error(`agents stream ${resp.status}`);
+    }
+    const latest = new Map<string, AgentInfo>();
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let done = false;
+    const errorMessageFromData = (data: string): string => {
+      if (!data.trim()) return 'agents stream error';
+      try {
+        const parsed = JSON.parse(data) as { error?: unknown; message?: unknown };
+        const message = parsed.error ?? parsed.message;
+        if (typeof message === 'string' && message.trim()) return message;
+      } catch {
+        // Fall through to the raw data string below.
+      }
+      return data;
+    };
+
+    const handleEvent = (rawEvent: string) => {
+      // Each SSE record is `event: <name>\ndata: <json>`; we act on `agent`
+      // (one AgentInfo, possibly a later refresh of one already published),
+      // `settled` (every agent published at least once), `error` (terminal
+      // failure), and `done` (terminal success). Unknown events are ignored
+      // so the protocol can grow without breaking older clients.
+      let eventName = 'message';
+      const dataLines: string[] = [];
+      for (const line of rawEvent.split('\n')) {
+        if (line.startsWith('event:')) eventName = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+      }
+      const data = dataLines.join('\n');
+      if (eventName === AGENT_SCAN_STREAM_EVENTS.done) {
+        done = true;
+        return;
+      }
+      if (eventName === AGENT_SCAN_STREAM_EVENTS.error) {
+        throw new Error(errorMessageFromData(data));
+      }
+      if (eventName === AGENT_SCAN_STREAM_EVENTS.settled) {
+        publish([...latest.values()]);
+        return;
+      }
+      if (eventName === AGENT_SCAN_STREAM_EVENTS.agent && data) {
+        try {
+          const agent = JSON.parse(data) as AgentInfo;
+          if (!isSelectableAgent(agent)) return;
+          latest.set(agent.id, agent);
+          onAgent(agent);
+        } catch {
+          // Ignore a malformed record rather than aborting the whole stream.
+        }
+      }
+    };
+
+    try {
+      while (!done) {
+        const { value, done: streamDone } = await reader.read();
+        if (streamDone) break;
+        buffer += decoder.decode(value, { stream: true });
+        let sep: number;
+        // SSE records are separated by a blank line ("\n\n").
+        while ((sep = buffer.indexOf('\n\n')) !== -1) {
+          const rawEvent = buffer.slice(0, sep);
+          buffer = buffer.slice(sep + 2);
+          if (rawEvent.trim().length > 0) handleEvent(rawEvent);
+          if (done) break;
+        }
+      }
+      if (!done && buffer.trim().length > 0) {
+        handleEvent(buffer);
+      }
+    } finally {
+      try {
+        await reader.cancel();
+      } catch {
+        // Reader may already be closed; nothing to do.
       }
     }
-    if (!done && buffer.trim().length > 0) {
-      handleEvent(buffer);
+    if (!done) {
+      throw new Error('agents stream ended before done');
     }
-  } finally {
-    try {
-      await reader.cancel();
-    } catch {
-      // Reader may already be closed; nothing to do.
-    }
+    publish([...latest.values()]);
+  } catch (err) {
+    fail(err);
   }
-  if (!done) {
-    throw new Error('agents stream ended before done');
-  }
-  return collected;
 }
 
 // `workspaceContext`, when present, attaches the same workspace identity

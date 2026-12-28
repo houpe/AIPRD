@@ -4,7 +4,11 @@ export {
   getAgentDef,
   readLocalAgentProfileDefs,
 } from './runtimes/registry.js';
-export { detectAgents, detectAgentsStream } from './runtimes/detection.js';
+export {
+  detectAgents,
+  detectAgentsStream,
+  PROGRESSIVE_SCAN_MODEL_LISTING_BUDGET_MS,
+} from './runtimes/detection.js';
 export {
   resolveOnPath,
   inspectAgentExecutableResolution,

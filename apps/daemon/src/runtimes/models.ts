@@ -1,4 +1,4 @@
-import type { RuntimeAgentDef, RuntimeModelOption } from './types.js';
+import type { RuntimeAgentDef, RuntimeModelOption, RuntimeModelSource } from './types.js';
 
 export const DEFAULT_MODEL_OPTION: RuntimeModelOption = {
   id: 'default',
@@ -16,6 +16,10 @@ const liveModelCache = new Map<string, Map<string, RuntimeModelOption>>();
 // also be remembered above for metadata and known-model checks, but it must
 // never displace a caller's own catalog when a default model is chosen.
 const remoteLiveModelOrder = new Map<string, RuntimeModelOption[]>();
+// Whether the last completed listing for a key was the CLI's own catalog or
+// the static hints. The remembered list alone cannot tell them apart — a
+// failed listing is remembered too — so the tag travels with it.
+const listedModelSource = new Map<string, RuntimeModelSource>();
 
 function liveModelCacheKey(agentId: string, scope?: string | null): string {
   const trimmedScope = typeof scope === 'string' ? scope.trim() : '';
@@ -26,6 +30,24 @@ export function resetLiveModelsForTests(): void {
   liveModelOrder.clear();
   liveModelCache.clear();
   remoteLiveModelOrder.clear();
+  listedModelSource.clear();
+}
+
+/** Record whether `agentId`'s last completed listing was live or the built-in hints. */
+export function rememberListModelSource(
+  agentId: string,
+  source: RuntimeModelSource,
+  scope?: string | null,
+): void {
+  listedModelSource.set(liveModelCacheKey(agentId, scope), source);
+}
+
+/** The source tag of `agentId`'s last completed listing; `fallback` before it has ever completed. */
+export function getRememberedListModelSource(
+  agentId: string,
+  scope?: string | null,
+): RuntimeModelSource {
+  return listedModelSource.get(liveModelCacheKey(agentId, scope)) ?? 'fallback';
 }
 
 export function rememberRemoteLiveModels(agentId: string, models: RuntimeModelOption[], scope?: string | null) {

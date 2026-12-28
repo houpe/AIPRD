@@ -516,6 +516,18 @@ from `/api/agents`. Its `?stream=1` form emits one `agent` SSE event as each
 probe settles, followed by `done`, so Settings can paint cards without waiting
 for the slowest CLI. The non-streaming form returns the complete array.
 
+That still holds the scan at "scanning" until the slowest model listing
+finishes, which for a CLI on a slow network is its full listing timeout.
+`?stream=1&progressive=1` adds a `settled` event, emitted once every agent has
+been emitted at least once: an agent whose model listing is still running five
+seconds after it started is emitted with its last known catalog — the CLI's
+own if the previous listing completed, otherwise the built-in hints, tagged the
+same way — and emitted again when the listing finishes. Consumers resolve the
+scan on `settled`, keep reading until `done`, and let the latest record for an
+`id` replace the earlier one. The plain `?stream=1` stream is unchanged for
+clients that do not ask for progressive delivery. Event names and the contract
+live in `packages/contracts/src/api/agent-scan.ts`.
+
 Settings groups installed and unavailable agents, shows version/path and
 declared auth/model information, renders typed diagnostics with fix actions,
 and exposes a rescan action. The compact picker lists available agents and

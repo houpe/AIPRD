@@ -6,12 +6,20 @@ import type {
   DesignSystemTokenContractRebuildJobResponse,
   WorkspaceCollabContext,
 } from '@open-design/contracts';
-import { TeamResourceCopyForbiddenError } from '@open-design/contracts';
+import {
+  AGENT_SCAN_STREAM_EVENTS,
+  AGENT_SCAN_STREAM_QUERY,
+  TeamResourceCopyForbiddenError,
+} from '@open-design/contracts';
 import {
   enforceTeamResourceCopyAllowed,
   type TeamResourceStateProvider,
 } from '../collab/team-resource-state.js';
-import { detectAgents, detectAgentsStream } from '../agents.js';
+import {
+  detectAgents,
+  detectAgentsStream,
+  PROGRESSIVE_SCAN_MODEL_LISTING_BUDGET_MS,
+} from '../agents.js';
 import {
   SkillImportError,
   deleteUserSkill,
@@ -443,7 +451,13 @@ export function registerStaticResourceRoutes(app: Express, ctx: RegisterStaticRe
 
   app.get('/api/agents', async (req, res) => {
     const wantsStream =
-      req.query.stream === '1' || req.query.stream === 'true';
+      req.query[AGENT_SCAN_STREAM_QUERY.stream] === '1' ||
+      req.query[AGENT_SCAN_STREAM_QUERY.stream] === 'true';
+    // Progressive delivery is opt-in: a client that does not ask for it keeps
+    // the one-record-per-agent stream it was written against.
+    const progressive =
+      req.query[AGENT_SCAN_STREAM_QUERY.progressive] === '1' ||
+      req.query[AGENT_SCAN_STREAM_QUERY.progressive] === 'true';
     let config;
     try {
       config = await readAppConfig(RUNTIME_DATA_DIR);
@@ -467,6 +481,8 @@ export function registerStaticResourceRoutes(app: Express, ctx: RegisterStaticRe
     // can paint cards incrementally instead of waiting for the slowest CLI.
     // Each `agent` event carries one AgentInfo; a terminal `done` event lets
     // the client distinguish "stream finished" from a dropped connection.
+    // Event names and the progressive contract live in
+    // packages/contracts/src/api/agent-scan.ts.
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
@@ -477,17 +493,27 @@ export function registerStaticResourceRoutes(app: Express, ctx: RegisterStaticRe
     req.on('close', () => {
       aborted = true;
     });
+    const writeEvent = (event: string, data: unknown) => {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
     try {
-      for await (const agent of detectAgentsStream(agentCliEnv)) {
+      for await (const agent of detectAgentsStream(agentCliEnv, progressive
+        ? {
+            modelListingBudgetMs: PROGRESSIVE_SCAN_MODEL_LISTING_BUDGET_MS,
+            onSettled: () => {
+              if (!aborted) writeEvent(AGENT_SCAN_STREAM_EVENTS.settled, {});
+            },
+          }
+        : {})) {
         if (aborted) break;
-        res.write(`event: agent\ndata: ${JSON.stringify(agent)}\n\n`);
+        writeEvent(AGENT_SCAN_STREAM_EVENTS.agent, agent);
       }
       if (!aborted) {
-        res.write('event: done\ndata: {}\n\n');
+        writeEvent(AGENT_SCAN_STREAM_EVENTS.done, {});
       }
     } catch (err: any) {
       if (!aborted) {
-        res.write(`event: error\ndata: ${JSON.stringify({ error: String(err) })}\n\n`);
+        writeEvent(AGENT_SCAN_STREAM_EVENTS.error, { error: String(err) });
       }
     } finally {
       res.end();

@@ -3,9 +3,11 @@ import { execAgentFile } from './invocation.js';
 import { AGENT_DEFS } from './registry.js';
 import {
   DEFAULT_MODEL_OPTION,
+  getRememberedListModelSource,
   getRememberedLiveModels,
   mergeFallbackModelMetadata,
   rememberLiveModels,
+  rememberListModelSource,
 } from './models.js';
 import { applyAgentLaunchEnv, resolveAgentLaunch } from './launch.js';
 import { spawnEnvForAgent } from './env.js';
@@ -573,10 +575,98 @@ async function probeHiddenCapabilityFlags(
   return caps;
 }
 
+type ProbeOptions = {
+  /**
+   * How long the first pass waits for the model listing before publishing the
+   * agent with its last known catalog. Unbounded when omitted, so the agent is
+   * only published once its listing has finished.
+   */
+  modelListingBudgetMs?: number;
+};
+
+type ProbeOutcome = {
+  agent: DetectedAgent;
+  /**
+   * `agent` again, once its model listing completes. Present only when the
+   * first pass gave up waiting and published the last known catalog instead.
+   */
+  refresh?: Promise<DetectedAgent | null>;
+};
+
+type ModelListingSeat =
+  | { kind: 'listed'; result: FetchedRuntimeModels }
+  | { kind: 'pending'; listing: Promise<FetchedRuntimeModels> };
+
+/**
+ * Seat a model listing within the first-pass budget: `listed` when the listing
+ * finishes first, otherwise `pending` with the listing still running. The
+ * listing is never cancelled — it keeps going and its result is published
+ * later through `ProbeOutcome.refresh`.
+ */
+function seatModelListing(
+  listing: Promise<FetchedRuntimeModels>,
+  budgetMs: number | undefined,
+): Promise<ModelListingSeat> {
+  if (typeof budgetMs !== 'number' || !Number.isFinite(budgetMs) || budgetMs < 0) {
+    return listing.then((result) => ({ kind: 'listed', result }));
+  }
+  return new Promise((resolve) => {
+    let seated = false;
+    const seat = (value: ModelListingSeat) => {
+      if (seated) return;
+      seated = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(
+      () => seat({ kind: 'pending', listing }),
+      budgetMs,
+    );
+    listing.then(
+      (result) => seat({ kind: 'listed', result }),
+      () => seat({ kind: 'pending', listing }),
+    );
+  });
+}
+
+/** The scope `rememberLiveModels` keys an agent's catalog under. */
+function rememberedModelScope(
+  def: RuntimeAgentDef,
+  configuredEnv: Record<string, string>,
+): string | null {
+  if (def.id !== 'amr') return null;
+  return amrModelScopeFromEnv({
+    ...process.env,
+    ...(def.env || {}),
+    ...configuredEnv,
+  });
+}
+
+/**
+ * What to publish for an agent whose model listing is still running: exactly
+ * what its last completed listing published. The remembered list alone cannot
+ * say whether that was the CLI's own catalog or the built-in hints — a failed
+ * listing is remembered too — so the source tag decides.
+ */
+function lastKnownModels(
+  def: RuntimeAgentDef,
+  configuredEnv: Record<string, string>,
+): FetchedRuntimeModels {
+  const scope = rememberedModelScope(def, configuredEnv);
+  const remembered = getRememberedListModelSource(def.id, scope) === 'live'
+    ? getRememberedLiveModels(def.id, scope)
+    : [];
+  if (remembered.length === 0) {
+    return { models: def.fallbackModels, source: 'fallback' };
+  }
+  return { models: mergeFallbackModelMetadata(def, remembered), source: 'live' };
+}
+
 async function probe(
   def: RuntimeAgentDef,
   configuredEnv: Record<string, string> = {},
-): Promise<DetectedAgent> {
+  options: ProbeOptions = {},
+): Promise<ProbeOutcome> {
   detectedRuntimeVersions.delete(def.id);
   missingRuntimeVersionRetryAt.delete(def.id);
   // Forget what a previous pass proved unusable before re-probing: a rescan
@@ -592,7 +682,9 @@ async function probe(
   // hand even though the real launch path is healthy.
   const initialLaunch = resolveAgentLaunch(def, configuredEnv);
   if (!initialLaunch.selectedPath || !initialLaunch.launchPath) {
-    return unavailableAgent(def, [buildExecutableDiagnostic(def, configuredEnv)], undefined, configuredEnv);
+    return {
+      agent: unavailableAgent(def, [buildExecutableDiagnostic(def, configuredEnv)], undefined, configuredEnv),
+    };
   }
   // Carry the narrowed pair explicitly: the candidate walk below reassigns
   // this binding, which would otherwise discard the null-check above and
@@ -681,27 +773,33 @@ async function probe(
     // an unavailable agent when it carries a path (that is what makes the
     // row actionable), so dropping it here erases the agent from the UI and
     // leaves the user with no way to see or fix what went wrong.
-    return unavailableAgent(
-      def,
-      [buildNotInvocableDiagnostic(def, launch, outcome.cause)],
-      { path: launch.selectedPath },
-      configuredEnv,
-    );
+    return {
+      agent: unavailableAgent(
+        def,
+        [buildNotInvocableDiagnostic(def, launch, outcome.cause)],
+        { path: launch.selectedPath },
+        configuredEnv,
+      ),
+    };
   }
   if (def.versionPolicy?.requireVersion && !outcome.version) {
-    return unavailableAgent(def, [buildVersionDiagnostic(def, outcome.version)], {
-      path: launch.selectedPath,
-      version: outcome.version,
-    }, configuredEnv);
+    return {
+      agent: unavailableAgent(def, [buildVersionDiagnostic(def, outcome.version)], {
+        path: launch.selectedPath,
+        version: outcome.version,
+      }, configuredEnv),
+    };
   }
   let runtimeCompanionVersion: string | undefined;
   if (def.compatibilityProbe) {
     try {
       if (def.compatibilityProbe.preflight && !def.compatibilityProbe.preflight(probeEnv)) {
-        return unavailableAgent(def, [buildCompatibilityDiagnostic(def)], {
-          path: launch.selectedPath,
-          version: outcome.version,
-        }, configuredEnv);
+        return {
+          agent: unavailableAgent(def, [buildCompatibilityDiagnostic(def)], {
+            path: launch.selectedPath,
+            version: outcome.version,
+          }, configuredEnv),
+        };
       }
       const { stdout } = await execAgentFile(
         launch.launchPath,
@@ -714,10 +812,12 @@ async function probe(
       );
       runtimeCompanionVersion = def.compatibilityProbe.parse(String(stdout));
     } catch {
-      return unavailableAgent(def, [buildCompatibilityDiagnostic(def)], {
-        path: launch.selectedPath,
-        version: outcome.version,
-      }, configuredEnv);
+      return {
+        agent: unavailableAgent(def, [buildCompatibilityDiagnostic(def)], {
+          path: launch.selectedPath,
+          version: outcome.version,
+        }, configuredEnv),
+      };
     }
   }
   const versionDiagnostic =
@@ -727,15 +827,22 @@ async function probe(
       ? buildVersionDiagnostic(def, outcome.version)
       : null;
   // The version probe must finish first (it gates availability), but the
-  // three post-version probes are independent reads — run them concurrently
-  // so a single agent's detection wall is max(help, models, auth) ≈ 5s rather
-  // than the sum ≈ 15s. `--help` capabilities are cached on `agentCapabilities`
-  // for buildArgs to consult.
-  const [helpCaps, hiddenCaps, modelResult, auth, amrOpenCodeVersion] =
+  // post-version probes are independent reads — run them concurrently so a
+  // single agent's detection wall is max(help, models, auth) ≈ 5s rather than
+  // the sum ≈ 15s. `--help` capabilities are cached on `agentCapabilities`
+  // for buildArgs to consult. The model listing is the one read with no short
+  // timeout of its own (60s for Pi), so it is also the one a first-pass budget
+  // can outlive.
+  const [helpCaps, hiddenCaps, modelSeat, auth, amrOpenCodeVersion] =
     await Promise.all([
       probeCapabilities(def, launch.launchPath, probeEnv),
       probeHiddenCapabilityFlags(def, launch.launchPath, probeEnv),
-      fetchModels(def, launch.launchPath, probeEnv),
+      seatModelListing(
+        fetchModels(def, launch.launchPath, probeEnv),
+        // AMR's catalog has its own cache and account-scoped refresh machinery,
+        // which republishing a half-fetched state would cut across.
+        def.id === 'amr' ? undefined : options.modelListingBudgetMs,
+      ),
       probeAgentAuthStatus(def, launch.launchPath, probeEnv),
       probeAmrOpenCodeVersion(def, probeEnv),
     ]);
@@ -746,7 +853,6 @@ async function probe(
     helpCaps || Object.keys(hiddenCaps).length > 0
       ? { ...(helpCaps ?? {}), ...hiddenCaps }
       : null;
-  const surfacedModelResult = withRememberedAmrModels(def, probeEnv, modelResult);
   if (caps) {
     agentCapabilities.set(def.id, caps);
   }
@@ -776,10 +882,8 @@ async function probe(
       runtimeVersions,
     );
   }
-  return {
-    ...stripFns(def),
-    models: surfacedModelResult.models,
-    modelsSource: surfacedModelResult.source,
+  const detectedHead = stripFns(def);
+  const detectedTail = {
     available: true,
     path: launch.selectedPath,
     version: outcome.version,
@@ -797,6 +901,22 @@ async function probe(
         }
       : {}),
     ...installMetaForAgent(def.id, configuredEnv),
+  };
+  const withModels = (modelResult: FetchedRuntimeModels): DetectedAgent => {
+    const surfacedModelResult = withRememberedAmrModels(def, probeEnv, modelResult);
+    return {
+      ...detectedHead,
+      models: surfacedModelResult.models,
+      modelsSource: surfacedModelResult.source,
+      ...detectedTail,
+    };
+  };
+  if (modelSeat.kind === 'listed') {
+    return { agent: withModels(modelSeat.result) };
+  }
+  return {
+    agent: withModels(lastKnownModels(def, configuredEnv)),
+    refresh: modelSeat.listing.then(withModels, () => null),
   };
 }
 
@@ -839,8 +959,17 @@ export async function detectAgent(
   def: RuntimeAgentDef,
   configuredEnv: Record<string, string> = {},
 ): Promise<DetectedAgent> {
+  return (await detectAgentOutcome(def, configuredEnv)).agent;
+}
+
+/** `detectAgent` with the stream's first-pass options, also exposing the model-listing follow-up. */
+async function detectAgentOutcome(
+  def: RuntimeAgentDef,
+  configuredEnv: Record<string, string> = {},
+  options: ProbeOptions = {},
+): Promise<ProbeOutcome> {
   try {
-    return await probe(def, configuredEnv);
+    return await probe(def, configuredEnv, options);
   } catch {
     // Fault isolation (issue #2297): one adapter's probe blowing up
     // — e.g. a synchronous filesystem throw during PATH walking on a
@@ -849,7 +978,7 @@ export async function detectAgent(
     // Without this guard the bare `Promise.all` rejected and the
     // `/api/agents` catch arm returned `[]`, so the UI silently lost
     // every CLI option and fell back to BYOK / Cloud only.
-    return unavailableAgent(def, [], undefined, configuredEnv);
+    return { agent: unavailableAgent(def, [], undefined, configuredEnv) };
   }
 }
 
@@ -859,14 +988,9 @@ function rememberDetectedLiveModels(
   agent: DetectedAgent,
 ): void {
   if (def.id === 'amr' && agent.models.length === 0) return;
-  const scope = def.id === 'amr'
-    ? amrModelScopeFromEnv({
-        ...process.env,
-        ...(def.env || {}),
-        ...configuredEnv,
-      })
-    : null;
+  const scope = rememberedModelScope(def, configuredEnv);
   rememberLiveModels(agent.id, agent.models, scope);
+  rememberListModelSource(agent.id, agent.modelsSource, scope);
 }
 
 export async function detectAgents(
@@ -886,27 +1010,97 @@ export async function detectAgents(
   return results;
 }
 
+// A progressive scan publishes an agent within this much of its model listing
+// starting — the allowance the help and auth probes already get — so one CLI
+// that is slow to enumerate its models cannot stretch the whole scan to its
+// listing timeout (60s for Pi on a slow network).
+export const PROGRESSIVE_SCAN_MODEL_LISTING_BUDGET_MS = 5_000;
+
+export type DetectAgentsStreamOptions = {
+  /** Called once every agent has been yielded at least once. */
+  onSettled?: () => void;
+  /** Forwarded to every probe; see `modelListingBudgetMs` on the probe options. */
+  modelListingBudgetMs?: number;
+};
+
+/**
+ * Yield each value as its promise settles, skipping the ones that resolve to
+ * null — completion order, not argument order. Settling never rejects.
+ */
+async function* yieldSettledNonNull(
+  promises: Array<Promise<DetectedAgent | null>>,
+): AsyncGenerator<DetectedAgent> {
+  const ready: DetectedAgent[] = [];
+  let outstanding = promises.length;
+  let wake: (() => void) | null = null;
+  const settle = (agent: DetectedAgent | null) => {
+    if (agent) ready.push(agent);
+    outstanding -= 1;
+    wake?.();
+    wake = null;
+  };
+  for (const promise of promises) {
+    void promise.then(settle, () => settle(null));
+  }
+  while (outstanding > 0 || ready.length > 0) {
+    if (ready.length > 0) {
+      yield ready.shift() as DetectedAgent;
+      continue;
+    }
+    await new Promise<void>((resolve) => {
+      wake = resolve;
+    });
+  }
+}
+
 // Streaming variant: yields each agent the moment its probe settles, in
 // completion order rather than registry order, so the UI can paint a card
 // as soon as it resolves instead of waiting for the slowest CLI. The model
 // validation cache is refreshed per-agent (same effect as the batch path,
 // just incrementally). `detectAgents` keeps the array contract for callers
 // that don't care about incremental delivery (cache warm, analytics, chat).
+//
+// Without options every agent is yielded exactly once, after its model
+// listing. With `modelListingBudgetMs` an agent whose listing outlives the
+// budget is yielded first with its last known catalog, then yielded again
+// with the listed one; `onSettled` separates the two passes.
 export async function* detectAgentsStream(
   configuredEnvByAgent: Record<string, Record<string, string>> = {},
+  options: DetectAgentsStreamOptions = {},
 ): AsyncGenerator<DetectedAgent> {
-  const tagged = AGENT_DEFS.map((def, index) =>
-    detectAgent(def, configuredEnvForAgent(configuredEnvByAgent, def.id)).then((agent) => {
-      rememberDetectedLiveModels(def, configuredEnvForAgent(configuredEnvByAgent, def.id), agent);
-      return { index, agent };
-    }),
-  );
+  // Every agent gets the same first-pass budget, so the probe options are
+  // built once.
+  const probeOptions: ProbeOptions = {};
+  if (options.modelListingBudgetMs !== undefined) {
+    probeOptions.modelListingBudgetMs = options.modelListingBudgetMs;
+  }
+  const tagged = AGENT_DEFS.map((def, index) => {
+    const configuredEnv = configuredEnvForAgent(configuredEnvByAgent, def.id);
+    return detectAgentOutcome(def, configuredEnv, probeOptions).then((outcome) => {
+      const remember = (agent: DetectedAgent) =>
+        rememberDetectedLiveModels(def, configuredEnv, agent);
+      // A first pass that gave up on the listing republishes the previous
+      // catalog; only a completed listing may replace the remembered one.
+      if (outcome.refresh) {
+        void outcome.refresh.then((refreshed) => {
+          if (refreshed) remember(refreshed);
+        });
+      } else {
+        remember(outcome.agent);
+      }
+      return { index, ...outcome };
+    });
+  });
+  const refreshes: Array<Promise<DetectedAgent | null>> = [];
   const pending = new Set(tagged.keys());
   while (pending.size > 0) {
-    const { index, agent } = await Promise.race(
+    const settled = await Promise.race(
       tagged.filter((_, i) => pending.has(i)),
     );
-    pending.delete(index);
-    yield agent;
+    pending.delete(settled.index);
+    if (settled.refresh) refreshes.push(settled.refresh);
+    yield settled.agent;
   }
+  options.onSettled?.();
+  yield* yieldSettledNonNull(refreshes);
 }

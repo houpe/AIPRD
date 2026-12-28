@@ -218,6 +218,32 @@ function agentStreamResponse(text: string): Response {
   );
 }
 
+function agentRecord(agent: Record<string, unknown>): string {
+  return `event: agent\ndata: ${JSON.stringify(agent)}\n\n`;
+}
+
+// An agent stream the test writes to record by record, so it can observe what
+// the consumer does between the scan resolving and the stream ending.
+function controllableAgentStream() {
+  const encoder = new TextEncoder();
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const cancelled = vi.fn();
+  const body = new ReadableStream<Uint8Array>({
+    start(streamController) {
+      controller = streamController;
+    },
+    cancel: cancelled,
+  });
+  return {
+    response: new Response(body, {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    }),
+    enqueue: (text: string) => controller.enqueue(encoder.encode(text)),
+    cancelled,
+  };
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
@@ -919,6 +945,92 @@ describe('fetchAgentsStream', () => {
 
     await expect(fetchAgentsStream({ onAgent: vi.fn() }))
       .rejects.toThrow('agents stream ended before done');
+  });
+
+  it('asks for progressive delivery and resolves at settled with the latest record per agent', async () => {
+    const provisional = {
+      id: 'pi',
+      name: 'Pi',
+      bin: 'pi',
+      available: true,
+      modelsSource: 'fallback',
+    };
+    const listed = {
+      ...provisional,
+      modelsSource: 'live',
+      models: [{ id: 'provider/live-only', label: 'provider/live-only' }],
+    };
+    const stream = controllableAgentStream();
+    const fetchMock = vi.fn(async () => stream.response);
+    vi.stubGlobal('fetch', fetchMock);
+    const onAgent = vi.fn();
+
+    const scan = fetchAgentsStream({ onAgent });
+    stream.enqueue(
+      agentRecord(provisional) + agentRecord(listed) + 'event: settled\ndata: {}\n\n',
+    );
+
+    await expect(scan).resolves.toEqual([listed]);
+    expect(onAgent.mock.calls.map(([agent]) => agent)).toEqual([provisional, listed]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/agents?stream=1&progressive=1',
+      expect.objectContaining({ headers: { Accept: 'text/event-stream' } }),
+    );
+
+    stream.enqueue('event: done\ndata: {}\n\n');
+    await vi.waitFor(() => expect(stream.cancelled).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps applying model-list refreshes that arrive after the scan has resolved', async () => {
+    const provisional = {
+      id: 'pi',
+      name: 'Pi',
+      bin: 'pi',
+      available: true,
+      modelsSource: 'fallback',
+    };
+    const listed = {
+      ...provisional,
+      modelsSource: 'live',
+      models: [{ id: 'provider/live-only', label: 'provider/live-only' }],
+    };
+    const stream = controllableAgentStream();
+    vi.stubGlobal('fetch', vi.fn(async () => stream.response));
+    const onAgent = vi.fn();
+
+    const scan = fetchAgentsStream({ onAgent });
+    stream.enqueue(agentRecord(provisional) + 'event: settled\ndata: {}\n\n');
+
+    await expect(scan).resolves.toEqual([provisional]);
+
+    stream.enqueue(agentRecord(listed) + 'event: done\ndata: {}\n\n');
+    await vi.waitFor(() => expect(onAgent).toHaveBeenLastCalledWith(listed));
+    await vi.waitFor(() => expect(stream.cancelled).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not fail a resolved scan when the stream breaks afterwards', async () => {
+    const agent = { id: 'pi', name: 'Pi', bin: 'pi', available: true };
+    const stream = controllableAgentStream();
+    vi.stubGlobal('fetch', vi.fn(async () => stream.response));
+
+    const scan = fetchAgentsStream({ onAgent: vi.fn() });
+    stream.enqueue(agentRecord(agent) + 'event: settled\ndata: {}\n\n');
+
+    await expect(scan).resolves.toEqual([agent]);
+
+    stream.enqueue('event: error\ndata: {"error":"listing dropped"}\n\n');
+    await vi.waitFor(() => expect(stream.cancelled).toHaveBeenCalledTimes(1));
+  });
+
+  it('rejects when the stream breaks before every agent has been published', async () => {
+    const agent = { id: 'pi', name: 'Pi', bin: 'pi', available: true };
+    const stream = controllableAgentStream();
+    vi.stubGlobal('fetch', vi.fn(async () => stream.response));
+
+    const scan = fetchAgentsStream({ onAgent: vi.fn() });
+    stream.enqueue(agentRecord(agent) + 'event: error\ndata: {"error":"agent probe failed"}\n\n');
+
+    await expect(scan).rejects.toThrow('agent probe failed');
   });
 });
 
