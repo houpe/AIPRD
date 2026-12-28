@@ -5584,6 +5584,7 @@ export const ptBR: Dict = {
   'chat.record.hits': "{count} resultados",
   'chat.record.slowUpstream': 'O provedor está lento para responder — aguardando {seconds}s',
   'chat.record.running': "Em andamento",
+  'chat.record.startingUp': "Iniciando a CLI, conectando plugins e MCP…",
   'chat.record.thinking': "Pensando",
   'chat.record.thinkingTokens': "{count} tokens",
   'chat.record.thoughts': "Raciocínio",

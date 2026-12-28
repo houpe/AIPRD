@@ -1188,6 +1188,22 @@
 /* 被停止的一轮壳头的状态词:PRD 规定「已停止」灰色(P0-24) */
 .stStopped { color: var(--chat-text-muted); }
 
+/*
+ * 壳下面那句「正在启动 CLI」—— 等首个事件期间的一句注脚(见 `ExecutionShell` 的
+ * `STARTUP_HINT_AFTER_MS`)。12px、静音灰,和壳里的注脚同一档。
+ *
+ * 行首落在第 0 列:扁平壳的 summary 用 -7px 外边距加 7px 内边距把文字顶回 0,
+ * 这一行不挂可点区,所以直接就是 0,和壳头的球、状态词对齐。
+ * 不挂球 —— 球在壳头上,一轮只有一个。
+ */
+.startingUp {
+  margin: 0;
+  padding: 2px 0 8px;
+  color: var(--chat-text-muted);
+  font-size: var(--chat-t-cap);
+  line-height: var(--chat-lh-body);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shimmer { animation: none; color: var(--dia-base, var(--chat-text-muted)); -webkit-text-fill-color: currentColor; }
   .dots i { animation: none; }

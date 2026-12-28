@@ -6028,6 +6028,7 @@ export const zhCN: Dict = {
   'chat.record.hits': "{count} 处",
   'chat.record.slowUpstream': '上游响应慢，已等 {seconds} 秒',
   'chat.record.running': "进行中",
+  'chat.record.startingUp': "正在启动 CLI、连接插件与 MCP…",
   'chat.record.thinking': "思考中",
   'chat.record.thinkingTokens': "{count} tokens",
   'chat.record.thoughts': "思考过程",

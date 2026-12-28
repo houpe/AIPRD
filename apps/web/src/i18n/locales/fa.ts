@@ -5590,6 +5590,7 @@ export const fa: Dict = {
   'chat.record.hits': "{count} مورد",
   'chat.record.slowUpstream': 'پاسخ سرویس‌دهنده کند است — {seconds} ثانیه در انتظار',
   'chat.record.running': "در حال اجرا",
+  'chat.record.startingUp': "در حال راه‌اندازی CLI و اتصال افزونه‌ها و MCP…",
   'chat.record.thinking': "در حال فکر کردن",
   'chat.record.thinkingTokens': "{count} توکن",
   'chat.record.thoughts': "روند تفکر",

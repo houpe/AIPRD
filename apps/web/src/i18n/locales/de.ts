@@ -5595,6 +5595,7 @@ export const de: Dict = {
   'chat.record.hits': "{count} Treffer",
   'chat.record.slowUpstream': 'Der Anbieter antwortet langsam – seit {seconds}s in Wartestellung',
   'chat.record.running': "Läuft",
+  'chat.record.startingUp': "CLI wird gestartet, Plugins und MCP werden verbunden…",
   'chat.record.thinking': "Denkt nach",
   'chat.record.thinkingTokens': "{count} Tokens",
   'chat.record.thoughts': "Gedankengang",

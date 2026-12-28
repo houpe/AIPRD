@@ -5584,6 +5584,7 @@ export const th: Dict = {
   'chat.record.hits': "{count} รายการ",
   'chat.record.slowUpstream': 'ผู้ให้บริการตอบสนองช้า — รอมาแล้ว {seconds} วินาที',
   'chat.record.running': "กำลังทำงาน",
+  'chat.record.startingUp': "กำลังเริ่ม CLI และเชื่อมต่อปลั๊กอินกับ MCP…",
   'chat.record.thinking': "กำลังคิด",
   'chat.record.thinkingTokens': "{count} โทเคน",
   'chat.record.thoughts': "กระบวนการคิด",

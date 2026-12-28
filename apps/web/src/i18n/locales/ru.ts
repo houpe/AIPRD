@@ -5584,6 +5584,7 @@ export const ru: Dict = {
   'chat.record.hits': "{count} совпадений",
   'chat.record.slowUpstream': 'Провайдер отвечает медленно — ожидание {seconds} с',
   'chat.record.running': "Выполняется",
+  'chat.record.startingUp': "Запуск CLI, подключение плагинов и MCP…",
   'chat.record.thinking': "Думает",
   'chat.record.thinkingTokens': "{count} токенов",
   'chat.record.thoughts': "Ход мыслей",

@@ -62,6 +62,24 @@ export const SLOW_UPSTREAM_AFTER_MS = 60_000;
  */
 export const WAITING_FIRST_OUTPUT_AFTER_MS = 60_000;
 
+/**
+ * 一轮开始后壳里多久还一件事都没有,才说一句「正在启动 CLI」。
+ *
+ * 壳头只说这一轮在跑,不说屏幕为什么还空着。首个事件之前 CLI 要先把自己拉起来 ——
+ * OpenCode 一类要先把插件和 MCP 全部连完才请求模型,装得多或机器负载高时一等就是
+ * 十几秒到几十秒,这一段屏幕上原先只有壳头的秒数。用户原话:「进行中 33 秒,很容易
+ * 以为卡死」。
+ *
+ * 留三秒宽限,不一开跑就说:首个事件一两秒就到的轮次,这一行闪一下就没,是念叨
+ * (同 `waiting-first-output.test.tsx` 那条「门槛之内一行都不多出」)。只为真正在等
+ * 的轮次出现。
+ *
+ * ⚠️ 它和上面那个 60 秒的门槛量的都是「壳里一件事都没落下来已经多久」,但不是同一档:
+ * 这一档只说 CLI 还在启动;到了 60 秒交给既有的「思考中」那一行,两行不叠。
+ * 判据钉在 `tests/components/chat/startup-hint.test.tsx`。
+ */
+export const STARTUP_HINT_AFTER_MS = 3_000;
+
 export interface ExecutionShellProps {
   /** Aggregated Runs share this existing status header and folding lifecycle. */
   children?: ReactNode;
@@ -346,6 +364,18 @@ export function ExecutionShell({
     && shell.items.length === 0
     && (shell.elapsedMs ?? 0) >= WAITING_FIRST_OUTPUT_AFTER_MS;
   /**
+   * CLI 还在启动 —— 一轮在跑,过了宽限壳里却还一件事都没有。
+   *
+   * 边界照抄等首批输出那一档的三条:只凭壳自己的形状判(不读 daemon 的状态 label)、
+   * 只管首个事件之前、不带秒数。落在**壳下面**而不是壳头里:壳头上一次挂这种句子被
+   * 产品当场撤回(见 `head` 里 S12 那一节),这回壳头一个字不动。
+   */
+  const startingUp =
+    running
+    && shell.items.length === 0
+    && !waitingForFirstOutput
+    && (shell.elapsedMs ?? 0) >= STARTUP_HINT_AFTER_MS;
+  /**
    * 连续的推理收成「思考过程」那一格(用户裁决,见 `groupThinking` 的注释)。
    * 壳里有进行中的 todo 时,还在写的那一格在**那条 todo 里**,不在这一层。
    *
@@ -386,10 +416,24 @@ export function ExecutionShell({
           }))
         : null);
   if (bodyOnly) return <>{body}</>;
-  return <Foldable summary={head} variant="flat" elapsed={elapsed ?? undefined}
+  const fold = <Foldable summary={head} variant="flat" elapsed={elapsed ?? undefined}
     open={open} onToggle={onToggle} expandable={items.length > 0 || children != null}
     deferBody={deferCollapsedBodies}
     className={hasTodo ? `${styles.turnHead} ${styles.hasTodo}` : styles.turnHead}>{body}</Foldable>;
+  /*
+   * 启动提示挂在壳**外面**、紧贴在壳下面:不进壳 body。进了 body 壳就多出一只箭头、
+   * 变成可折叠的,而这一行只是等待期间的一句注脚,首个事件一到就该干干净净地消失,
+   * 不在折叠态上留任何痕迹。
+   */
+  if (!startingUp || children != null) return fold;
+  return (
+    <>
+      {fold}
+      <p className={styles.startingUp} data-testid="chat-record-starting-up">
+        {t('chat.record.startingUp')}
+      </p>
+    </>
+  );
 }
 
 /**

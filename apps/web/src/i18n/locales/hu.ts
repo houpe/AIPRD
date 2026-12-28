@@ -5584,6 +5584,7 @@ export const hu: Dict = {
   'chat.record.hits': "{count} találat",
   'chat.record.slowUpstream': 'A szolgáltató lassan válaszol – {seconds} másodperce várunk',
   'chat.record.running': "Folyamatban",
+  'chat.record.startingUp': "CLI indítása, bővítmények és MCP csatlakoztatása…",
   'chat.record.thinking': "Gondolkodik",
   'chat.record.thinkingTokens': "{count} token",
   'chat.record.thoughts': "Gondolatmenet",

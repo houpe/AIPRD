@@ -5584,6 +5584,7 @@ export const ja: Dict = {
   'chat.record.hits': "{count} 件",
   'chat.record.slowUpstream': 'プロバイダーの応答が遅く、{seconds} 秒待機中',
   'chat.record.running': "実行中",
+  'chat.record.startingUp': "CLI を起動し、プラグインと MCP に接続中…",
   'chat.record.thinking': "思考中",
   'chat.record.thinkingTokens': "{count} トークン",
   'chat.record.thoughts': "思考プロセス",

@@ -6035,6 +6035,7 @@ export const zhTW: Dict = {
   'chat.record.hits': "{count} 處",
   'chat.record.slowUpstream': '上游回應慢，已等 {seconds} 秒',
   'chat.record.running': "進行中",
+  'chat.record.startingUp': "正在啟動 CLI、連線外掛與 MCP…",
   'chat.record.thinking': "思考中",
   'chat.record.thinkingTokens': "{count} tokens",
   'chat.record.thoughts': "思考過程",

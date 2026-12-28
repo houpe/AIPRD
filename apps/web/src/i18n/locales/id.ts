@@ -5584,6 +5584,7 @@ export const id: Dict = {
   'chat.record.hits': "{count} hasil",
   'chat.record.slowUpstream': 'Penyedia lambat merespons — menunggu {seconds}d',
   'chat.record.running': "Berjalan",
+  'chat.record.startingUp': "Memulai CLI, menghubungkan plugin dan MCP…",
   'chat.record.thinking': "Berpikir",
   'chat.record.thinkingTokens': "{count} token",
   'chat.record.thoughts': "Proses berpikir",

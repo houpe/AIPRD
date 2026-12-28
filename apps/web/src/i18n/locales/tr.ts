@@ -5584,6 +5584,7 @@ export const tr: Dict = {
   'chat.record.hits': "{count} sonuç",
   'chat.record.slowUpstream': 'Sağlayıcı yavaş yanıt veriyor — {seconds}sn bekleniyor',
   'chat.record.running': "Sürüyor",
+  'chat.record.startingUp': "CLI başlatılıyor, eklentiler ve MCP bağlanıyor…",
   'chat.record.thinking': "Düşünüyor",
   'chat.record.thinkingTokens': "{count} token",
   'chat.record.thoughts': "Düşünce süreci",

@@ -5584,6 +5584,7 @@ export const ko: Dict = {
   'chat.record.hits': "{count}건",
   'chat.record.slowUpstream': '업스트림 응답이 느립니다 — {seconds}초 대기 중',
   'chat.record.running': "진행 중",
+  'chat.record.startingUp': "CLI 시작 중, 플러그인과 MCP 연결 중…",
   'chat.record.thinking': "생각 중",
   'chat.record.thinkingTokens': "{count} 토큰",
   'chat.record.thoughts': "사고 과정",

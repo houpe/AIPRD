@@ -5595,6 +5595,7 @@ export const esES: Dict = {
   'chat.record.hits': "{count} resultados",
   'chat.record.slowUpstream': 'El proveedor tarda en responder: {seconds}s esperando',
   'chat.record.running': "En curso",
+  'chat.record.startingUp': "Iniciando la CLI, conectando complementos y MCP…",
   'chat.record.thinking': "Pensando",
   'chat.record.thinkingTokens': "{count} tokens",
   'chat.record.thoughts': "Razonamiento",
