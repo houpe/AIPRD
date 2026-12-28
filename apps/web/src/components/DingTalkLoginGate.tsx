@@ -12,9 +12,10 @@ const POLL_INTERVAL_MS = 1500;
 
 type GateState = 'checking' | 'login' | 'ready';
 
-/** 本地地址（localhost / 127.0.0.1）无法完成钉钉回跳，跳过登录门槛。 */
+/** 本地地址（localhost / 127.0.0.1）默认跳过登录门槛；浏览器常驻服务构建（NEXT_PUBLIC_ONEDESIGN_SERVICE=1）不跳过。 */
 function shouldBypassLogin(): boolean {
   if (typeof window === 'undefined') return false;
+  if (process.env.NEXT_PUBLIC_ONEDESIGN_SERVICE === '1') return false;
   const host = window.location.hostname;
   return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
 }

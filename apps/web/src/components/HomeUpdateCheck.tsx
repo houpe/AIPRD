@@ -1,4 +1,5 @@
 import { Button } from '@open-design/components';
+import type { ServiceUpdateStatus } from '@open-design/contracts';
 import { isOpenDesignHostAvailable, type OpenDesignHostUpdaterStatusSnapshot } from '@open-design/host';
 import { useEffect, useState } from 'react';
 import type { Dict } from '../i18n/types';
@@ -11,6 +12,7 @@ import {
   subscribeToUpdaterStatus,
 } from '../lib/updater';
 import { Icon } from './Icon';
+import { ServiceUpdateControl } from './ServiceUpdateControl';
 import styles from './HomeUpdateCheck.module.css';
 
 const RELEASES_LATEST_URL = 'https://github.com/houpe/AIPRD/releases/latest';
@@ -59,6 +61,19 @@ export function HomeUpdateCheck() {
   const { t } = useI18n();
   const hostAvailable = isOpenDesignHostAvailable();
   const [status, setStatus] = useState<OpenDesignHostUpdaterStatusSnapshot | null>(null);
+  const [serviceStatus, setServiceStatus] = useState<ServiceUpdateStatus | null>(null);
+
+  useEffect(() => {
+    if (hostAvailable) return undefined;
+    let cancelled = false;
+    void fetch('/api/service-update/status', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: ServiceUpdateStatus | null) => {
+        if (!cancelled && body?.supported === true) setServiceStatus(body);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [hostAvailable]);
 
   useEffect(() => {
     if (!hostAvailable) return undefined;
@@ -76,6 +91,9 @@ export function HomeUpdateCheck() {
   }, [hostAvailable]);
 
   if (!hostAvailable) {
+    if (serviceStatus?.supported) {
+      return <ServiceUpdateControl initialStatus={serviceStatus} />;
+    }
     return (
       <a
         className={styles.trigger}

@@ -253,6 +253,7 @@ function RuleItem({ rule, active, rect, onLocate }: {
 function FlowPreview({ prd, title }: { prd: ProjectPrd; title: string }) {
   const [active, setActive] = useState<string | null>(null);
   const source = useMemo(() => {
+    if (process.env.NEXT_PUBLIC_ONEDESIGN_SERVICE === '1') return null;
     const graph = document.createElement('div');
     graph.className = 'mxgraph';
     graph.style.cssText = 'width:100vw;height:100vh;overflow:hidden';

@@ -1164,6 +1164,17 @@ export interface Dict {
 
   // Desktop updater
   'updater.available': string;
+  'serviceUpdate.title': string;
+  'serviceUpdate.currentVersion': string;
+  'serviceUpdate.download': string;
+  'serviceUpdate.readyBody': string;
+  'serviceUpdate.apply': string;
+  'serviceUpdate.restarting': string;
+  'serviceUpdate.restartTimeout': string;
+  'serviceUpdate.manualRefresh': string;
+  'serviceUpdate.retry': string;
+  'serviceUpdate.rollback': string;
+  'serviceUpdate.checkFailed': string;
   'updater.availableBody': string;
   'updater.activeRunsTitle': string;
   'updater.activeRunsBody': string;

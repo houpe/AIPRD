@@ -28,7 +28,7 @@ function download(name: string, url: string) {
   link.click();
 }
 
-export function DrawioEditor(props: Props) {
+function DrawioIframeEditor(props: Props) {
   const { draft, initialNode, focusRule, onRule, onChange } = props;
   const { locale } = useI18n();
   const zh = locale.startsWith('zh');
@@ -171,4 +171,10 @@ export function DrawioEditor(props: Props) {
       if (!event.currentTarget.contentDocument?.querySelector('script[src="js/main.js"]')) setFailed(true);
     }} />
   </div>;
+}
+
+export function DrawioEditor(props: Props) {
+  // Browser-service builds omit the offline draw.io bundle and use the built-in flow editor.
+  if (process.env.NEXT_PUBLIC_ONEDESIGN_SERVICE === '1') return <FlowEditor {...props} />;
+  return <DrawioIframeEditor {...props} />;
 }

@@ -1,0 +1,128 @@
+name: release-service
+
+# Browser-version local resident service e2e build (macOS arm64 only).
+# Triggered by pushing a tag `e2e-v<version>` (e.g. `e2e-v0.27.7-e2e.1`) so it works
+# without needing the workflow file on the default branch and never collides with
+# desktop DMG tags (`v*`). Publishes to the fixed GitHub Release `e2e` with
+# `--latest=false`, keeping desktop `/releases/latest` and `metadata.json` untouched.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (x.y.z-e2e.N or x.y.z-onedesign.N), e.g. 0.27.7-e2e.1."
+        required: true
+        type: string
+  push:
+    tags:
+      - "e2e-v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-service-e2e
+  cancel-in-progress: false
+
+env:
+  SERVICE_RELEASE_TAG: e2e
+
+jobs:
+  build-and-publish:
+    name: Build and publish macOS arm64 browser service e2e
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 10.33.2
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build tools-pack CLI
+        run: pnpm --filter @open-design/tools-pack build
+      - name: Build macOS arm64 browser service bundle
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version || '' }}
+        run: |
+          set -euo pipefail
+          version="$INPUT_VERSION"
+          if [ -z "$version" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            version="${GITHUB_REF_NAME#e2e-v}"
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-(onedesign|e2e)\.[1-9][0-9]*$'; then
+            echo "invalid service version: '$version' (expected x.y.z-e2e.N or x.y.z-onedesign.N)" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_ENV"
+
+          out_dir="$RUNNER_TEMP/service-dist"
+          pnpm exec tools-pack service build \
+            --app-version "$version" \
+            --out-dir "$out_dir" \
+            --repo "$GITHUB_REPOSITORY" \
+            --release-tag "$SERVICE_RELEASE_TAG" \
+            --json > "$RUNNER_TEMP/service-build.json"
+          cat "$RUNNER_TEMP/service-build.json"
+      - name: Publish to rolling e2e release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          tag="$SERVICE_RELEASE_TAG"
+          out_dir="$RUNNER_TEMP/service-dist"
+
+          notes="oneDesign 浏览器版 e2e 测试（本地常驻服务，macOS Apple Silicon）。
+
+          安装方式（在终端执行一行命令，安装后自动启动并打开浏览器）：
+          \`\`\`
+          curl -fsSL https://github.com/${repo}/releases/download/${tag}/install-service.sh | bash
+          \`\`\`
+
+          也可以下载 \`onedesign-${version}-mac-arm64-service-installer.zip\`，解压后右键「安装 oneDesign 服务.command」→「打开」。
+
+          访问地址：http://127.0.0.1:7456
+          提示：默认沿用桌面版 oneDesign 的数据目录（项目和钉钉登录保留）。测试浏览器版时建议先退出桌面 oneDesign App，避免两边同时运行。
+          后续升级在网页「检查更新」点更新即可，完成后页面自动刷新。卸载运行「卸载 oneDesign 服务.command」（不会删除项目数据）。"
+
+          if ! gh release view "$tag" -R "$repo" >/dev/null 2>&1; then
+            gh release create "$tag" -R "$repo" \
+              --title "oneDesign e2e（浏览器版测试 · macOS arm64）" \
+              --notes "$notes" \
+              --latest=false
+          else
+            gh release edit "$tag" -R "$repo" --title "oneDesign e2e（浏览器版测试 · macOS arm64）" --notes "$notes" --latest=false
+          fi
+
+          gh release upload "$tag" -R "$repo" --clobber \
+            "$out_dir/service-metadata.json" \
+            "$out_dir/install-service.sh" \
+            "$out_dir/onedesign-${version}-mac-arm64-service.tar.gz" \
+            "$out_dir/onedesign-${version}-mac-arm64-service-installer.zip"
+
+          # Prune older service archives from the rolling e2e release.
+          release_id="$(gh api "repos/${repo}/releases/tags/${tag}" --jq .id)"
+          gh api "repos/${repo}/releases/${release_id}/assets" --paginate --jq '.[] | "\(.id) \(.name)"' | while read -r asset_id asset_name; do
+            case "$asset_name" in
+              onedesign-*-mac-arm64-service.tar.gz|onedesign-*-mac-arm64-service-installer.zip)
+                if [ "$asset_name" != "onedesign-${version}-mac-arm64-service.tar.gz" ] \
+                  && [ "$asset_name" != "onedesign-${version}-mac-arm64-service-installer.zip" ]; then
+                  gh api -X DELETE "repos/${repo}/releases/assets/${asset_id}"
+                fi
+                ;;
+            esac
+          done
+
+          echo "e2e version: $version" >> "$GITHUB_STEP_SUMMARY"
+          echo "Service feed: https://github.com/${repo}/releases/download/${tag}/service-metadata.json" >> "$GITHUB_STEP_SUMMARY"
+          echo "Install command: \`curl -fsSL https://github.com/${repo}/releases/download/${tag}/install-service.sh | bash\`" >> "$GITHUB_STEP_SUMMARY"

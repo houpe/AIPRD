@@ -65,3 +65,15 @@ it('lets the app through when the daemon status request fails', async () => {
     expect(screen.getByText('workspace ready')).toBeTruthy();
   });
 });
+
+it('enforces the login gate on localhost in browser-service builds (NEXT_PUBLIC_ONEDESIGN_SERVICE=1)', async () => {
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('NEXT_PUBLIC_ONEDESIGN_SERVICE', '1');
+  stubStatus(false);
+  render(<DingTalkLoginGate><div>workspace ready</div></DingTalkLoginGate>);
+  await waitFor(() => {
+    expect(screen.queryByText('workspace ready')).toBeNull();
+  });
+  expect(await screen.findByRole('button')).toBeTruthy();
+  vi.unstubAllEnvs();
+});

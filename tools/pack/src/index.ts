@@ -271,5 +271,28 @@ addBuildOptions(addSharedOptions(cli.command("linux <action>", "Linux packaging 
     }
   });
 
+cli.command("service <action>", "macOS arm64 browser-service packaging commands: build")
+  .option("--app-version <version>", "service release version (x.y.z-onedesign.N)")
+  .option("--out-dir <path>", "directory for final service archive, installer zip, and metadata")
+  .option("--skip-prebuild", "reuse existing apps/daemon/dist and apps/web/out without rebuilding")
+  .option("--skip-native-smoke", "skip bundled Node native-module load smoke check")
+  .option("--repo <owner/name>", "GitHub repo hosting release assets (default: houpe/AIPRD)")
+  .option("--release-tag <tag>", "GitHub release tag hosting service feed (default: onedesign-service-latest)")
+  .option("--json", "print JSON")
+  .action(async (action: string, options: { appVersion?: string; outDir?: string; skipPrebuild?: boolean; skipNativeSmoke?: boolean; repo?: string; releaseTag?: string }) => {
+    if (action !== "build") throw new Error(`unsupported service action: ${action}; expected build`);
+    if (!options.appVersion) throw new Error("service build requires --app-version <version>");
+    const { buildMacServicePackage } = await import("./mac/service/build.js");
+    const result = await buildMacServicePackage({
+      version: options.appVersion,
+      ...(options.outDir ? { outDir: options.outDir } : {}),
+      ...(options.skipPrebuild != null ? { skipPrebuild: options.skipPrebuild } : {}),
+      ...(options.skipNativeSmoke != null ? { skipNativeSmoke: options.skipNativeSmoke } : {}),
+      ...(options.repo ? { repo: options.repo } : {}),
+      ...(options.releaseTag ? { releaseTag: options.releaseTag } : {}),
+    });
+    printJson(result);
+  });
+
 cli.help();
 cli.parse();

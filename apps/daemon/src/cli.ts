@@ -225,6 +225,8 @@ const DAEMON_STRING_FLAGS = new Set([
 const DAEMON_BOOLEAN_FLAGS = new Set([
   'help', 'h', 'json', 'headless', 'serve-web', 'no-open',
 ]);
+const SERVICE_UPDATE_STRING_FLAGS = new Set(['daemon-url']);
+const SERVICE_UPDATE_BOOLEAN_FLAGS = new Set(['help', 'h', 'json', 'no-wait']);
 const LIBRARY_STRING_FLAGS = new Set([
   'daemon-url', 'query', 'tag', 'workspace', 'workspace-member',
 ]);
@@ -438,6 +440,7 @@ const SUBCOMMAND_MAP = {
   chat: runChat,
   deploy: runDeploy,
   daemon: runDaemon,
+  'service-update': runServiceUpdate,
   atoms: runAtoms,
   skill: runSkills,
   skills: runSkills,
@@ -10182,6 +10185,99 @@ function formatBytes(n) {
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`;
   if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(2)} MiB`;
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GiB`;
+}
+
+async function runServiceUpdate(args) {
+  const sub = args[0] && !args[0].startsWith('-') ? args[0] : 'status';
+  const rest = sub === args[0] ? args.slice(1) : args;
+  const flags = parseFlags(rest, {
+    string: SERVICE_UPDATE_STRING_FLAGS,
+    boolean: SERVICE_UPDATE_BOOLEAN_FLAGS,
+  });
+  if (sub === 'help' || flags.help || flags.h) {
+    console.log(`Usage:
+  od service-update status [--json] [--daemon-url <url>]
+  od service-update check [--json] [--daemon-url <url>]
+  od service-update download [--json] [--daemon-url <url>]
+  od service-update apply [--no-wait] [--json] [--daemon-url <url>]
+  od service-update rollback [--no-wait] [--json] [--daemon-url <url>]
+
+Commands call the local browser-service daemon endpoints (/api/service-update/*).
+Only daemons running with OD_SERVICE_MODE=1 support updates; other daemons report
+{ "supported": false }.
+
+Common options:
+  --daemon-url <url>   Browser-service daemon base URL (defaults to OD_DAEMON_URL or http://127.0.0.1:7456).
+  --no-wait            For apply/rollback: return as soon as restart is scheduled instead of waiting for health.
+  --json               Emit raw JSON.`);
+    return;
+  }
+  const pathBySub = {
+    status: '/api/service-update/status',
+    check: '/api/service-update/check',
+    download: '/api/service-update/download',
+    apply: '/api/service-update/apply',
+    rollback: '/api/service-update/rollback',
+  };
+  const endpointPath = pathBySub[sub];
+  if (!endpointPath) {
+    console.error(`unknown subcommand: od service-update ${sub}`);
+    process.exitCode = 2;
+    return;
+  }
+  const base = await cliDaemonBaseUrl(flags);
+  const method = sub === 'status' ? 'GET' : 'POST';
+  let resp;
+  try {
+    resp = await fetch(`${base}${endpointPath}`, { method });
+  } catch (err) {
+    const payload = {
+      ok: false,
+      error: {
+        code: 'daemon-not-running',
+        message: `Cannot reach daemon at ${base}: ${err?.message ?? err}`,
+      },
+    };
+    if (flags.json) process.stdout.write(JSON.stringify(payload, null, 2) + '\n');
+    else console.error(payload.error.message);
+    process.exitCode = 1;
+    return;
+  }
+  if (!resp.ok) return structuredHttpFailure(resp);
+  const data = await resp.json();
+  if (flags.json) {
+    process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+  } else if (!data.supported) {
+    console.log('当前 daemon 未以浏览器常驻服务模式运行，不支持在线服务更新。');
+  } else if (data.state === 'error') {
+    console.log(`更新失败：${data.error ?? '未知错误'}`);
+  } else {
+    console.log(`状态：${data.state}，当前版本：${data.currentVersion}${data.availableVersion ? `，目标版本：${data.availableVersion}` : ''}`);
+  }
+  if (data.state === 'error') process.exitCode = 1;
+
+  if ((sub === 'apply' || sub === 'rollback') && data.supported && data.state === 'applying' && !flags['no-wait']) {
+    const previousVersion = data.currentVersion ?? null;
+    if (!flags.json) console.log('正在重启本地服务并等待恢复…');
+    const deadline = Date.now() + 120_000;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      try {
+        const health = await fetch(`${base}/api/health`, { cache: 'no-store' });
+        if (health.ok) {
+          const body = await health.json();
+          if (body.version && body.version !== previousVersion) {
+            if (!flags.json) console.log(`服务已恢复，版本：${body.version}`);
+            return;
+          }
+        }
+      } catch {
+        // Expected while the process is restarting.
+      }
+    }
+    console.error('服务重启超时，请稍后刷新页面或手动检查服务状态。');
+    process.exitCode = 1;
+  }
 }
 
 async function runDaemonStart(flags) {
