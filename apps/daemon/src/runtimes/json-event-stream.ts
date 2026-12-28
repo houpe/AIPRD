@@ -3,6 +3,7 @@ import {
   type OpenCodeTaskTerminalCandidate,
 } from './opencode-child-evidence.js';
 import { OpenCodeToolEvents } from './opencode-tool-events.js';
+import { openCodeToolCallId } from './opencode-tool-call-id.js';
 import { boundedRawAgentEvent } from './run-event-payload-budget.js';
 
 type JsonObject = Record<string, unknown>;
@@ -243,15 +244,16 @@ function handleOpenCodeEvent(obj: unknown, onEvent: StreamEventHandler, state: P
     return true;
   }
 
-  if (obj.type === 'tool_use' && typeof part.tool === 'string' && typeof part.callID === 'string') {
-    state.openCodeToolEvents.complete(part.callID);
+  const toolCallId = openCodeToolCallId(part);
+  if (obj.type === 'tool_use' && typeof part.tool === 'string' && toolCallId) {
+    state.openCodeToolEvents.complete(toolCallId);
     const statePart = isRecord(part.state) ? part.state : null;
-    const key = `${obj.sessionID || 'session'}:${part.callID}`;
+    const key = `${obj.sessionID || 'session'}:${toolCallId}`;
     if (!state.openCodeToolUses.has(key)) {
       state.openCodeToolUses.add(key);
       onEvent({
         type: 'tool_use',
-        id: part.callID,
+        id: toolCallId,
         name: part.tool,
         input: safeParseJson(statePart?.input) ?? statePart?.input ?? null,
       });
@@ -261,7 +263,7 @@ function handleOpenCodeEvent(obj: unknown, onEvent: StreamEventHandler, state: P
       state.openCodeToolResults.add(key);
       onEvent({
         type: 'tool_result',
-        toolUseId: part.callID,
+        toolUseId: toolCallId,
         content: result.content,
         isError: result.isError,
       });

@@ -296,6 +296,37 @@ describe('native OpenCode child evidence', () => {
     expect(JSON.stringify(candidate)).toContain('Inspect the synthetic fixture');
   });
 
+  it('keys the Task candidate by the call handle OpenCode 2.x ships, which is no longer callID', () => {
+    const data = fixture();
+    const candidates: OpenCodeTaskTerminalCandidate[] = [];
+    const collector = createOpenCodeRootTaskEvidenceCollector({
+      rootSessionId: data.rootSessionId,
+      cliVersion: OPENCODE_CHILD_EVIDENCE_CLI_VERSION,
+      now: () => 1786723202000,
+      onCandidate: (candidate) => candidates.push(candidate),
+    });
+    for (const frame of data.frames) {
+      const next = structuredClone(frame) as Record<string, unknown>;
+      if (next.type === 'tool_use') {
+        const part = next.part as Record<string, unknown>;
+        // Recorded shape on 2.6.7: `callID` is gone, the handle lives in
+        // `id`, and the part carries its own `partID`.
+        delete part.callID;
+        part.id = 'call_task_2x';
+        part.partID = 'prt_task_2x';
+      }
+      collector.observe(next);
+    }
+
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]).toMatchObject({
+      rootSessionId: 'ses_root_synthetic',
+      childSessionId: 'ses_child_synthetic',
+      toolCallId: 'call_task_2x',
+      state: 'completed',
+    });
+  });
+
   it('requires the root stream id and Task parent metadata to agree', () => {
     const data = fixture();
     const frame = structuredClone(data.frames[1]) as Record<string, unknown>;

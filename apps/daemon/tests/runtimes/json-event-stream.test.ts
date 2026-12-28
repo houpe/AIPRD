@@ -203,6 +203,52 @@ test('opencode json stream emits a terminal tool result only once per call', () 
   ]);
 });
 
+test('opencode json stream reads tool calls from OpenCode 2.x frames, which carry no callID', () => {
+  const { events, handler } = collectEvents('opencode');
+  // Recorded from OpenCode 2.6.7 `opencode run --format json`: the call
+  // handle moved from `callID` to `id`, and every part carries its own
+  // `partID`.
+  const frame = (part: Record<string, unknown>) =>
+    `${JSON.stringify({
+      type: 'tool_use',
+      timestamp: 1798448090647,
+      sessionID: 'ses-1',
+      part,
+    })}\n`;
+
+  handler.feed(frame({
+    partID: 'prt_a',
+    sessionID: 'ses-1',
+    messageID: 'msg_1',
+    type: 'tool',
+    id: 'call_169f3b52add0492c',
+    tool: 'shell',
+    state: {
+      status: 'completed',
+      input: { command: 'ls' },
+      output: 'index.html',
+      title: 'shell',
+      metadata: { exit: 0 },
+      time: { start: 1, end: 2 },
+    },
+  }));
+  // A part that carries no call handle is still keyed by its own id.
+  handler.feed(frame({
+    partID: 'prt_b',
+    sessionID: 'ses-1',
+    type: 'tool',
+    tool: 'shell',
+    state: { status: 'completed', input: { command: 'pwd' }, output: '/tmp', metadata: { exit: 0 } },
+  }));
+
+  assert.deepEqual(events, [
+    { type: 'tool_use', id: 'call_169f3b52add0492c', name: 'shell', input: { command: 'ls' } },
+    { type: 'tool_result', toolUseId: 'call_169f3b52add0492c', content: 'index.html', isError: false },
+    { type: 'tool_use', id: 'prt_b', name: 'shell', input: { command: 'pwd' } },
+    { type: 'tool_result', toolUseId: 'prt_b', content: '/tmp', isError: false },
+  ]);
+});
+
 test('opencode PowerShell signatures stay narrow to canonical shell ErrorRecords', () => {
   const { events, handler } = collectEvents('opencode');
   const errorRecord =

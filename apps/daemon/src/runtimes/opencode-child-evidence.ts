@@ -12,6 +12,7 @@ import {
   type SafeChildPromptInput,
 } from '../prompt-telemetry.js';
 import { execAgentFile } from './invocation.js';
+import { openCodeToolCallId } from './opencode-tool-call-id.js';
 
 export const OPENCODE_CHILD_EVIDENCE_ADAPTER_VERSION =
   'od-opencode-child-evidence/v1' as const;
@@ -158,7 +159,7 @@ export function createOpenCodeRootTaskEvidenceCollector(input: {
     if (value.sessionID !== rootSessionId || !isRecord(value.part)) return;
     const part = value.part;
     if (part.type !== 'tool' || part.tool !== 'task') return;
-    const toolCallId = nonEmptyString(part.callID);
+    const toolCallId = openCodeToolCallId(part);
     const state = isRecord(part.state) ? part.state : undefined;
     if (!toolCallId || !state) return;
     const metadata = isRecord(state.metadata) ? state.metadata : undefined;
