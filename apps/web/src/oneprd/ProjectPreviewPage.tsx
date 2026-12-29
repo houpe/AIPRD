@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ProjectPrd, RuleStatus } from '@open-design/contracts/studio';
 import { BasicDoc } from './BasicDoc';
 import { projectFile, readProject, type ProjectDraft } from './ProjectDraft';
@@ -315,6 +315,16 @@ export function ProjectPreviewPage() {
   const canvasOpen = canvas === 'canvas';
   const live = canvas === 'canvas2';
   const [pageSplit, setPageSplit] = useState<'both' | 'prototype' | 'notes'>('both');
+  // How the prototype is shown. "auto" follows the detected device: a desktop
+  // page is fitted whole into a 1280×800 frame, since the prototype column is
+  // far narrower than a desktop page; a mobile page keeps filling the column
+  // as it always did. A reader's choice holds while they move between pages.
+  const [deviceChoice, setDeviceChoice] = useState<'auto' | 'mobile' | 'desktop'>('auto');
+  const [detectedDevice, setDetectedDevice] = useState<'mobile' | 'desktop'>('desktop');
+  const device = deviceChoice === 'auto'
+    ? (detectedDevice === 'desktop' ? 'desktop' : undefined)
+    : deviceChoice;
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [draft, setDraft] = useState<ProjectDraft>();
   const [focus, setFocus] = useState<{ id: string } | null>(null);
   const [rects, setRects] = useState<OneprdRect[]>([]);
@@ -564,10 +574,18 @@ export function ProjectPreviewPage() {
   const pending = prd?.rules.filter((rule) => rule.status === 'question').length ?? 0;
 
   return (
-    <div className={`pv-shell${splitReady ? ' pv-shell--split' : ''}${hideNotes ? ' pv-shell--prototype-only' : ''}`}>
-      <aside className="pv-sidebar" aria-label="项目页面">
+    <div className={`pv-shell${splitReady ? ' pv-shell--split' : ''}${hideNotes ? ' pv-shell--prototype-only' : ''}${sidebarOpen ? '' : ' pv-shell--no-sidebar'}${device === 'desktop' && splitReady && !hideNotes ? ' pv-shell--desktop' : ''}`}>
+      {!sidebarOpen ? (
+        <button type="button" className="pv-pane-float" aria-label="展开侧栏" title="展开侧栏" data-testid="pv-sidebar-open"
+          onClick={() => setSidebarOpen(true)}><Icon name="panel-left" size={15} /></button>
+      ) : null}
+      {sidebarOpen ? <aside className="pv-sidebar" aria-label="项目页面">
         <header className="pv-sidebar__head">
-          <span className="pv-eyebrow">PRD 预览</span>
+          <div className="pv-sidebar__bar">
+            <span className="pv-eyebrow">PRD 预览</span>
+            <button type="button" className="pv-pane-toggle" aria-label="收起侧栏" title="收起侧栏" data-testid="pv-sidebar-close"
+              onClick={() => setSidebarOpen(false)}><Icon name="panel-left" size={15} /></button>
+          </div>
           <h1 className="pv-project">{payload.project.name || payload.project.id}</h1>
           <span className="pv-count">
             {pageItems.length} 个页面{sketchItems.length > 0 ? ` · ${sketchItems.length} 个白板` : ''}
@@ -629,7 +647,7 @@ export function ProjectPreviewPage() {
         {pages.length === 0 ? (
           <p className="pv-sidebar__empty">这个项目还没有可预览的页面或白板。</p>
         ) : null}
-      </aside>
+      </aside> : null}
 
       {live ? (
         <LiveCanvas key={scope} projectId={projectId} pages={pageItems} query={workspaceQuery()} onOpen={selectPage} />
@@ -647,7 +665,7 @@ export function ProjectPreviewPage() {
           if (!id) return;
           setFocus({ id });
           document.getElementById('pv-rule-' + id)?.scrollIntoView?.({ block: 'nearest' });
-        }} />}
+        }} {...(device ? { device } : {})} onDeviceDetect={next => setDetectedDevice(next)} />}
       {showPage && selected && isSketch ? (
         <section className="oneprd-prototype pv-sketch-pane" aria-label="白板预览">
           <header>
@@ -669,6 +687,10 @@ export function ProjectPreviewPage() {
       ) : null}
       {design || flow || (showPage && isSketch) || hideNotes ? null : (
       <main className={`pv-main${projectDoc || docArticle || pageArticle || markdownPath ? ' pv-main--project' : ''}${splitReady && pageSplit === 'notes' ? ' pv-main--solo' : ''}`} key={markdownPath ? 'markdown:' + markdownPath : docArticle ? 'linked-doc:' + docIndex : projectDoc ? 'project-doc' : 'doc:' + selectedPath}>
+        {splitReady ? (
+          <button type="button" className="pv-pane-toggle pv-pane-toggle--notes" aria-label="收起说明" title="收起说明" data-testid="pv-notes-close"
+            onClick={() => setPageSplit('prototype')}><Icon name="layout-right" size={15} /></button>
+        ) : null}
         {markdownPath ? (
           <article className="pv-article">
             <header className="pv-article__head">
@@ -744,10 +766,19 @@ export function ProjectPreviewPage() {
       </main>
       )}
       {splitReady ? (
-        <div className="pv-split-switch" role="group" aria-label="预览显示范围">
-          <button type="button" className={pageSplit === 'both' ? 'is-active' : ''} aria-pressed={pageSplit === 'both'} onClick={() => setPageSplit('both')}>原型 + 说明</button>
-          <button type="button" className={pageSplit === 'prototype' ? 'is-active' : ''} aria-pressed={pageSplit === 'prototype'} onClick={() => setPageSplit('prototype')}>仅原型</button>
-          <button type="button" className={pageSplit === 'notes' ? 'is-active' : ''} aria-pressed={pageSplit === 'notes'} onClick={() => setPageSplit('notes')}>仅说明</button>
+        <div className="pv-dock">
+          {!hidePrototype ? (
+            <div className="pv-split-switch" role="group" aria-label="原型尺寸">
+              <button type="button" className={deviceChoice === 'auto' ? 'is-active' : ''} aria-pressed={deviceChoice === 'auto'} onClick={() => setDeviceChoice('auto')}>自动</button>
+              <button type="button" className={deviceChoice === 'mobile' ? 'is-active' : ''} aria-pressed={deviceChoice === 'mobile'} onClick={() => setDeviceChoice('mobile')}>手机</button>
+              <button type="button" className={deviceChoice === 'desktop' ? 'is-active' : ''} aria-pressed={deviceChoice === 'desktop'} onClick={() => setDeviceChoice('desktop')}>桌面</button>
+            </div>
+          ) : null}
+          <div className="pv-split-switch" role="group" aria-label="预览显示范围">
+            <button type="button" className={pageSplit === 'both' ? 'is-active' : ''} aria-pressed={pageSplit === 'both'} onClick={() => setPageSplit('both')}>原型 + 说明</button>
+            <button type="button" className={pageSplit === 'prototype' ? 'is-active' : ''} aria-pressed={pageSplit === 'prototype'} onClick={() => setPageSplit('prototype')}>仅原型</button>
+            <button type="button" className={pageSplit === 'notes' ? 'is-active' : ''} aria-pressed={pageSplit === 'notes'} onClick={() => setPageSplit('notes')}>仅说明</button>
+          </div>
         </div>
       ) : null}
       </>

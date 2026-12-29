@@ -450,11 +450,26 @@
 .pv-shell--prototype-only > .oneprd-prototype {
   border-right: 0;
 }
-.pv-split-switch {
+/* 桌面原型整页缩小后需要宽度才看得清。带功能说明的页面，说明栏原本按文档内容撑宽、
+   把原型挤成一条，这里让到约三分之一；不带说明的页面说明栏本来就很窄，不动。
+   手机原型不走这条，布局和以前一样。 */
+.pv-shell--split.pv-shell--desktop > .pv-main.pv-main--project {
+  flex: 0 1 clamp(320px, 34vw, 560px);
+}
+/* 底部停靠条：原型尺寸 + 显示范围两个胶囊，居中在侧栏右侧的内容区上。 */
+.pv-dock {
   position: fixed;
   left: calc(50% + 132px);
   bottom: 20px;
   z-index: 30;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+}
+.pv-shell--no-sidebar .pv-dock {
+  left: 50%;
+}
+.pv-split-switch {
   display: flex;
   gap: 2px;
   padding: 3px;
@@ -462,7 +477,59 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16), 0 1px 2px rgba(0, 0, 0, 0.08);
-  transform: translateX(-50%);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+}
+/* 两侧的收起按钮：给原型让出整幅宽度。 */
+.pv-sidebar__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pv-pane-toggle,
+.pv-pane-float {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 200ms cubic-bezier(0.23, 1, 0.32, 1), color 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pv-pane-toggle:hover,
+.pv-pane-float:hover {
+  background: var(--bg-subtle);
+  color: var(--text-strong);
+}
+.pv-pane-toggle:focus-visible,
+.pv-pane-float:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pv-pane-toggle--notes {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+  z-index: 2;
+}
+.pv-main {
+  position: relative;
+}
+.pv-pane-float {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 31;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
   backdrop-filter: blur(14px) saturate(1.4);
   -webkit-backdrop-filter: blur(14px) saturate(1.4);
 }
@@ -522,7 +589,7 @@
 .pv-view-switch button.is-active { background: var(--bg); color: var(--text-strong); box-shadow: var(--shadow-xs, 0 1px 2px rgba(0, 0, 0, 0.08)); }
 
 @media (max-width: 1000px) {
-  .pv-split-switch {
+  .pv-dock {
     left: 50%;
     bottom: 16px;
   }

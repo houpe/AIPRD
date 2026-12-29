@@ -739,3 +739,65 @@ it('分享页的原型不注入 base 地址（分享页的安全策略禁止）�
   await waitFor(prototype);
   expect(prototype()).not.toContain('<base');
 });
+
+const framedPrototype = (page: string) => {
+  const frame = document.querySelector<HTMLIFrameElement>(`iframe[title="${page}"]`);
+  if (!frame?.getAttribute('srcdoc')) throw new Error('prototype frame not ready');
+  return frame;
+};
+
+it('桌面原型放进设备框里整体缩小显示，可以切换手机 / 桌面', async () => {
+  window.history.replaceState({}, '', '/?projectId=make&p=annotation-demo&page=first.html');
+  render(<ProjectPreviewPage />);
+  // 这份原型没有手机标记，自动判为桌面：整页缩小进 1280×800 的框，而不是在窄栏里被截掉。
+  await waitFor(() => {
+    if (!framedPrototype('first.html').closest('.oneprd-device-frame')) throw new Error('not framed yet');
+  });
+  expect(framedPrototype('first.html').closest('.oneprd-device-frame')?.className).toContain('is-desktop');
+  // 桌面原型需要宽度：说明栏收窄，而不是按文档内容把原型挤成一条。
+  expect(document.querySelector('.pv-shell')?.classList.contains('pv-shell--desktop')).toBe(true);
+  const size = screen.getByRole('group', { name: '原型尺寸' });
+  expect(within(size).getByRole('button', { name: '自动' }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(within(size).getByRole('button', { name: '手机' }));
+  await waitFor(() => expect(framedPrototype('first.html').closest('.oneprd-device-frame')?.className).toContain('is-mobile'));
+  expect(within(size).getByRole('button', { name: '手机' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('手机原型在「自动」下保持原来的显示方式，不加设备框', async () => {
+  window.history.replaceState({}, '', '/?projectId=make&p=annotation-demo&page=first.html');
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('/oneprd/pages')) return Response.json(payload);
+    if (url.includes('oneprd-project.json')) return new Response(null, { status: 404 });
+    return new Response('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head>'
+      + '<body><div class="phone"><h1 id="title">今天的新鲜</h1></div></body></html>');
+  }));
+  render(<ProjectPreviewPage />);
+  await waitFor(() => framedPrototype('first.html'));
+  await waitFor(() => expect(screen.getByRole('group', { name: '原型尺寸' })).toBeTruthy());
+  // 等设备检测跑完再断言：手机原型不会被套上设备框。
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(framedPrototype('first.html').closest('.oneprd-device-frame')).toBeNull();
+  expect(document.querySelector('.pv-shell')?.classList.contains('pv-shell--desktop')).toBe(false);
+});
+
+it('左侧页面列表可以收起，收起后能再展开', async () => {
+  render(<ProjectPreviewPage />);
+  const sidebar = await screen.findByRole('complementary', { name: '项目页面' });
+  fireEvent.click(within(sidebar).getByRole('button', { name: '收起侧栏' }));
+  expect(screen.queryByRole('complementary', { name: '项目页面' })).toBeNull();
+  expect(document.querySelector('.pv-shell')?.classList.contains('pv-shell--no-sidebar')).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }));
+  expect(await screen.findByRole('complementary', { name: '项目页面' })).toBeTruthy();
+  expect(document.querySelector('.pv-shell')?.classList.contains('pv-shell--no-sidebar')).toBe(false);
+});
+
+it('右侧说明可以收起让原型占满，再从底部开关恢复', async () => {
+  window.history.replaceState({}, '', '/?projectId=make&p=annotation-demo&page=first.html');
+  render(<ProjectPreviewPage />);
+  await waitFor(() => framedPrototype('first.html'));
+  fireEvent.click(screen.getByRole('button', { name: '收起说明' }));
+  expect(document.querySelector('main.pv-main')).toBeNull();
+  expect(framedPrototype('first.html')).toBeTruthy();
+  fireEvent.click(within(screen.getByRole('group', { name: '预览显示范围' })).getByRole('button', { name: '原型 + 说明' }));
+  expect(document.querySelector('main.pv-main')).toBeTruthy();
+});
