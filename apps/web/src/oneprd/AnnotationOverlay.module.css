@@ -456,11 +456,35 @@
   overflow: auto;
 }
 
+/* 每一节是表格的一列。节与节之间用虚线分开，小标题沿用页面里「▍标题」的竖条样式，缩小一号。 */
+.pinBubbleCell {
+  padding-top: 10px;
+  border-top: 1px dashed color-mix(in srgb, var(--border) 90%, transparent);
+}
+
+.pinBubbleCell:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
 .pinBubbleCell h4 {
-  margin: 0 0 2px;
-  color: var(--text-muted);
-  font-size: 11.5px;
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 4px;
+  color: var(--text-strong);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.pinBubbleCell h4::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 
 .pinBubbleCell p {
