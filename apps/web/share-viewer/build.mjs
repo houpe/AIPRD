@@ -46,7 +46,19 @@ const shims = {
       return { path: 'shiki', namespace: 'share-shim' };
     });
     plugin.onResolve({ filter: /^@excalidraw\// }, () => ({ path: 'excalidraw', namespace: 'share-shim' }));
+    // The diagram engine is loaded on demand, but a single-file bundle has no
+    // chunks to load: it would be inlined whole, 2.1 MB of mermaid plus its
+    // layout libraries and KaTeX, into every shared page. `MermaidBlock` keeps
+    // a diagram's source on screen when rendering comes back empty, so that is
+    // what a shared page shows for a diagram.
+    plugin.onResolve({ filter: /^mermaid$/ }, () => ({ path: 'mermaid', namespace: 'share-shim' }));
     plugin.onLoad({ filter: /.*/, namespace: 'share-shim' }, (args) => {
+      if (args.path === 'mermaid') {
+        return {
+          contents: 'export default { initialize() {}, parse: async () => false, render: async () => { throw new Error("Diagrams are not rendered in shared pages"); } };',
+          loader: 'js',
+        };
+      }
       if (args.path.startsWith('locale:')) {
         const locale = args.path.slice('locale:'.length);
         return { contents: `export const ${LOCALE_EXPORTS[locale] ?? 'locale'} = {};`, loader: 'js' };
