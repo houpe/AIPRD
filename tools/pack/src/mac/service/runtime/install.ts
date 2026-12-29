@@ -207,17 +207,31 @@ function openBrowserUrl(url: string): void {
   if (process.platform === 'darwin') runQuiet('/usr/bin/open', [url]);
 }
 
+/**
+ * How the installer names what it just did. The curl command is run on Macs
+ * that already have the service as often as on Macs that do not, to upgrade
+ * or after the service stopped, and "installation complete" is the wrong
+ * thing to tell someone who already had this version.
+ */
+export function installOutcomeTitle(previousVersion: string | undefined, version: string): string {
+  if (previousVersion === version) return `本地服务已重新启动（v${version}）`;
+  if (previousVersion) return `本地服务已从 v${previousVersion} 升级到 v${version}`;
+  return `本地服务安装完成（v${version}）`;
+}
+
 export async function runInstallCli(argv: readonly string[]): Promise<number> {
   const { command, flags } = parseInstallArgs(argv);
   const serviceHome = path.resolve(stringFlag(flags, 'service-home', process.env.OD_SERVICE_HOME || path.join(homedir(), '.onedesign-service')));
   // Persisted install settings (written on install) so uninstall/start/stop find
-  // the exact label/port even when flags were not passed again.
-  let persisted: { label?: string; port?: number; dataDir?: string } = {};
+  // the exact label/port even when flags were not passed again. Its version is
+  // what was installed before this run.
+  let persisted: { version?: string; label?: string; port?: number; dataDir?: string } = {};
   try {
     persisted = JSON.parse(await readFile(path.join(serviceHome, 'service.json'), 'utf8')) as typeof persisted;
   } catch {
     persisted = {};
   }
+  const previousVersion = typeof persisted.version === 'string' ? persisted.version : undefined;
   const dataDir = path.resolve(stringFlag(flags, 'data-dir', process.env.OD_DATA_DIR || persisted.dataDir || defaultServiceDataDir()));
   const port = Number(stringFlag(flags, 'port', process.env.OD_PORT || String(persisted.port ?? DEFAULT_PORT))) || DEFAULT_PORT;
   const label = stringFlag(flags, 'label', process.env.OD_SERVICE_LABEL || persisted.label || DEFAULT_LABEL);
@@ -336,7 +350,7 @@ Options:
       }
     }
 
-    process.stdout.write(`\n[oneDesign] 本地服务安装完成（v${version}）\n`);
+    process.stdout.write(`\n[oneDesign] ${installOutcomeTitle(previousVersion, version)}\n`);
     process.stdout.write(`  浏览器访问：${url}\n`);
     process.stdout.write(`  数据目录：  ${dataDir}\n`);
     process.stdout.write(`  服务目录：  ${serviceHome}\n`);

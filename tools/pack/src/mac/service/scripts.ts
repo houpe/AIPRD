@@ -182,9 +182,13 @@ read -r -p "按回车键关闭此窗口…" _ || true
 }
 
 /**
- * Standalone bootstrap script for `curl -fsSL <url> | bash` first-time install.
+ * Standalone bootstrap script for `curl -fsSL <url> | bash`.
  * Pins exact URL and sha256 at build time so the script needs no jq / python /
  * preinstalled Node on the target Mac.
+ *
+ * People run the command again on a Mac that already has the service, whether
+ * to upgrade or because the service stopped, so it first reads what is
+ * installed and only downloads when the payload is actually needed.
  */
 export function renderBootstrapInstallScript(input: {
   version: string;
@@ -202,12 +206,47 @@ TARBALL_URL="\${OD_SERVICE_TARBALL_URL:-${input.tarballUrl}}"
 EXPECTED_SHA256="\${OD_SERVICE_TARBALL_SHA256:-${input.tarballSha256}}"
 SERVICE_HOME="\${OD_SERVICE_HOME:-$HOME/.onedesign-service}"
 PORT="\${OD_PORT:-${port}}"
+URL="http://127.0.0.1:$PORT"
+
+open_app() {
+  if [ "\${OD_SERVICE_NO_OPEN:-}" != "1" ]; then open "$URL" || true; fi
+}
+
+# Braces are mandatory wherever a variable meets a non-ASCII character:
+# macOS still ships bash 3.2, which under a UTF-8 locale folds the first
+# byte of the following full-width character into the variable name.
+
+# The version this Mac already has, read off the \`current\` symlink.
+CURRENT_TARGET="$(readlink "$SERVICE_HOME/current" 2>/dev/null || true)"
+INSTALLED_VERSION="\${CURRENT_TARGET##*/}"
+# Captured before the match so an early-exiting grep cannot cut curl short
+# under pipefail.
+HEALTH="$(curl -fsS -m 2 "$URL/api/health" 2>/dev/null || true)"
+
+if [ "$INSTALLED_VERSION" = "$VERSION" ]; then
+  if printf '%s' "$HEALTH" | grep -qF \\"version\\":\\"$VERSION\\"; then
+    echo "[oneDesign] 本地服务已安装并且正在运行：v\${VERSION}，无需重复安装。"
+    echo "[oneDesign] 访问地址：\${URL}"
+    open_app
+    exit 0
+  fi
+  echo "[oneDesign] 本地服务已安装 v\${VERSION}，但当前没有在运行，正在重新启动 …"
+  if [ -x "$SERVICE_HOME/current/node/bin/node" ] && [ -f "$SERVICE_HOME/current/service/install.mjs" ] \\
+    && OD_SERVICE_HOME="$SERVICE_HOME" OD_PORT="$PORT" "$SERVICE_HOME/current/node/bin/node" "$SERVICE_HOME/current/service/install.mjs" install --version "$VERSION"; then
+    exit 0
+  fi
+  echo "[oneDesign] 本地安装似乎不完整，改为重新下载安装 …"
+elif [ -n "$INSTALLED_VERSION" ]; then
+  echo "[oneDesign] 检测到已安装 v\${INSTALLED_VERSION}，准备升级到 v\${VERSION}（项目与钉钉登录会保留）…"
+else
+  echo "[oneDesign] 未检测到本地服务，开始安装 v\${VERSION} …"
+fi
 
 TMP_DIR="$(mktemp -d /tmp/onedesign-bootstrap.XXXXXX)"
 cleanup() { rm -rf "$TMP_DIR"; }
 trap cleanup EXIT
 
-echo "[oneDesign] 下载本地服务 v$VERSION …"
+echo "[oneDesign] 下载安装包 …"
 curl --http1.1 -fL --retry 3 --connect-timeout 20 -o "$TMP_DIR/service.tar.gz" "$TARBALL_URL"
 
 ACTUAL_SHA256="$(/usr/bin/shasum -a 256 "$TMP_DIR/service.tar.gz" | awk '{print $1}')"
