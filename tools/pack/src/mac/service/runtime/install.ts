@@ -11,6 +11,7 @@ import {
   renderLoginForwarderScript,
   LOGIN_FORWARDER_BUNDLE_NAME,
 } from '../scripts.js';
+import { reregisterLaunchAgent } from './launchd.js';
 
 /**
  * On-device installer/uninstaller for the browser-service bundle.
@@ -58,12 +59,12 @@ function stringFlag(flags: ParsedFlags, key: string, fallback: string): string {
   return typeof value === 'string' && value.trim().length > 0 ? value : fallback;
 }
 
-function runQuiet(command: string, args: string[]): { ok: boolean; stdout: string; stderr: string } {
-  const result = spawnSync(command, args, { encoding: 'utf8' });
+function runQuiet(command: string, args: string[], timeoutMs?: number): { ok: boolean; stdout: string; stderr: string } {
+  const result = spawnSync(command, args, { encoding: 'utf8', ...(timeoutMs != null ? { timeout: timeoutMs } : {}) });
   return {
     ok: result.status === 0,
     stdout: result.stdout ?? '',
-    stderr: result.stderr ?? '',
+    stderr: result.error?.message ?? result.stderr ?? '',
   };
 }
 
@@ -141,7 +142,11 @@ function assertSafeServiceHomeForRemoval(serviceHome: string): void {
 }
 
 function launchAgentTarget(label: string): string {
-  return `gui/${process.getuid?.() ?? 501}/${label}`;
+  return `${launchdDomain()}/${label}`;
+}
+
+function launchdDomain(): string {
+  return `gui/${process.getuid?.() ?? 501}`;
 }
 
 async function writeLaunchdPlistFileAsync(input: {
@@ -304,11 +309,24 @@ Options:
         port,
         ...(metadataUrl ? { metadataUrl } : {}),
       });
-      runQuiet('launchctl', ['bootout', launchAgentTarget(label)]);
-      const boot = runQuiet('launchctl', ['bootstrap', `gui/${process.getuid?.() ?? 501}`, plistPath]);
-      if (!boot.ok) {
-        // Fallback for legacy launchctl semantics.
-        runQuiet('launchctl', ['load', '-w', plistPath]);
+      /*
+       * This replaces the loaded instance, and on an upgrade that instance is
+       * the running service. `bootout` returns before it has finished shutting
+       * down, and a `bootstrap` issued in that window is refused, so the
+       * handoff has to wait for launchd to let go first. Issuing the two back
+       * to back took the service down on upgrade and left nothing registered
+       * to bring it back (2026-12-29).
+       */
+      const registered = await reregisterLaunchAgent({
+        target: launchAgentTarget(label),
+        domain: launchdDomain(),
+        plistPath,
+        run: runQuiet,
+      });
+      if (!registered.ok) {
+        process.stderr.write(`[oneDesign] 本地服务未启动：无法在 launchd 注册（launchctl：${registered.detail}）。\n`);
+        process.stderr.write(`[oneDesign] 可手动执行：launchctl bootstrap ${launchdDomain()} ${plistPath}\n`);
+        return 1;
       }
       process.stdout.write(`[oneDesign] 等待本地服务就绪 (${url}) …\n`);
       const ok = await waitForHealth(url, version, 90_000);
