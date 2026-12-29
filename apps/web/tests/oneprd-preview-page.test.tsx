@@ -5,6 +5,8 @@ import { oneprdPreviewUrl, previewSlug } from '../src/oneprd/preview-url';
 import { LiveCanvas } from '../src/oneprd/LiveCanvas';
 import { DocumentBook } from '../src/oneprd/DocumentBook';
 import { I18nProvider } from '../src/i18n';
+import { controlPinsFromHtml } from '../src/oneprd/LinkedDoc';
+import { pinBubblePlacement } from '../src/oneprd/PrototypePane';
 import {
   ProjectPreviewPage,
   previewPageSlug,
@@ -670,8 +672,9 @@ it('预览页把页面功能说明里的控件序号画到原型上', async () =
     if (url.includes('oneprd-doc2.json')) return Response.json({
       articles: [
         '<h1>第一页</h1><table><tbody>'
-          + '<tr><td><p><button data-page="first.html" data-anchor="@#title" data-number="2" type="button" contenteditable="false">页面标题</button></p></td></tr>'
-          + '<tr><td><p><button data-page="first.html" data-anchor="@#submit" data-number="1" type="button" contenteditable="false">提交按钮</button></p></td></tr>'
+          + '<tr><th><p>页面目标</p></th><th><p>交互说明</p></th><th><p>业务规则</p></th><th><p>异常处理</p></th></tr>'
+          + '<tr><td><p><button data-page="first.html" data-anchor="@#title" data-number="2" type="button" contenteditable="false">页面标题</button></p></td><td><p>标题静态展示</p></td><td><p></p></td><td><p>标题缺失时显示默认文案</p></td></tr>'
+          + '<tr><td><p><button data-page="first.html" data-anchor="@#submit" data-number="1" type="button" contenteditable="false">提交按钮</button></p></td><td><p>点按钮后弹出确认框</p><p>确认后才提交</p></td><td><p>每天最多提交 5 次</p></td><td><p></p></td></tr>'
           + '<tr><td><p><button data-page="preview/second.html" data-anchor="@#other" data-number="3" type="button" contenteditable="false">别的页面</button></p></td></tr>'
           + '</tbody></table>',
       ],
@@ -702,9 +705,24 @@ it('预览页把页面功能说明里的控件序号画到原型上', async () =
     // 只画本页的控件，角标用的是文档里的序号（不是出现顺序）。
     expect(within(pins).getAllByRole('button').map(node => node.textContent)).toEqual(['1', '2']);
     expect(within(pins).queryByRole('button', { name: '序号 3' })).toBeNull();
-    // 点角标回到文档里对应的控件。
+    // 点记号：在记号旁弹出这一行的说明——先是交互说明，再是其它有内容的列，空列不显示。
     fireEvent.click(within(pins).getByRole('button', { name: '序号 1' }));
+    const bubble = screen.getByRole('dialog', { name: '序号 1 提交按钮' });
+    const shown = bubble.textContent ?? '';
+    expect(bubble.querySelector('h4')?.textContent).toBe('交互说明');
+    expect(shown.indexOf('确认后才提交')).toBeGreaterThan(shown.indexOf('点按钮后弹出确认框'));
+    expect(shown).toContain('每天最多提交 5 次');
+    expect(shown).not.toContain('标题静态展示');
+    expect(shown).not.toContain('标题缺失时显示默认文案');
+    // Esc 关闭。
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // 气泡里的按钮才去文档里定位控件；说明栏开着时直接滚过去并高亮。
+    fireEvent.click(within(pins).getByRole('button', { name: '序号 1' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '查看完整说明' }));
     expect(scrolled.at(-1)).toBe(screen.getByRole('button', { name: '提交按钮' }));
+    expect(screen.getByRole('button', { name: '提交按钮' }).classList.contains('oneprd-pin-flash')).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
   } finally {
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth;
@@ -800,4 +818,69 @@ it('右侧说明可以收起让原型占满，再从底部开关恢复', async (
   expect(framedPrototype('first.html')).toBeTruthy();
   fireEvent.click(within(screen.getByRole('group', { name: '预览显示范围' })).getByRole('button', { name: '原型 + 说明' }));
   expect(document.querySelector('main.pv-main')).toBeTruthy();
+});
+
+it('说明栏收起时，点记号只弹气泡；点「查看完整说明」才展开说明栏并定位到那一行', async () => {
+  window.history.replaceState({}, '', '/?projectId=make&p=annotation-demo&page=first.html');
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('/oneprd/pages')) return Response.json(payload);
+    if (url.includes('oneprd-doc2.json')) return Response.json({
+      articles: ['<h1>第一页</h1><table><tbody><tr><th>页面目标</th><th>交互说明</th></tr>'
+        + '<tr><td><p><button data-page="first.html" data-anchor="@#submit" data-number="1" type="button" contenteditable="false">提交按钮</button></p></td><td><p>点按钮后弹出确认框</p></td></tr></tbody></table>'],
+      articlePages: ['first.html'],
+    });
+    if (url.includes('oneprd-project.json')) return new Response(null, { status: 404 });
+    return new Response('<button data-aiprd="submit">申请</button>');
+  }));
+  const scrolled: Element[] = [];
+  const viewport = { configurable: true, get: () => 800 };
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', viewport);
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', viewport);
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: function (this: Element) { scrolled.push(this); } });
+  try {
+    render(<ProjectPreviewPage />);
+    await screen.findByRole('button', { name: '提交按钮' });
+    await waitFor(() => framedPrototype('first.html'));
+    const frame = framedPrototype('first.html');
+    fireEvent(window, new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: { type: 'oneprd:rects', rects: [{ anchor: '@#submit', label: '提交', x: 40, y: 60, width: 80, height: 24, count: 1, visible: true }] },
+    }));
+    const pins = await screen.findByTestId('oneprd-doc-pins');
+    await waitFor(() => expect(within(pins).getByRole('button', { name: '序号 1' })).toBeTruthy());
+    fireEvent.click(within(screen.getByRole('group', { name: '预览显示范围' })).getByRole('button', { name: '仅原型' }));
+    await waitFor(() => expect(document.querySelector('main.pv-main')).toBeNull());
+    // 说明栏收着的时候，说明栏里的控件不在页面上，气泡照样能读。
+    fireEvent.click(within(pins).getByRole('button', { name: '序号 1' }));
+    expect(screen.getByRole('dialog', { name: '序号 1 提交按钮' }).textContent).toContain('点按钮后弹出确认框');
+    expect(document.querySelector('main.pv-main')).toBeNull();
+    expect(scrolled).toHaveLength(0);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '查看完整说明' }));
+    expect(await screen.findByRole('button', { name: '提交按钮' })).toBeTruthy();
+    expect(scrolled.at(-1)).toBe(screen.getByRole('button', { name: '提交按钮' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  } finally {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth;
+    delete (HTMLElement.prototype as { clientHeight?: unknown }).clientHeight;
+  }
+});
+
+it('controlPinsFromHtml 读出控件所在行的其它列，空列不读，多段文字分行', () => {
+  const pins = controlPinsFromHtml(
+    '<table><tr><th>页面目标</th><th>交互说明</th><th>业务规则</th></tr>'
+      + '<tr><td><button data-page="a.html" data-anchor="@#x" data-number="1">甲</button></td><td><p>点一下</p><p>再点一下</p></td><td></td></tr></table>',
+    'a.html',
+  );
+  expect(pins).toEqual([{ number: 1, anchor: '@#x', label: '甲', cells: [{ title: '交互说明', text: '点一下\n再点一下' }] }]);
+});
+
+it('气泡放在记号旁边有地方的那一侧，不会被原型栏的上沿截掉', () => {
+  expect(pinBubblePlacement({ right: 100, middle: 300, width: 800, height: 900 })).toMatchObject({ side: 'right', left: 112, width: 320, top: 284, tail: 14 });
+  // 右边放不下：改放左边。
+  expect(pinBubblePlacement({ right: 780, middle: 300, width: 800, height: 900 })).toMatchObject({ side: 'left', left: 426, width: 320 });
+  // 右边地方不多：气泡收窄，但仍然在记号右侧。
+  expect(pinBubblePlacement({ right: 100, middle: 300, width: 300, height: 900 })).toMatchObject({ side: 'right', left: 112, width: 182 });
+  // 记号贴着上沿：气泡不超出原型栏。
+  expect(pinBubblePlacement({ right: 100, middle: 20, width: 800, height: 900 })).toMatchObject({ top: 8, tail: 14 });
 });

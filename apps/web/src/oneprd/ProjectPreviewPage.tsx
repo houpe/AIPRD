@@ -49,10 +49,26 @@ const RULE_STATUS: Record<RuleStatus, string> = {
   question: '待确认',
 };
 
-// A page without requirement rules must hand the prototype the same empty list
-// every render: a fresh `[]` would re-arm the element probe each time the
-// prototype reports element positions and never settle.
+// A page without requirement rules must pass one stable empty rule list every
+// render: a fresh `[]` would re-arm the element probe each time the prototype
+// reports element positions and never settle.
 const NO_RULES: ProjectPrd['rules'] = [];
+
+/**
+ * Brings a control's chip in the page notes into view and flashes it. Returns
+ * false when the notes do not hold that chip, which is the case while the notes
+ * pane is still closed or has not rendered yet.
+ */
+function focusControlChip(anchor: string, page: string): boolean {
+  const chip = Array.from(document.querySelectorAll<HTMLElement>('.pv-main button[data-page][data-anchor]'))
+    .find(node => node.dataset.page === page && node.dataset.anchor === anchor);
+  if (!chip) return false;
+  chip.classList.remove('oneprd-pin-flash');
+  void chip.offsetWidth;
+  chip.classList.add('oneprd-pin-flash');
+  chip.scrollIntoView?.({ block: 'center' });
+  return true;
+}
 
 export function previewPageSlug(path: string): string {
   return (
@@ -470,11 +486,21 @@ export function ProjectPreviewPage() {
     [pageArticle, selected],
   );
   const docPinAnchors = useMemo(() => docPins.map(pin => pin.anchor), [docPins]);
-  const scrollToControl = (anchor: string) => {
-    const chip = Array.from(document.querySelectorAll<HTMLElement>('.pv-main button[data-page][data-anchor]'))
-      .find(node => node.dataset.page === selectedPath && node.dataset.anchor === anchor);
-    chip?.scrollIntoView?.({ block: 'center' });
+  // A pin's 查看完整说明 is the one thing that opens the notes pane: until then
+  // the reader stays on the prototype. When the pane is hidden its chips are not
+  // in the document yet, so the jump waits for it to render.
+  const [pendingControl, setPendingControl] = useState<string | null>(null);
+  const revealControl = (anchor: string) => {
+    if (pageSplit === 'prototype') {
+      setPendingControl(anchor);
+      setPageSplit('both');
+      return;
+    }
+    if (focusControlChip(anchor, selectedPath ?? '')) setPendingControl(null);
   };
+  useEffect(() => {
+    if (pendingControl && focusControlChip(pendingControl, selectedPath ?? '')) setPendingControl(null);
+  });
 
   const flowPaths = useMemo(() => new Set(payload?.pages.filter(page =>
     !isSketchPage(page) && (page.prd?.nodes.length || page.prd?.edges.length || /(?:vertex|edge)="1"/.test(page.prd?.drawio ?? '')),
@@ -661,7 +687,7 @@ export function ProjectPreviewPage() {
       {flow && <FlowPreview key={selectedPath} prd={flow} title={docTitle} />}
       {design && selected && <DesignEditor key={selected.path} scope={scope} path={selected.path} />}
       {splitReady && !hidePrototype && <PrototypePane key={selected.path} projectId={projectId} query={workspaceQuery()} target={target}
-        rules={prd?.rules ?? NO_RULES} pins={docPinAnchors} docBadges={docPins} onPinSelect={scrollToControl} onRects={setRects} selected={focus?.id ?? null} onSelect={id => {
+        rules={prd?.rules ?? NO_RULES} pins={docPinAnchors} docBadges={docPins} onPinSelect={revealControl} onRects={setRects} selected={focus?.id ?? null} onSelect={id => {
           if (!id) return;
           setFocus({ id });
           document.getElementById('pv-rule-' + id)?.scrollIntoView?.({ block: 'nearest' });

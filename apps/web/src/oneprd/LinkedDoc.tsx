@@ -247,7 +247,15 @@ export function normalizeControlNumbers(editor: Editor): void {
   editor.view.dispatch(tr);
 }
 
-export type ControlPin = { number: number; anchor: string; label: string };
+export type ControlPinCell = { title: string; text: string };
+
+export type ControlPin = {
+  number: number;
+  anchor: string;
+  label: string;
+  /** What the control's row says in its other columns, in table order. Only read from a saved article. */
+  cells?: ControlPinCell[];
+};
 
 /** One control chip is worth a pin only when it names this page, an element and a positive number. */
 function controlPin(page: string, dataPage: unknown, anchor: unknown, number: unknown, label: unknown): ControlPin | null {
@@ -270,10 +278,37 @@ export function controlPins(editor: Editor, page: string): ControlPin[] {
   return pins.sort(byNumber);
 }
 
+/** A table cell's text, one line per block, so a list stays a list. */
+function cellLines(cell: Element): string {
+  const blocks = Array.from(cell.querySelectorAll(':scope > p, :scope > ul > li, :scope > ol > li, :scope > div'));
+  return (blocks.length > 0 ? blocks : [cell])
+    .map((block) => (block.textContent ?? '').replace(/\s+/gu, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** The control's row beyond the 页面目标 cell, each column named after the table's header row. */
+function controlCells(button: Element): ControlPinCell[] {
+  const row = button.closest('tr');
+  if (!row) return [];
+  const header = button.closest('table')?.querySelector('tr');
+  const cells: ControlPinCell[] = [];
+  Array.from(row.children).forEach((cell, index) => {
+    if (cell.querySelector('button[data-page][data-anchor]')) return;
+    const text = cellLines(cell);
+    if (!text) return;
+    const title = (header?.children[index]?.textContent ?? '').trim() || templateSections[index] || `第 ${index + 1} 列`;
+    cells.push({ title, text });
+  });
+  return cells;
+}
+
 /**
  * The pins of a saved article. PRD 预览 (and the shared page built from it)
  * shows the page's 功能说明 as read-only HTML with no editor around, and must
- * still number the same prototype elements the document view numbers.
+ * still number the same prototype elements the document view numbers. Each pin
+ * carries its row's other columns, so a reader can read what a numbered element
+ * does without leaving the prototype.
  */
 export function controlPinsFromHtml(html: string, page: string): ControlPin[] {
   const pins: ControlPin[] = [];
@@ -286,7 +321,7 @@ export function controlPinsFromHtml(html: string, page: string): ControlPin[] {
       node.getAttribute('data-number'),
       node.textContent,
     );
-    if (pin) pins.push(pin);
+    if (pin) pins.push({ ...pin, cells: controlCells(node) });
   });
   return pins.sort(byNumber);
 }

@@ -331,3 +331,155 @@
     width: var(--oneprd-dock, min(260px, 62%));
   }
 }
+
+/* 文档要素的说明气泡：贴着记号弹出，半透明毛玻璃，透得出下面的原型。 */
+.prototypeHost {
+  position: relative;
+}
+
+.pinBubble {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg-panel) 78%, transparent);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.22), 0 1px 2px rgb(0 0 0 / 0.1);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pinBubble {
+    animation: pinBubbleIn 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+
+@keyframes pinBubbleIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 小尖角指向记号那一侧。尖角比气泡本体略实一点，压住气泡的边框，接口处不留缝。 */
+.pinBubbleTail {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 0 solid color-mix(in srgb, var(--border) 90%, transparent);
+  background: color-mix(in srgb, var(--bg-panel) 96%, transparent);
+  transform: rotate(45deg);
+}
+
+/* 旋转 45° 后，左边的角由原来的左边和下边组成，右边的角由原来的上边和右边组成。 */
+.pinBubbleTailLeft {
+  left: -7px;
+  border-left-width: 1px;
+  border-bottom-width: 1px;
+}
+
+.pinBubbleTailRight {
+  right: -7px;
+  border-top-width: 1px;
+  border-right-width: 1px;
+}
+
+.pinBubbleHead {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.pinBubbleHead strong {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pinBubbleNumber {
+  position: static;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+}
+
+.pinBubbleClose {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color 200ms cubic-bezier(0.23, 1, 0.32, 1), color 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.pinBubbleClose:hover {
+  background: var(--bg-subtle);
+  color: var(--text-strong);
+}
+
+.pinBubbleClose:focus-visible,
+.pinBubbleFoot .oneprd-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pinBubbleBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 10px 12px;
+  overflow: auto;
+}
+
+.pinBubbleCell h4 {
+  margin: 0 0 2px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.pinBubbleCell p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pinBubbleEmpty {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.pinBubbleFoot {
+  flex: 0 0 auto;
+  padding: 8px 12px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.pinBubbleFoot .oneprd-link {
+  font-size: 12.5px;
+}

@@ -4,8 +4,10 @@ import { appendResourceQuery } from '../collab/workspace-identity';
 import { useProjectCollabContext } from '../collab/collab-context';
 import { useI18n } from '../i18n';
 import { fetchProjectFileText, fetchProjectPreviewBaseHref, projectRawUrl } from '../providers/registry';
+import { Icon } from '../components/Icon';
 import { buildSrcdoc } from '../runtime/srcdoc';
 import type { EditTarget } from './QuickNote';
+import type { ControlPinCell } from './LinkedDoc';
 import { setOneprdPicking, focusOneprd, probeOneprd, readOneprdMessage, type OneprdRect } from './bridge';
 import { oneprdEditorText } from './editor-i18n';
 import { badgeLayout } from './editor-model';
@@ -15,6 +17,30 @@ import { useDesignRevision } from './design-preview';
 import { isSharePreview } from './share-mode';
 
 export type Target = { path: string; anchor: string; label: string };
+
+const PIN_BUBBLE_WIDTH = 320;
+const PIN_BUBBLE_MIN = 180;
+export type PinBubbleBox = { right: number; middle: number; width: number; height: number };
+
+/**
+ * Where a control's bubble goes: beside its pin, on whichever side of the
+ * prototype pane has room for it, with its tail level with the pin. All values
+ * are relative to the pane, so the bubble is laid out the same whether or not
+ * the prototype is scaled inside a device frame.
+ */
+export function pinBubblePlacement(box: PinBubbleBox) {
+  const roomRight = box.width - box.right - 18;
+  const side = roomRight >= PIN_BUBBLE_MIN ? 'right' : 'left';
+  const width = Math.max(120, Math.min(PIN_BUBBLE_WIDTH, side === 'right' ? roomRight : box.right - 22 - 18));
+  const top = Math.max(8, Math.min(box.middle - 16, box.height - 200));
+  return {
+    side,
+    left: side === 'right' ? box.right + 12 : box.right - 22 - 12 - width,
+    top,
+    tail: Math.max(14, box.middle - top - 6),
+    width,
+  };
+}
 
 function linkedStylesheets(html: string, pagePath: string): string[] {
   const folder = pagePath.slice(0, pagePath.lastIndexOf('/') + 1);
@@ -76,8 +102,8 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
   pins?: string[];
   device?: 'mobile' | 'desktop';
   onDeviceDetect?: (device: 'mobile' | 'desktop') => void;
-  /** 文档里插入的要素编号：在原型上画同号角标。 */
-  docBadges?: Array<{ number: number; anchor: string }>;
+  /** 文档里插入的要素编号：在原型上画同号角标；点角标读这一行的说明。 */
+  docBadges?: Array<{ number: number; anchor: string; label?: string; cells?: ControlPinCell[] }>;
   onPinSelect?: (anchor: string) => void;
 }) {
   const { workspaceContext } = useProjectCollabContext();
@@ -95,6 +121,32 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
   const report = useRef(onRects);
   const detect = useRef(onDeviceDetect);
   const editable = !!onEdit;
+  const host = useRef<HTMLElement>(null);
+  // The open bubble is placed against the prototype pane, not inside the
+  // prototype's device frame: that frame is scaled and clips its corners,
+  // and the bubble has to be read at full size.
+  const [pinBubble, setPinBubble] = useState<PinBubbleBox & { anchor: string } | null>(null);
+  const closePinBubble = () => setPinBubble(null);
+  useEffect(() => { setPinBubble(null); }, [source, target.path]);
+  useEffect(() => {
+    if (!pinBubble) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setPinBubble(null); };
+    // The bubble is placed once, against where the pin was: a resized pane moves the pin.
+    const onResize = () => setPinBubble(null);
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (target?.closest?.('[data-oneprd-pin], [data-oneprd-pin-bubble]')) return;
+      setPinBubble(null);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [pinBubble]);
   useEffect(() => {
     edit.current = onEdit;
     report.current = onRects;
@@ -195,7 +247,21 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
     missing={[]} selected={selected ?? null} onSelect={onSelect} onRebind={() => {}} />;
   const pinEntries = (docBadges ?? []).map((pin, index) => ({
     id: 'doc:' + pin.number + ':' + index, number: pin.number, anchor: pin.anchor,
+    label: pin.label ?? '', cells: pin.cells ?? [],
   }));
+  const openPin = (entry: { anchor: string }, node: HTMLElement) => {
+    if (pinBubble?.anchor === entry.anchor) { setPinBubble(null); return; }
+    const bounds = host.current?.getBoundingClientRect();
+    if (!bounds) return;
+    const pin = node.getBoundingClientRect();
+    setPinBubble({
+      anchor: entry.anchor,
+      right: pin.right - bounds.left,
+      middle: pin.top + pin.height / 2 - bounds.top,
+      width: bounds.width,
+      height: bounds.height,
+    });
+  };
   const pinOverlay = pinEntries.length > 0 && (
     <div className={styles.overlay} data-testid="oneprd-doc-pins">
       {badgeLayout(pinEntries, rects, overlaySize).map((badge) => {
@@ -205,14 +271,43 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
         return <button key={badge.ruleId} type="button" data-oneprd-pin={badge.ruleId}
           className={on ? `${styles.badge} ${styles.docBadge} ${styles.badgeOn}` : `${styles.badge} ${styles.docBadge}`}
           style={{ left: badge.x, top: badge.y }} aria-label={'序号 ' + badge.number}
-          onClick={() => onPinSelect?.(entry.anchor)}>{badge.number}</button>;
+          aria-expanded={pinBubble?.anchor === entry.anchor}
+          onClick={(event) => openPin(entry, event.currentTarget)}>{badge.number}</button>;
       })}
     </div>
   );
-  return <section className="oneprd-prototype">
+  const bubblePin = pinBubble ? pinEntries.find(item => item.anchor === pinBubble.anchor) ?? null : null;
+  const bubble = pinBubble && bubblePin ? pinBubblePlacement(pinBubble) : null;
+  const pinBubbleCard = bubble && bubblePin && pinBubble ? (
+    <div className={styles.pinBubble} role="dialog" data-oneprd-pin-bubble
+      aria-label={'序号 ' + bubblePin.number + ' ' + (bubblePin.label || '未命名要素')}
+      style={{ left: bubble.left, top: bubble.top, width: bubble.width, maxHeight: Math.max(160, Math.min(440, pinBubble.height - 16)) }}>
+      <span aria-hidden="true" style={{ top: bubble.tail }}
+        className={bubble.side === 'right' ? `${styles.pinBubbleTail} ${styles.pinBubbleTailLeft}` : `${styles.pinBubbleTail} ${styles.pinBubbleTailRight}`} />
+      <header className={styles.pinBubbleHead}>
+        <span className={`${styles.badge} ${styles.docBadge} ${styles.pinBubbleNumber}`}>{bubblePin.number}</span>
+        <strong title={bubblePin.label}>{bubblePin.label || '未命名要素'}</strong>
+        <button type="button" className={styles.pinBubbleClose} aria-label="关闭" onClick={closePinBubble}><Icon name="close" size={14} /></button>
+      </header>
+      <div className={styles.pinBubbleBody}>
+        {bubblePin.cells.length > 0 ? bubblePin.cells.map((cell) => (
+          <section key={cell.title} className={styles.pinBubbleCell}>
+            <h4>{cell.title}</h4>
+            <p>{cell.text}</p>
+          </section>
+        )) : <p className={styles.pinBubbleEmpty}>文档里这一行还没有写说明。</p>}
+      </div>
+      <footer className={styles.pinBubbleFoot}>
+        <button type="button" className="oneprd-link"
+          onClick={() => { onPinSelect?.(bubblePin.anchor); closePinBubble(); }}>查看完整说明</button>
+      </footer>
+    </div>
+  ) : null;
+  return <section ref={host} className={'oneprd-prototype' + (pinBubble ? ' ' + styles.prototypeHost : '')}>
     {onClose && <header><strong title={path}>{target.label}</strong>
       <button type="button" className="oneprd-link" onClick={onClose}>{text.close}</button>
     </header>}
+    {pinBubbleCard}
     {source ? <div ref={stage} className="oneprd-prototype-stage">
       {device ? <div className={'oneprd-device-frame is-' + device} style={{
         width: deviceSize.width, height: deviceSize.height,

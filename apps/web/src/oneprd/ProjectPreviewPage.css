@@ -469,6 +469,18 @@
 .pv-shell--no-sidebar .pv-dock {
   left: 50%;
 }
+/* 从原型的记号跳到文档里对应控件时，控件闪一下，指得到底是哪一个。 */
+@keyframes pv-pin-flash {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--blue, #2f6feb) 70%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 16px transparent;
+  }
+}
+.oneprd-pin-flash {
+  animation: pv-pin-flash 1.4s cubic-bezier(0.23, 1, 0.32, 1) 1;
+}
 .pv-split-switch {
   display: flex;
   gap: 2px;
