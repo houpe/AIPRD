@@ -866,6 +866,59 @@ it('说明栏收起时，点记号只弹气泡；点「查看完整说明」才�
   }
 });
 
+it('气泡打开时点原型内部（iframe 空白处）也关闭；只认当前原型窗口的消息', async () => {
+  window.history.replaceState({}, '', '/?projectId=make&p=annotation-demo&page=first.html');
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('/oneprd/pages')) return Response.json(payload);
+    if (url.includes('oneprd-doc2.json')) return Response.json({
+      articles: ['<h1>第一页</h1><table><tbody><tr><th>页面目标</th><th>交互说明</th></tr>'
+        + '<tr><td><p><button data-page="first.html" data-anchor="@#submit" data-number="1" type="button" contenteditable="false">提交按钮</button></p></td><td><p>点按钮后弹出确认框</p></td></tr>'
+        + '<tr><td><p><button data-page="first.html" data-anchor="@#title" data-number="2" type="button" contenteditable="false">页面标题</button></p></td><td><p>标题静态展示</p></td></tr></tbody></table>'],
+      articlePages: ['first.html'],
+    });
+    if (url.includes('oneprd-project.json')) return new Response(null, { status: 404 });
+    return new Response('<button data-aiprd="submit">申请</button>');
+  }));
+  const viewport = { configurable: true, get: () => 800 };
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', viewport);
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', viewport);
+  try {
+    render(<ProjectPreviewPage />);
+    await screen.findByRole('button', { name: '提交按钮' });
+    await waitFor(() => framedPrototype('first.html'));
+    const frame = framedPrototype('first.html');
+    fireEvent(window, new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: { type: 'oneprd:rects', rects: [
+        { anchor: '@#submit', label: '提交', x: 40, y: 60, width: 80, height: 24, count: 1, visible: true },
+        { anchor: '@#title', label: '标题', x: 40, y: 10, width: 200, height: 30, count: 1, visible: true },
+      ] },
+    }));
+    const pins = await screen.findByTestId('oneprd-doc-pins');
+    await waitFor(() => expect(within(pins).getByRole('button', { name: '序号 1' })).toBeTruthy());
+    fireEvent.click(within(pins).getByRole('button', { name: '序号 1' }));
+    const bubble = screen.getByRole('dialog', { name: '序号 1 提交按钮' });
+    // 点气泡自己内部不关。
+    fireEvent.pointerDown(bubble);
+    expect(screen.getByRole('dialog', { name: '序号 1 提交按钮' })).toBeTruthy();
+    // 不是当前原型 iframe 发来的消息不关。
+    fireEvent(window, new MessageEvent('message', { source: window, data: { type: 'oneprd:pointerdown' } }));
+    expect(screen.getByRole('dialog', { name: '序号 1 提交按钮' })).toBeTruthy();
+    // 点原型内部（桥发来的消息）→ 关闭。
+    fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, data: { type: 'oneprd:pointerdown' } }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // 再打开一个，点另一个记号切换，点外层空白仍关闭。
+    fireEvent.click(within(pins).getByRole('button', { name: '序号 1' }));
+    fireEvent.click(within(pins).getByRole('button', { name: '序号 2' }));
+    expect(screen.getByRole('dialog', { name: '序号 2 页面标题' })).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  } finally {
+    delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth;
+    delete (HTMLElement.prototype as { clientHeight?: unknown }).clientHeight;
+  }
+});
+
 it('controlPinsFromHtml 读出控件所在行的其它列，空列不读，多段文字分行', () => {
   const pins = controlPinsFromHtml(
     '<table><tr><th>页面目标</th><th>交互说明</th><th>业务规则</th></tr>'

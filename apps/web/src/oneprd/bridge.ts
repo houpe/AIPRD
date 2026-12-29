@@ -9,6 +9,7 @@ import { EDIT_ICON_SELECTOR, MANUAL_EDIT_DISCOVERY_SELECTOR } from '../edit-mode
 //   oneprd:pick   { on, anchors }    父 → 子：进入/退出点选
 //   oneprd:picked { anchor }         子 → 父：点到的 data-aiprd（没有就给空串）
 //   oneprd:focus  { anchor }         父 → 子：滚动到该锚点
+//   oneprd:pointerdown {}            子 → 父：原型内按下鼠标（只上报不拦截，供父侧浮层判断点在外面）
 // 位移只按视口坐标上报；子文档自己监听滚动/缩放/DOM 变化后重报，父侧不猜。
 export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(function () {
   if (window.__oneprdBridge) return;
@@ -317,6 +318,12 @@ export const ONEPRD_BRIDGE_SCRIPT = '<script data-oneprd-bridge>' + String.raw`(
     parent.postMessage({ type: 'oneprd:picked', anchor: anchor }, '*');
   }, true);
 
+  // 父窗口的记号气泡挂在 iframe 外面，点原型空白处的 pointerdown 不会冒泡到父文档。
+  // capture 阶段只上报，不 preventDefault 也不 stopPropagation，原型自己的交互照旧。
+  document.addEventListener('pointerdown', function () {
+    parent.postMessage({ type: 'oneprd:pointerdown' }, '*');
+  }, true);
+
   // 只在点选态吃掉 Escape 回传取消；其余情况不拦，原型自己的 Esc 照样生效。
   document.addEventListener('keydown', function (event) {
     if (!picking || event.key !== 'Escape') return;
@@ -392,7 +399,9 @@ export type OneprdBridgeMessage =
   /** 点选态下按 Esc：父侧退出点选。 */
   | { type: 'cancel' }
   /** 文档（重新）加载完成：父侧重发 probe/pick，消除首帧竞态。 */
-  | { type: 'ready' };
+  | { type: 'ready' }
+  /** 原型内按下鼠标：父侧用来关闭挂在原型外的浮层（如记号气泡）。 */
+  | { type: 'pointerdown' };
 
 function toRect(raw: unknown): OneprdRect | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -422,6 +431,7 @@ export function readOneprdMessage(raw: unknown): OneprdBridgeMessage | null {
   const row = raw as Record<string, unknown>;
   if (row.type === 'oneprd:cancel') return { type: 'cancel' };
   if (row.type === 'oneprd:ready') return { type: 'ready' };
+  if (row.type === 'oneprd:pointerdown') return { type: 'pointerdown' };
   if (row.type === 'oneprd:edit') {
     if (typeof row.anchor !== 'string' || !row.anchor.startsWith('@') || row.anchor.length > 4096 ||
         typeof row.html !== 'string' || !row.html || row.html.length > 12000) return null;

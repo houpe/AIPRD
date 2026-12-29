@@ -58,9 +58,10 @@ describe('readOneprdMessage 解析', () => {
     expect(rects?.type).toBe('rects');
   });
 
-  it('解析 cancel 与 ready', () => {
+  it('解析 cancel、ready 与原型内按下鼠标', () => {
     expect(readOneprdMessage({ type: 'oneprd:cancel' })).toEqual({ type: 'cancel' });
     expect(readOneprdMessage({ type: 'oneprd:ready' })).toEqual({ type: 'ready' });
+    expect(readOneprdMessage({ type: 'oneprd:pointerdown' })).toEqual({ type: 'pointerdown' });
   });
 
   it('丢弃不认识的消息', () => {
@@ -70,6 +71,22 @@ describe('readOneprdMessage 解析', () => {
 });
 
 describe('iframe 内桥行为', () => {
+  it('原型里按下鼠标上报给父窗口，但不拦截也不取消原型自己的点击', () => {
+    const { win, doc, posted } = boot('<div id="blank">空白</div><button id="btn">按钮</button>');
+    const seenByPrototype: string[] = [];
+    doc.getElementById('blank')!.addEventListener('pointerdown', () => seenByPrototype.push('blank'));
+    doc.getElementById('btn')!.addEventListener('pointerdown', () => seenByPrototype.push('btn'));
+    for (const selector of ['#blank', '#btn']) {
+      const event = new win.MouseEvent('pointerdown', { bubbles: true, cancelable: true });
+      doc.querySelector(selector)!.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    const reported = posted.filter((m) => m.type === 'oneprd:pointerdown');
+    expect(reported).toHaveLength(2);
+    expect(readOneprdMessage(reported[0])).toEqual({ type: 'pointerdown' });
+    expect(seenByPrototype).toEqual(['blank', 'btn']);
+  });
+
   it('只触发当前元素声明过的状态', () => {
     const { win, doc, posted } = boot('<button data-aiprd="submit" data-aiprd-states="成功 | 失败">提交</button>');
     const events: string[] = [];

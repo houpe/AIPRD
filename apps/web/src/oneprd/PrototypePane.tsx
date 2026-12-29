@@ -138,12 +138,20 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
       if (target?.closest?.('[data-oneprd-pin], [data-oneprd-pin-bubble]')) return;
       setPinBubble(null);
     };
+    // 原型在 sandbox iframe 里，点它空白处的事件到不了外层 document；桥在 iframe
+    // 里把 pointerdown 转报上来。只认当前原型窗口发来的，避免别的窗口消息误关。
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frame.current?.contentWindow) return;
+      if (readOneprdMessage(event.data)?.type === 'pointerdown') setPinBubble(null);
+    };
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('message', onMessage);
     window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('message', onMessage);
       window.removeEventListener('resize', onResize);
     };
   }, [pinBubble]);

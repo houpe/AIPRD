@@ -426,7 +426,7 @@ export function OneprdEditor({
         setPickTarget(null);
         return;
       }
-      if (!editing) handlePicked(incoming.anchor);
+      if (incoming.type === 'picked' && !editing) handlePicked(incoming.anchor);
     };
     window.addEventListener('message', listener);
     return () => window.removeEventListener('message', listener);
