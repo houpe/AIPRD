@@ -456,6 +456,11 @@
 .pv-shell--split.pv-shell--desktop > .pv-main.pv-main--project {
   flex: 0 1 clamp(320px, 34vw, 560px);
 }
+/* 页面功能说明是六列表格。说明栏窄的时候让它保持能读的最小宽度、在表格里横向滚动，
+   不把每个字挤成一行。编辑器给表格写的内联最小宽度只有 300px，要盖过去。 */
+.pv-main .linked-editor table {
+  min-width: 460px !important;
+}
 /* 底部停靠条：原型尺寸 + 显示范围两个胶囊，居中在侧栏右侧的内容区上。 */
 .pv-dock {
   position: fixed;
