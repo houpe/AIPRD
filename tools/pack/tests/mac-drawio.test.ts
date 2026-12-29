@@ -4,7 +4,7 @@ import path, { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { assertOfflineDrawioPresent, findOfflineDrawioEntry } from "@/mac/drawio";
+import { assertOfflineDrawioPresent, findOfflineDrawioEntry } from "@/mac/drawio.js";
 
 const created: string[] = [];
 
