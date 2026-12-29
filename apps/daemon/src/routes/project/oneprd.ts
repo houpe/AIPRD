@@ -11,6 +11,13 @@ import { archiveFilename, buildStudioArchive } from '../../studio/export.js';
 import { publishReviewHtml } from '../../studio/publish.js';
 import { previewDocument, type PreviewDocPage } from '../../studio/preview-document.js';
 import { viewerShareDocument } from '../../studio/preview-share.js';
+import {
+  forgetShareRecord,
+  forgetShareRecordsFor,
+  readShareRecord,
+  saveShareRecord,
+  sharePageHash,
+} from '../../studio/oneprd-share-record.js';
 import { readFile } from 'node:fs/promises';
 import {
   AxureShareError,
@@ -18,6 +25,7 @@ import {
   axureShareFetch,
   readAxureShareConfig,
   startAxureLogin,
+  type AxureShareConfig,
 } from '../../integrations/axureshare.js';
 import {
   DeliveryError,
@@ -464,6 +472,47 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
     }
   });
 
+  // The record says what a project last shared. Only the host knows whether
+  // that share still exists (it can be revoked from another machine) and
+  // whether its access code changed, so a link is never shown from the record
+  // alone.
+  const liveShare = async (cfg: AxureShareConfig, shortId: string): Promise<Record<string, unknown> | undefined> => {
+    const listed = await axureShareFetch(cfg, '/api/oneprd/shares') as { shares?: unknown };
+    const shares = Array.isArray(listed?.shares) ? listed.shares : [];
+    return shares.find((share) => !!share && typeof share === 'object'
+      && (share as { short_id?: unknown }).short_id === shortId) as Record<string, unknown> | undefined;
+  };
+  // The share is made or found by then; a record that cannot be written is not
+  // worth failing the request over.
+  const remember = async (write: () => Promise<void>): Promise<void> => {
+    try {
+      await write();
+    } catch (error) {
+      console.warn('[oneprd] share record not saved', error instanceof Error ? error.message : error);
+    }
+  };
+
+  app.get('/api/projects/:id/oneprd/share', async (req, res) => {
+    const projectId = String(req.params.id);
+    try {
+      const project = await projectFor(projectId);
+      if (!project) return ctx.sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
+      if (!await ctx.authorizeRead(req, res, projectId)) return;
+      const cfg = await shareConfig(res);
+      if (!cfg) return;
+      const record = await readShareRecord(ctx.dataDir, projectId);
+      if (!record) return res.json({ shared: null });
+      const live = await liveShare(cfg, record.shortId);
+      if (!live) {
+        await remember(() => forgetShareRecord(ctx.dataDir, projectId));
+        return res.json({ shared: null });
+      }
+      res.json({ shared: { ...live, hash: record.hash } });
+    } catch (error) {
+      shareFail(res, error);
+    }
+  });
+
   app.post('/api/projects/:id/oneprd/share', async (req, res) => {
     const projectId = String(req.params.id);
     try {
@@ -568,8 +617,26 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
       // 显式传 null/'' 表示移出项目目录
       if (req.body?.project_id === null || req.body?.project_id === '') form.set('project_id', '');
       else if (typeof req.body?.project_id === 'number') form.set('project_id', String(req.body.project_id));
+      const hash = sharePageHash(html);
+      // The page is the one the host already holds: nothing to upload.
+      if (req.body?.onlyIfChanged === true) {
+        const record = await readShareRecord(ctx.dataDir, projectId);
+        if (record?.hash === hash) {
+          const live = await liveShare(cfg, record.shortId);
+          if (live) {
+            await remember(() => saveShareRecord(ctx.dataDir, projectId, { ...record, share: live }));
+            return res.json({ ...live, hash, unchanged: true });
+          }
+          await remember(() => forgetShareRecord(ctx.dataDir, projectId));
+        }
+      }
       form.set('file', new Blob([html], { type: 'text/html; charset=utf-8' }), 'index.html');
-      res.json(await axureShareFetch(cfg, '/api/oneprd/share', { method: 'POST', body: form }));
+      const uploaded = await axureShareFetch(cfg, '/api/oneprd/share', { method: 'POST', body: form }) as Record<string, unknown>;
+      if (uploaded && typeof uploaded.short_id === 'string') {
+        const record = { shortId: uploaded.short_id, hash, updatedAt: new Date().toISOString(), share: uploaded };
+        await remember(() => saveShareRecord(ctx.dataDir, projectId, record));
+      }
+      res.json({ ...uploaded, hash });
     } catch (error) {
       shareFail(res, error);
     }
@@ -601,7 +668,10 @@ export function registerPrdRoutes(app: Express, ctx: PrdRoutesContext): void {
       const cfg = await shareConfig(res);
       if (!cfg) return;
       const shortId = encodeURIComponent(String(req.params.shortId));
-      res.json(await axureShareFetch(cfg, `/api/oneprd/shares/${shortId}`, { method: 'DELETE' }));
+      const removed = await axureShareFetch(cfg, `/api/oneprd/shares/${shortId}`, { method: 'DELETE' });
+      // No project may go on showing a link that was just revoked.
+      await remember(() => forgetShareRecordsFor(ctx.dataDir, new Set([String(req.params.shortId)])));
+      res.json(removed);
     } catch (error) {
       shareFail(res, error);
     }

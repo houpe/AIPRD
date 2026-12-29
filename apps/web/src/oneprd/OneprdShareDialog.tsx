@@ -20,6 +20,10 @@ export type SharePayload = {
   updated_at: string | null;
   created_at: string | null;
   created?: boolean;
+  /** sha256 of the page as last uploaded; the daemon adds it to every share answer. */
+  hash?: string;
+  /** The page was the one already on the share host, so nothing was uploaded. */
+  unchanged?: boolean;
 };
 
 type ProjectOption = { id: number; name: string };
@@ -197,18 +201,23 @@ export function OneprdShareDialog({ projectId, path, onClose }: {
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [dirId, setDirId] = useState(readRememberedDir);
   const [result, setResult] = useState<SharePayload | null>(null);
+  // What this project last shared. Until it is known the dialog cannot say
+  // whether it is about to create a share or update one.
+  const [shared, setShared] = useState<SharePayload | null | undefined>(undefined);
+  const [outcome, setOutcome] = useState<'created' | 'updated' | 'unchanged' | null>(null);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
   const shareText = (share: SharePayload) => `${share.url} 访问密码：${share.access_code}`;
 
   // projectDir: null = 不改动目录（老分享保持原目录），'' = 移出目录，其余 = 目标目录 id。
-  const upload = useCallback(async (projectDir: string | null): Promise<SharePayload | null> => {
+  const upload = useCallback(async (projectDir: string | null, onlyIfChanged = false): Promise<SharePayload | null> => {
     setError('');
     setCopied(false);
     try {
-      const body: { path: string; css: string; project_id?: number | null } = { path, css: collectPreviewCss() };
+      const body: { path: string; css: string; project_id?: number | null; onlyIfChanged?: boolean } = { path, css: collectPreviewCss() };
       if (projectDir !== null) body.project_id = projectDir === '' ? null : Number(projectDir);
+      if (onlyIfChanged) body.onlyIfChanged = true;
       const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/oneprd/share`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -218,6 +227,7 @@ export function OneprdShareDialog({ projectId, path, onClose }: {
       if (!response.ok) throw new Error(await readShareError(response));
       const data = await response.json() as SharePayload;
       setResult(data);
+      setOutcome(data.unchanged ? 'unchanged' : data.created ? 'created' : 'updated');
       // 目录以服务端返回为准：老分享可能已经在某个目录里，不能显示成「不放入」。
       const actualDir = data.project_id === null || data.project_id === undefined ? '' : String(data.project_id);
       setDirId(actualDir);
@@ -231,19 +241,28 @@ export function OneprdShareDialog({ projectId, path, onClose }: {
 
   const prepare = useCallback(async () => {
     setPhase('loading');
+    setOutcome(null);
     try {
       const cfg = await fetch('/api/oneprd/share/config').then((res) => res.json()) as { loggedIn?: boolean };
       if (!cfg.loggedIn) { setPhase('login'); return; }
-      const response = await fetch('/api/oneprd/share/projects');
-      if (response.status === 401) { setPhase('login'); return; }
-      if (!response.ok) throw new Error(await readShareError(response));
-      setProjects((await response.json() as { projects?: ProjectOption[] }).projects ?? []);
+      const [dirs, existing] = await Promise.all([
+        fetch('/api/oneprd/share/projects'),
+        fetch(`/api/projects/${encodeURIComponent(projectId)}/oneprd/share`).catch(() => null),
+      ]);
+      if (dirs.status === 401) { setPhase('login'); return; }
+      if (!dirs.ok) throw new Error(await readShareError(dirs));
+      setProjects((await dirs.json() as { projects?: ProjectOption[] }).projects ?? []);
+      // The daemon answers { shared: null } for a project that has nothing on
+      // the share host. Any other answer, or none at all, leaves the question
+      // open and the dialog falls back to making a share.
+      const known = existing?.ok ? (await existing.json().catch(() => null)) as { shared?: SharePayload | null } | null : null;
+      setShared(known?.shared ?? null);
       setPhase('ready');
     } catch (failure) {
       setError((failure as Error).message);
       setPhase('error');
     }
-  }, []);
+  }, [projectId]);
 
   useEffect(() => { void prepare(); }, [prepare]);
 
@@ -258,8 +277,21 @@ export function OneprdShareDialog({ projectId, path, onClose }: {
     if (first.created && remembered && projects.some((item) => String(item.id) === remembered)) {
       final = (await upload(remembered)) ?? first;
     }
+    setShared(final);
     setPhase('done');
     setCopied(await copyToClipboard(`${final.url} 访问密码：${final.access_code}`));
+  };
+
+  // The project already has a share. The daemon uploads only if the page
+  // differs from what the host holds, so this costs one small request when
+  // nothing has changed.
+  const update = async () => {
+    setPhase('uploading');
+    const latest = await upload(null, true);
+    if (!latest) return;
+    setShared(latest);
+    setPhase('done');
+    setCopied(await copyToClipboard(`${latest.url} 访问密码：${latest.access_code}`));
   };
 
   const changeDir = (next: string) => {
@@ -269,27 +301,39 @@ export function OneprdShareDialog({ projectId, path, onClose }: {
   };
 
   const done = phase === 'done' && result ? result : null;
+  const outcomeText = outcome === 'created' ? '已创建分享。'
+    : outcome === 'unchanged' ? '内容没有变化，分享已是最新，没有重新上传。'
+      : '已更新到最新版本，链接和密码不变。';
+  const sharedWhen = shared?.updated_at ? new Date(shared.updated_at).toLocaleString() : '';
   return (
     <Shell title="分享" onClose={onClose}>
-      <div style={{ marginTop: 22, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <h3 style={rowTitleStyle}>链接访问</h3>
-        <span aria-hidden style={{ width: 46, height: 26, borderRadius: 999, background: 'var(--accent, #0f766e)', position: 'relative', flex: '0 0 auto' }}>
-          <span style={{ position: 'absolute', top: 3, right: 3, width: 20, height: 20, borderRadius: '50%', background: '#fff' }} />
-        </span>
-      </div>
-      <p style={hintStyle}>接收者可查看整个项目的 PRD 预览和原型，不包含对话和代码。</p>
+      <p style={{ ...hintStyle, marginTop: 22 }}>接收者可查看整个项目的 PRD 预览和原型，不包含对话和代码。</p>
 
       {phase === 'login' ? <div style={{ marginTop: 16 }}><LoginPrompt onLoggedIn={() => void prepare()} /></div> : null}
       {phase === 'loading' || phase === 'uploading' ? (
         <button type="button" style={{ ...primaryStyle, cursor: 'default' }} disabled aria-busy="true">
           <Icon name="spinner" size={16} />
-          {phase === 'loading' ? '加载中…' : '上传中…'}
+          {phase === 'loading' ? '加载中…' : phase === 'uploading' && shared ? '检查是否有更新…' : '上传中…'}
         </button>
       ) : null}
-      {phase === 'ready' ? (
+      {phase === 'ready' && !shared ? (
         <button type="button" style={primaryStyle} onClick={() => void generate()}>
           <Icon name="upload" size={17} />生成并复制链接
         </button>
+      ) : null}
+      {phase === 'ready' && shared ? (
+        <>
+          <div style={linkBoxStyle} title={shared.url}>
+            <Icon name="link" size={16} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{shared.url}</span>
+          </div>
+          <button type="button" style={primaryStyle} onClick={() => void update()}>
+            <Icon name="upload" size={17} />更新分享
+          </button>
+          <p style={hintStyle} role="status">
+            这个项目已经分享过，链接和密码不变。{sharedWhen ? `上次更新：${sharedWhen}。` : ''}内容有改动才会重新上传。
+          </p>
+        </>
       ) : null}
       {phase === 'error' ? (
         <>
@@ -306,6 +350,7 @@ export function OneprdShareDialog({ projectId, path, onClose }: {
           <button type="button" style={primaryStyle} onClick={() => void copyToClipboard(shareText(done)).then(setCopied)}>
             <Icon name="link" size={16} />{copied ? '已复制链接和访问密码' : '复制链接'}
           </button>
+          <p style={hintStyle} role="status">{outcomeText}</p>
           <div style={settingRowStyle}>
             <div>
               <div style={rowTitleStyle}>访问密码</div>
@@ -316,7 +361,7 @@ export function OneprdShareDialog({ projectId, path, onClose }: {
           <div style={settingRowStyle}>
             <div>
               <div style={rowTitleStyle}>项目目录</div>
-              <p style={hintStyle}>{done.created ? '已创建分享。' : '已更新到最新版本，链接和密码不变。'}</p>
+              <p style={hintStyle}>分享在 AxureShare 里放在哪个目录下。</p>
             </div>
             <select style={selectStyle} value={dirId} aria-label="项目目录" onChange={(event) => changeDir(event.target.value)}>
               <option value="">不放入目录</option>
