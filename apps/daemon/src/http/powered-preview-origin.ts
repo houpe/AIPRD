@@ -35,6 +35,52 @@ function isProjectPreviewHost(hostname: string | undefined): boolean {
   return Boolean(hostname?.startsWith('od-') && hostname.endsWith('.localhost'));
 }
 
+const POWERED_PREVIEW_PATH_RE = /^\/projects\/[^/]+\/powered\//u;
+
+export interface AppShellOnReservedHostInput {
+  method: string;
+  /** Request URL: the path and its query. */
+  url: string;
+  headers: {
+    host?: unknown;
+    'sec-fetch-dest'?: unknown;
+  };
+  daemonPort: number | null | undefined;
+  /** Loopback hostname the app is served from. */
+  reportHost: string;
+}
+
+/**
+ * Where to send a person who opened the app itself on the loopback host that
+ * is reserved for preview iframes; null for every other request.
+ *
+ * The reserved host serves the app's pages like any other, and then refuses
+ * every API call made from them as coming from the preview origin. The app
+ * loads and nothing in it works, sign-in included, with nothing on screen to
+ * say why (2026-12-29: a user who typed `localhost` instead of `127.0.0.1`
+ * saw every request fail with 403).
+ *
+ * Only a top-level page navigation is redirected. API calls stay refused,
+ * preview frames keep their host, and a request without Fetch Metadata is
+ * left alone, since it cannot be told apart from a preview frame.
+ */
+export function appShellOnReservedHostRedirect(input: AppShellOnReservedHostInput): string | null {
+  const { daemonPort, reportHost } = input;
+  if (!daemonPort || input.method !== 'GET') return null;
+  if (header(input.headers['sec-fetch-dest']) !== 'document') return null;
+  const reservedHost = reportHost === '127.0.0.1'
+    ? 'localhost'
+    : reportHost === 'localhost'
+      ? '127.0.0.1'
+      : null;
+  if (!reservedHost) return null;
+  const target = parseHostHeader(input.headers.host);
+  if (!target || target.hostname !== reservedHost || target.port !== String(daemonPort)) return null;
+  const pathname = input.url.split('?', 1)[0] ?? input.url;
+  if (pathname.startsWith('/api/') || POWERED_PREVIEW_PATH_RE.test(pathname)) return null;
+  return `http://${reportHost}:${daemonPort}${input.url}`;
+}
+
 /**
  * Project preview hosts are reserved for GETs of that project's powered
  * files. Check both the target and browser source before any API exception;

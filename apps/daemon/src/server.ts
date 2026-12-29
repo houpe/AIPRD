@@ -1214,7 +1214,7 @@ import {
   isZeroConfigClipperLibraryRequest,
   parseHostHeader,
 } from './origin-validation.js';
-import { projectPoweredPreviewOriginDecision } from './http/powered-preview-origin.js';
+import { appShellOnReservedHostRedirect, projectPoweredPreviewOriginDecision } from './http/powered-preview-origin.js';
 import { registerLibraryRoutes } from './routes/library.js';
 import {
   libraryExtensionAllowedOrigins,
@@ -3509,6 +3509,21 @@ export async function startServer({
       });
     }
     res.locals.projectPoweredPreview = projectPreviewDecision === 'allow';
+    next();
+  });
+
+  // The app opened on the loopback host reserved for preview iframes. Its
+  // pages would load and every API call from them be refused below, so send
+  // the browser to the host the app is served from instead.
+  app.use((req, res, next) => {
+    const location = appShellOnReservedHostRedirect({
+      method: req.method,
+      url: req.originalUrl,
+      headers: req.headers,
+      daemonPort: resolvedPort,
+      reportHost: reportHostForPoweredPreview(),
+    });
+    if (location) return res.redirect(302, location);
     next();
   });
 

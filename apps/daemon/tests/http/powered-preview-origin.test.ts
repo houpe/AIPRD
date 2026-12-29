@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appShellOnReservedHostRedirect,
   projectPoweredPreviewHostname,
   projectPoweredPreviewOriginDecision,
 } from '../../src/http/powered-preview-origin.js';
@@ -74,5 +75,42 @@ describe('project powered preview origins', () => {
   it('leaves the normal and legacy loopback origins to their existing guard', () => {
     expect(projectPoweredPreviewOriginDecision({ ...request, headers: { host: `127.0.0.1:${port}` } }, port)).toBeNull();
     expect(projectPoweredPreviewOriginDecision({ ...request, headers: { host: `localhost:${port}`, referer: `http://localhost:${port}/api/projects/project-a/powered/index.html` } }, port)).toBeNull();
+  });
+});
+
+describe('app opened on the loopback host reserved for previews', () => {
+  const navigation = { host: `localhost:${port}`, 'sec-fetch-dest': 'document' };
+  const redirect = (overrides: Partial<Parameters<typeof appShellOnReservedHostRedirect>[0]>) => appShellOnReservedHostRedirect({
+    method: 'GET',
+    url: '/settings',
+    headers: navigation,
+    daemonPort: port,
+    reportHost: '127.0.0.1',
+    ...overrides,
+  });
+
+  it('sends a page navigation on the reserved host to the host the app is served from', () => {
+    expect(redirect({ url: '/settings?tab=cli' })).toBe(`http://127.0.0.1:${port}/settings?tab=cli`);
+    // The reservation is relative: an app served from `localhost` reserves `127.0.0.1`.
+    expect(redirect({
+      url: '/',
+      headers: { host: `127.0.0.1:${port}`, 'sec-fetch-dest': 'document' },
+      reportHost: 'localhost',
+    })).toBe(`http://localhost:${port}/`);
+  });
+
+  it.each([
+    { name: 'a navigation on the app host itself', overrides: { headers: { host: `127.0.0.1:${port}`, 'sec-fetch-dest': 'document' } } },
+    { name: 'an API call, which stays refused', overrides: { url: '/api/health' } },
+    { name: 'a powered preview file', overrides: { url: '/api/projects/project-a/powered/index.html' } },
+    { name: 'a preview frame', overrides: { headers: { ...navigation, 'sec-fetch-dest': 'iframe' } } },
+    { name: 'a subresource read', overrides: { headers: { ...navigation, 'sec-fetch-dest': 'script' } } },
+    { name: 'a request without Fetch Metadata', overrides: { headers: { host: navigation.host } } },
+    { name: 'a POST', overrides: { method: 'POST' } },
+    { name: 'another port on the reserved host', overrides: { headers: { ...navigation, host: 'localhost:3000' } } },
+    { name: 'a daemon bound to a LAN address', overrides: { reportHost: '192.168.1.20' } },
+    { name: 'a daemon whose port is not resolved yet', overrides: { daemonPort: null } },
+  ])('leaves $name alone', ({ overrides }) => {
+    expect(redirect(overrides)).toBeNull();
   });
 });
