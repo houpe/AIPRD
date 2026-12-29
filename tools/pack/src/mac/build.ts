@@ -9,6 +9,7 @@ import { createMacLauncherPayloadArchive } from "./payload.js";
 import { resolveMacPaths } from "./paths.js";
 import { collectMacSizeReport } from "./report.js";
 import type { MacBuildOutput, MacPackResult, MacPackTiming } from "./types.js";
+import { assertOfflineDrawioPresent } from "./drawio.js";
 import { ensureMacWorkspaceBuild } from "./workspace.js";
 
 function logMacBuildProgress(message: string, fields: Record<string, unknown> = {}): void {
@@ -44,6 +45,9 @@ export async function packMac(config: ToolPackConfig): Promise<MacPackResult> {
 
   await runPhase("workspace-build", async () => {
     await ensureMacWorkspaceBuild(config, cache);
+    // Before any time goes into packaging: the assembled app takes the web
+    // public directory as it stands, and draw.io cannot be added later.
+    await assertOfflineDrawioPresent(config);
   });
   await runPhase("seed-app-config", async () => {
     await seedPackagedAppConfig(config);
