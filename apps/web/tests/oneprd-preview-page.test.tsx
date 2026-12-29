@@ -913,6 +913,11 @@ it('气泡打开时点原型内部（iframe 空白处）也关闭；只认当前
     expect(screen.getByRole('dialog', { name: '序号 2 页面标题' })).toBeTruthy();
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('dialog')).toBeNull();
+    // 点进原型后焦点在 iframe 里：原型里的非点选态 Esc 上报过来也关闭。
+    fireEvent.click(within(pins).getByRole('button', { name: '序号 2' }));
+    expect(screen.getByRole('dialog', { name: '序号 2 页面标题' })).toBeTruthy();
+    fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, data: { type: 'oneprd:escape' } }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   } finally {
     delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth;
     delete (HTMLElement.prototype as { clientHeight?: unknown }).clientHeight;

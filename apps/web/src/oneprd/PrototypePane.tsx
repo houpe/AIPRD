@@ -139,10 +139,11 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
       setPinBubble(null);
     };
     // 原型在 sandbox iframe 里，点它空白处的事件到不了外层 document；桥在 iframe
-    // 里把 pointerdown 转报上来。只认当前原型窗口发来的，避免别的窗口消息误关。
+    // 里把 pointerdown 和非点选态 Esc 转报上来。只认当前原型窗口发来的，避免误关。
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow) return;
-      if (readOneprdMessage(event.data)?.type === 'pointerdown') setPinBubble(null);
+      const type = readOneprdMessage(event.data)?.type;
+      if (type === 'pointerdown' || type === 'escape') setPinBubble(null);
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onPointerDown);

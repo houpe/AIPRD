@@ -62,6 +62,7 @@ describe('readOneprdMessage 解析', () => {
     expect(readOneprdMessage({ type: 'oneprd:cancel' })).toEqual({ type: 'cancel' });
     expect(readOneprdMessage({ type: 'oneprd:ready' })).toEqual({ type: 'ready' });
     expect(readOneprdMessage({ type: 'oneprd:pointerdown' })).toEqual({ type: 'pointerdown' });
+    expect(readOneprdMessage({ type: 'oneprd:escape' })).toEqual({ type: 'escape' });
   });
 
   it('丢弃不认识的消息', () => {
@@ -85,6 +86,25 @@ describe('iframe 内桥行为', () => {
     expect(reported).toHaveLength(2);
     expect(readOneprdMessage(reported[0])).toEqual({ type: 'pointerdown' });
     expect(seenByPrototype).toEqual(['blank', 'btn']);
+  });
+
+  it('非点选态按 Esc 只上报父窗口、原型自己的 Esc 不受影响；点选态 Esc 仍拦截并回 cancel', () => {
+    const { win, doc, posted } = boot('<div>原型</div>');
+    const prototypeKeys: string[] = [];
+    doc.body.addEventListener('keydown', (event) => prototypeKeys.push(event.key));
+    const plainEsc = new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    doc.body.dispatchEvent(plainEsc);
+    expect(plainEsc.defaultPrevented).toBe(false);
+    expect(prototypeKeys).toEqual(['Escape']);
+    expect(posted.filter((m) => m.type === 'oneprd:escape')).toHaveLength(1);
+    expect(readOneprdMessage(posted.find((m) => m.type === 'oneprd:escape'))).toEqual({ type: 'escape' });
+
+    send(win, { type: 'oneprd:pick', on: true, anchors: [], editing: true });
+    const pickEsc = new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    doc.body.dispatchEvent(pickEsc);
+    expect(pickEsc.defaultPrevented).toBe(true);
+    expect(prototypeKeys).toEqual(['Escape']);
+    expect(posted.filter((m) => m.type === 'oneprd:cancel')).toHaveLength(1);
   });
 
   it('只触发当前元素声明过的状态', () => {
