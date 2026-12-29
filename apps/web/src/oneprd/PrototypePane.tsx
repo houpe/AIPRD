@@ -12,6 +12,7 @@ import { badgeLayout } from './editor-model';
 import { AnnotationOverlay } from './AnnotationOverlay';
 import styles from './AnnotationOverlay.module.css';
 import { useDesignRevision } from './design-preview';
+import { isSharePreview } from './share-mode';
 
 export type Target = { path: string; anchor: string; label: string };
 
@@ -128,8 +129,12 @@ export function PrototypePane({ projectId, target, onClose, rules, selected, onS
     ]).then(async ([html, scope]) => {
       if (signal.aborted) return;
       const folder = path.slice(0, path.lastIndexOf('/') + 1);
-      const baseHref = scope?.href ?? new URL(projectRawUrl(projectId, folder, workspaceContext), location.href).href;
-      setSource(html === null ? null : buildSrcdoc(html, { baseHref, aiprdBridge: true, previewFocusGuard: true }));
+      // A shared page carries the prototype's HTML and nothing beside it, so
+      // relative URLs have no folder to resolve against; and its CSP forbids
+      // setting a base URI, so injecting one only raises a violation.
+      const baseHref = isSharePreview() ? undefined
+        : scope?.href ?? new URL(projectRawUrl(projectId, folder, workspaceContext), location.href).href;
+      setSource(html === null ? null : buildSrcdoc(html, { ...(baseHref ? { baseHref } : {}), aiprdBridge: true, previewFocusGuard: true }));
       if (html !== null) {
         const sheets = linkedStylesheets(html, path);
         const css = await Promise.all(sheets.map(name =>

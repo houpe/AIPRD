@@ -247,17 +247,48 @@ export function normalizeControlNumbers(editor: Editor): void {
   editor.view.dispatch(tr);
 }
 
-export function controlPins(editor: Editor, page: string): { number: number; anchor: string; label: string }[] {
-  const pins: { number: number; anchor: string; label: string }[] = [];
+export type ControlPin = { number: number; anchor: string; label: string };
+
+/** One control chip is worth a pin only when it names this page, an element and a positive number. */
+function controlPin(page: string, dataPage: unknown, anchor: unknown, number: unknown, label: unknown): ControlPin | null {
+  if (String(dataPage ?? '') !== page) return null;
+  const pinAnchor = String(anchor ?? '');
+  const pinNumber = Number(String(number ?? ''));
+  if (!pinAnchor || !Number.isInteger(pinNumber) || pinNumber <= 0) return null;
+  return { number: pinNumber, anchor: pinAnchor, label: String(label ?? '') };
+}
+
+const byNumber = (a: ControlPin, b: ControlPin) => a.number - b.number;
+
+export function controlPins(editor: Editor, page: string): ControlPin[] {
+  const pins: ControlPin[] = [];
   editor.state.doc.descendants(node => {
     if (node.type.name !== 'control') return;
-    if (String(node.attrs['data-page'] ?? '') !== page) return;
-    const anchor = String(node.attrs['data-anchor'] ?? '');
-    const number = Number(String(node.attrs['data-number'] ?? ''));
-    if (!anchor || !Number.isInteger(number) || number <= 0) return;
-    pins.push({ number, anchor, label: String(node.attrs.label ?? '') });
+    const pin = controlPin(page, node.attrs['data-page'], node.attrs['data-anchor'], node.attrs['data-number'], node.attrs.label);
+    if (pin) pins.push(pin);
   });
-  return pins.sort((a, b) => a.number - b.number);
+  return pins.sort(byNumber);
+}
+
+/**
+ * The pins of a saved article. PRD 预览 (and the shared page built from it)
+ * shows the page's 功能说明 as read-only HTML with no editor around, and must
+ * still number the same prototype elements the document view numbers.
+ */
+export function controlPinsFromHtml(html: string, page: string): ControlPin[] {
+  const pins: ControlPin[] = [];
+  // Parsed inertly: nothing in a saved article runs, and none of its resources load.
+  new DOMParser().parseFromString(html, 'text/html').querySelectorAll('button[data-page][data-anchor]').forEach((node) => {
+    const pin = controlPin(
+      page,
+      node.getAttribute('data-page'),
+      node.getAttribute('data-anchor'),
+      node.getAttribute('data-number'),
+      node.textContent,
+    );
+    if (pin) pins.push(pin);
+  });
+  return pins.sort(byNumber);
 }
 
 type ControlTarget = { page: string; anchor: string; number?: number };

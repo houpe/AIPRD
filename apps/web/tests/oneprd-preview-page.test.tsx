@@ -452,10 +452,10 @@ describe('ProjectPreviewPage', () => {
     expect(await screen.findByRole('heading', { name: 'PRD 演示' })).toBeTruthy();
     expect(globalThis.fetch).toHaveBeenCalledWith('/api/projects/make/oneprd/pages');
 
-    // 文档汇总提供项目级基础信息文章入口。
-    const docsGroup = screen.getByTestId('pv-group-docs');
-    expect(docsGroup.textContent).toContain('文档汇总');
-    expect(within(docsGroup).getByRole('button', { name: '基础信息' })).toBeTruthy();
+    // 侧栏没有「文档汇总」栏目：基础信息是单独一项，各页的功能说明只跟在各自页面里。
+    expect(screen.queryByText('文档汇总')).toBeNull();
+    expect(screen.queryByTestId('pv-group-docs')).toBeNull();
+    expect(screen.getByRole('button', { name: '基础信息' })).toBeTruthy();
     await waitFor(() => expect(document.title).toBe('第二页'));
 
     // 嵌套目录的 HTML 页面作为文件夹的子项渲染在树里。
@@ -561,7 +561,7 @@ describe('ProjectPreviewPage', () => {
   });
 });
 
-it('文档汇总显示基础信息文章，保留只读', async () => {
+it('侧栏单独的基础信息入口显示基础信息文章，保留只读', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url.includes('/oneprd/pages')) return Response.json(payload);
     if (url.includes('oneprd-project.json')) return Response.json({
@@ -570,8 +570,7 @@ it('文档汇总显示基础信息文章，保留只读', async () => {
     return new Response('<html></html>');
   }));
   render(<ProjectPreviewPage />);
-  const docsGroup = await screen.findByTestId('pv-group-docs');
-  fireEvent.click(within(docsGroup).getByRole('button', { name: '基础信息' }));
+  fireEvent.click(await screen.findByRole('button', { name: '基础信息' }));
   expect((await screen.findAllByRole('heading', { name: '基础信息' })).length).toBeGreaterThan(0);
   const editor = await screen.findByRole('textbox', { name: '文档正文' });
   await waitFor(() => expect(editor.textContent).toContain('背景内容'));
@@ -583,7 +582,7 @@ it('文档汇总显示基础信息文章，保留只读', async () => {
 
 it('预览目录不再展示旧的自定义文档', async () => {
   render(<ProjectPreviewPage />);
-  await screen.findByTestId('pv-group-docs');
+  await screen.findByTestId('pv-group-pages');
   expect(screen.queryByRole('button', { name: '未命名文档' })).toBeNull();
   expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('oneprd-documents.json'))).toBe(false);
 });
@@ -639,4 +638,104 @@ it('lists .sketch.json sketches in the page tree and renders their preview', asy
   expect(await screen.findByTestId('sketch-preview-svg')).toBeTruthy();
   expect(document.querySelectorAll('iframe')).toHaveLength(0);
   expect(new URLSearchParams(window.location.search).get('page')).toBe('sketches/flow.sketch.json');
+});
+
+it('预览侧栏不再有文档汇总栏目，各页功能说明只在页面里显示', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('/oneprd/pages')) return Response.json(payload);
+    if (url.includes('oneprd-doc2.json')) return Response.json({
+      articles: ['<h1>第一页说明</h1><p>只属于第一页的功能说明</p>'],
+      articlePages: ['first.html'],
+    });
+    if (url.includes('oneprd-project.json')) return new Response(null, { status: 404 });
+    return new Response('<html></html>');
+  }));
+  render(<ProjectPreviewPage />);
+  const sidebar = await screen.findByRole('complementary', { name: '项目页面' });
+  await waitFor(() => expect(screen.getByRole('button', { name: '基础信息' })).toBeTruthy());
+  expect(screen.queryByText('文档汇总')).toBeNull();
+  expect(screen.queryByTestId('pv-group-docs')).toBeNull();
+  // 功能说明不再作为目录项重复列出：每个页面在侧栏只出现一次。
+  expect(within(sidebar).getAllByRole('button', { name: /第一页/ })).toHaveLength(1);
+  expect(within(sidebar).queryByRole('button', { name: /第一页说明/ })).toBeNull();
+  // 功能说明本身仍然跟着页面显示。
+  fireEvent.click(within(sidebar).getByRole('button', { name: /第一页/ }));
+  expect(await screen.findByText('只属于第一页的功能说明')).toBeTruthy();
+});
+
+it('预览页把页面功能说明里的控件序号画到原型上', async () => {
+  window.history.replaceState({}, '', '/?projectId=make&p=annotation-demo&page=first.html');
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('/oneprd/pages')) return Response.json(payload);
+    if (url.includes('oneprd-doc2.json')) return Response.json({
+      articles: [
+        '<h1>第一页</h1><table><tbody>'
+          + '<tr><td><p><button data-page="first.html" data-anchor="@#title" data-number="2" type="button" contenteditable="false">页面标题</button></p></td></tr>'
+          + '<tr><td><p><button data-page="first.html" data-anchor="@#submit" data-number="1" type="button" contenteditable="false">提交按钮</button></p></td></tr>'
+          + '<tr><td><p><button data-page="preview/second.html" data-anchor="@#other" data-number="3" type="button" contenteditable="false">别的页面</button></p></td></tr>'
+          + '</tbody></table>',
+      ],
+      articlePages: ['first.html'],
+    });
+    if (url.includes('oneprd-project.json')) return new Response(null, { status: 404 });
+    return new Response('<button data-aiprd="submit">申请</button>');
+  }));
+  const scrolled: Element[] = [];
+  // jsdom has no layout: give the prototype frame a viewport, or every pin reads as scrolled out of view.
+  const viewport = { configurable: true, get: () => 800 };
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', viewport);
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', viewport);
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: function (this: Element) { scrolled.push(this); } });
+  try {
+    render(<ProjectPreviewPage />);
+    await screen.findByRole('button', { name: '提交按钮' });
+    await waitFor(() => expect(document.querySelector('iframe[title="first.html"]')).toBeTruthy());
+    const frame = document.querySelector<HTMLIFrameElement>('iframe[title="first.html"]')!;
+    fireEvent(window, new MessageEvent('message', {
+      source: frame.contentWindow,
+      data: { type: 'oneprd:rects', rects: [
+        { anchor: '@#submit', label: '提交', x: 40, y: 60, width: 80, height: 24, count: 1, visible: true },
+        { anchor: '@#title', label: '标题', x: 40, y: 10, width: 200, height: 30, count: 1, visible: true },
+      ] },
+    }));
+    const pins = await screen.findByTestId('oneprd-doc-pins');
+    // 只画本页的控件，角标用的是文档里的序号（不是出现顺序）。
+    expect(within(pins).getAllByRole('button').map(node => node.textContent)).toEqual(['1', '2']);
+    expect(within(pins).queryByRole('button', { name: '序号 3' })).toBeNull();
+    // 点角标回到文档里对应的控件。
+    fireEvent.click(within(pins).getByRole('button', { name: '序号 1' }));
+    expect(scrolled.at(-1)).toBe(screen.getByRole('button', { name: '提交按钮' }));
+  } finally {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth;
+    delete (HTMLElement.prototype as { clientHeight?: unknown }).clientHeight;
+  }
+});
+
+it('分享页的流程图用内置图形画，不依赖分享页加载不了的 draw.io', async () => {
+  window.history.replaceState({}, '', '/?projectId=make&p=annotation-demo&page=first.html');
+  vi.stubGlobal('__ONEPRD_SHARE_PARAMS__', { projectId: 'make', page: 'first.html' });
+  render(<ProjectPreviewPage />);
+  fireEvent.click(await screen.findByRole('button', { name: '流程图' }));
+  const pane = await screen.findByLabelText('流程图预览');
+  expect(pane.querySelector('svg')).toBeTruthy();
+  expect(pane.querySelector('iframe')).toBeNull();
+  expect([...document.querySelectorAll('iframe')].some(frame => (frame.getAttribute('srcdoc') ?? '').includes('viewer-static.min.js'))).toBe(false);
+});
+
+it('分享页的原型不注入 base 地址（分享页的安全策略禁止），应用内预览照常注入', async () => {
+  window.history.replaceState({}, '', '/?projectId=make&p=annotation-demo&page=first.html');
+  const prototype = () => {
+    const frame = document.querySelector<HTMLIFrameElement>('iframe[title="first.html"]');
+    if (!frame?.getAttribute('srcdoc')) throw new Error('prototype frame not ready');
+    return frame.getAttribute('srcdoc') ?? '';
+  };
+  render(<ProjectPreviewPage />);
+  await waitFor(prototype);
+  expect(prototype()).toContain('<base');
+  cleanup();
+  vi.stubGlobal('__ONEPRD_SHARE_PARAMS__', { projectId: 'make', page: 'first.html' });
+  render(<ProjectPreviewPage />);
+  await waitFor(prototype);
+  expect(prototype()).not.toContain('<base');
 });

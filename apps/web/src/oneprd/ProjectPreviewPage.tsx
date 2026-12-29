@@ -17,7 +17,8 @@ import { buildDrawing } from './drawio-model';
 import { FlowGraph } from './FlowGraph';
 import { ProjectFileTree, type ProjectTreeFile } from './ProjectFileTree';
 import { PreviewDocsGroup } from './PreviewDocsGroup';
-import { readLinkedDocs, type LinkedArticle } from './LinkedDoc';
+import { controlPinsFromHtml, readLinkedDocs, type LinkedArticle } from './LinkedDoc';
+import { isSharePreview } from './share-mode';
 import {
   emptyPageMeta,
   pageStorageKey,
@@ -47,6 +48,11 @@ const RULE_STATUS: Record<RuleStatus, string> = {
   confirmed: '已确认',
   question: '待确认',
 };
+
+// A page without requirement rules must hand the prototype the same empty list
+// every render: a fresh `[]` would re-arm the element probe each time the
+// prototype reports element positions and never settle.
+const NO_RULES: ProjectPrd['rules'] = [];
 
 export function previewPageSlug(path: string): string {
   return (
@@ -253,7 +259,10 @@ function RuleItem({ rule, active, rect, onLocate }: {
 function FlowPreview({ prd, title }: { prd: ProjectPrd; title: string }) {
   const [active, setActive] = useState<string | null>(null);
   const source = useMemo(() => {
-    if (process.env.NEXT_PUBLIC_ONEDESIGN_SERVICE === '1') return null;
+    // The shared page can neither serve nor (under its CSP) load the offline
+    // draw.io viewer, and the browser-service build ships without it: both
+    // draw the flow with the built-in graph instead.
+    if (isSharePreview() || process.env.NEXT_PUBLIC_ONEDESIGN_SERVICE === '1') return null;
     const graph = document.createElement('div');
     graph.className = 'mxgraph';
     graph.style.cssText = 'width:100vw;height:100vh;overflow:hidden';
@@ -443,6 +452,19 @@ export function ProjectPreviewPage() {
     () => selected ? (linkedDocs ?? []).find(article => article.page === selected.path) ?? null : null,
     [linkedDocs, selected],
   );
+  // The controls this page's 功能说明 numbered. The prototype wears the same
+  // numbers here as it does in the document view, so a reader can match a
+  // 页面目标 row to the element it describes.
+  const docPins = useMemo(
+    () => pageArticle && selected ? controlPinsFromHtml(pageArticle.html, selected.path) : [],
+    [pageArticle, selected],
+  );
+  const docPinAnchors = useMemo(() => docPins.map(pin => pin.anchor), [docPins]);
+  const scrollToControl = (anchor: string) => {
+    const chip = Array.from(document.querySelectorAll<HTMLElement>('.pv-main button[data-page][data-anchor]'))
+      .find(node => node.dataset.page === selectedPath && node.dataset.anchor === anchor);
+    chip?.scrollIntoView?.({ block: 'center' });
+  };
 
   const flowPaths = useMemo(() => new Set(payload?.pages.filter(page =>
     !isSketchPage(page) && (page.prd?.nodes.length || page.prd?.edges.length || /(?:vertex|edge)="1"/.test(page.prd?.drawio ?? '')),
@@ -522,37 +544,16 @@ export function ProjectPreviewPage() {
   const markdownFiles = payload.markdownFiles ?? [];
   const pageItems = pages.filter((page) => !isSketchPage(page));
   const sketchItems = pages.filter(isSketchPage);
-  const docItems = [
-    {
-      id: 'prd:project',
-      title: '基础信息',
-      active: projectDoc,
-      onSelect: () => {
-        if (live) setCanvasView(false);
-        setDocId('prd:project');
-        setFocus(null);
-        const url = new URL(window.location.href);
-        url.searchParams.set('document', 'prd:project');
-        url.searchParams.delete('page');
-        window.history.replaceState(window.history.state, '', url.toString());
-      },
-    },
-    ...(linkedDocs ?? []).map((article, index) => ({
-      id: `doc:${index}`,
-      title: article.title || '功能说明',
-      active: docId === `doc:${index}`,
-      onSelect: () => {
-        if (live) setCanvasView(false);
-        setDocId(`doc:${index}`);
-        setFocus(null);
-        const url = new URL(window.location.href);
-        url.searchParams.set('document', `doc:${index}`);
-        url.searchParams.delete('page');
-        window.history.replaceState(window.history.state, '', url.toString());
-      },
-    })),
-  ];
   const prd = selected?.prd ?? null;
+  const openBasicInfo = () => {
+    if (live) setCanvasView(false);
+    setDocId('prd:project');
+    setFocus(null);
+    const url = new URL(window.location.href);
+    url.searchParams.set('document', 'prd:project');
+    url.searchParams.delete('page');
+    window.history.replaceState(window.history.state, '', url.toString());
+  };
   const isSketch = Boolean(
     selected && (selected.kind === 'sketch' || /\.sketch\.json$/iu.test(selected.path)),
   );
@@ -600,7 +601,16 @@ export function ProjectPreviewPage() {
             </>;
           }}
           leading={<>
-            <PreviewDocsGroup docs={docItems} label="文档汇总" />
+            {/* 基础信息 stands on its own: each page's 功能说明 is read inside its page,
+                so listing every article again only repeated the page list below it. */}
+            <div className="pv-doc-row">
+              <button type="button" className={`pv-nav-item od-tooltip${projectDoc ? ' is-active' : ''}`}
+                aria-current={projectDoc ? 'page' : undefined} title="基础信息" data-tooltip="基础信息"
+                data-tooltip-placement="right" onClick={openBasicInfo}>
+                <Icon name="file-text" size={16} />
+                <span className="pv-nav-item__name">基础信息</span>
+              </button>
+            </div>
             {markdownFiles.length > 0 ? (
               <PreviewDocsGroup
                 docs={markdownFiles.map((file) => ({
@@ -633,7 +643,7 @@ export function ProjectPreviewPage() {
       {flow && <FlowPreview key={selectedPath} prd={flow} title={docTitle} />}
       {design && selected && <DesignEditor key={selected.path} scope={scope} path={selected.path} />}
       {splitReady && !hidePrototype && <PrototypePane key={selected.path} projectId={projectId} query={workspaceQuery()} target={target}
-        rules={prd?.rules ?? []} onRects={setRects} selected={focus?.id ?? null} onSelect={id => {
+        rules={prd?.rules ?? NO_RULES} pins={docPinAnchors} docBadges={docPins} onPinSelect={scrollToControl} onRects={setRects} selected={focus?.id ?? null} onSelect={id => {
           if (!id) return;
           setFocus({ id });
           document.getElementById('pv-rule-' + id)?.scrollIntoView?.({ block: 'nearest' });

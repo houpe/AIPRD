@@ -1,6 +1,12 @@
 // Builds the standalone viewer embedded into shared "PRD 预览" pages.
-// Output: apps/web/public/oneprd-share/viewer.js + viewer.css. Rerun after
-// changing the preview components: pnpm --filter @open-design/web share-viewer:build
+// Output: apps/web/public/oneprd-share/viewer.js + viewer.css.
+//
+// `pnpm --filter @open-design/web build` runs this first, so every packaged app
+// ships a viewer built from the same source as its in-app preview. Between
+// 2026-12-17 and 2026-12-29 the committed viewer was not regenerated after
+// seven commits changed the preview components, and shared pages silently
+// lacked what the app already had. Commit the regenerated files with the
+// source change that produced them.
 import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,7 +92,15 @@ await build({
   minify: true,
   jsx: 'automatic',
   legalComments: 'none',
-  define: { 'process.env.NODE_ENV': '"production"' },
+  // A shared page has no `process` object: every `process.env.*` the preview
+  // components read must be inlined here, or the viewer throws the first time
+  // such a branch runs. Next inlines NEXT_PUBLIC_ONEDESIGN_SERVICE for the app;
+  // this committed viewer is shipped by every build, the browser-service one
+  // included, so it is never itself a service build.
+  define: {
+    'process.env.NODE_ENV': '"production"',
+    'process.env.NEXT_PUBLIC_ONEDESIGN_SERVICE': '"0"',
+  },
   // The design-export penpot library is a dynamic import the preview never calls.
   external: ['@penpot/library'],
   loader: {
