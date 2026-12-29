@@ -303,7 +303,7 @@ interface Props {
    *  SAME handlers the project cards drive their menu with, so an action from
    *  the rail lands in exactly one place. */
   onRenameRecentProject?: (id: string, name: string) => void;
-  onDeleteRecentProject?: (id: string) => Promise<boolean | void> | boolean | void;
+  onDeleteRecentProject?: (id: string, options?: { deleteLocalFiles?: boolean }) => Promise<boolean | void> | boolean | void;
   onDuplicateRecentProject?: (id: string) => Promise<void> | void;
   /** The one shared-state answer for a row (see `createSharedProjectPredicate`)
    *  and the hub's projectId → sharing member map; together they decide which
@@ -424,7 +424,7 @@ function RailRecentSection({
   projects: Project[];
   onOpen?: (id: string) => void | Promise<unknown>;
   onRename?: (id: string, name: string) => void;
-  onDelete?: (id: string) => Promise<boolean | void> | boolean | void;
+  onDelete?: (id: string, options?: { deleteLocalFiles?: boolean }) => Promise<boolean | void> | boolean | void;
   onDuplicate?: (id: string) => Promise<void> | void;
   isShared?: SharedProjectPredicate;
   ownerMemberIds?: ReadonlyMap<string, string>;
@@ -639,6 +639,10 @@ function RailRecentSection({
           shareReadStatus={deleteFlow.shareReadStatus}
           pending={deleteFlow.pending}
           failed={deleteFlow.failed}
+          errorMessage={deleteFlow.errorMessage}
+          localFilesPath={deleteFlow.localFilesPath}
+          deleteLocalFiles={deleteFlow.deleteLocalFiles}
+          onDeleteLocalFilesChange={deleteFlow.setDeleteLocalFiles}
           onCancel={deleteFlow.cancel}
           onConfirm={() => void deleteFlow.commit()}
         />

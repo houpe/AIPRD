@@ -22,6 +22,9 @@ export function ProjectDeleteConfirmDialog({
   pending,
   failed,
   errorMessage,
+  localFilesPath = null,
+  deleteLocalFiles = false,
+  onDeleteLocalFilesChange,
   onCancel,
   onConfirm,
 }: {
@@ -31,6 +34,12 @@ export function ProjectDeleteConfirmDialog({
   pending: boolean;
   failed: boolean;
   errorMessage?: string | null;
+  /** Absolute local files path (imported folder) when known, shown for clarity. */
+  localFilesPath?: string | null;
+  /** Whether the caller will also delete local files when confirmed. */
+  deleteLocalFiles?: boolean;
+  /** When provided, renders the "also delete local files" opt-in checkbox. */
+  onDeleteLocalFilesChange?: (next: boolean) => void;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -59,6 +68,31 @@ export function ProjectDeleteConfirmDialog({
           : hasActiveShares ? t('designs.deleteActiveShares', { count: activeShareCount })
           : t('designs.deleteConfirm', { name: projectName })}
       </DialogDescription>
+      <div className={styles.localFiles} data-testid="project-delete-local-files">
+        <p className={styles.localFilesNotice}>{t('designs.deleteFilesKeptNotice')}</p>
+        {localFilesPath ? (
+          <p className={styles.localFilesPath} data-testid="project-delete-local-files-path">
+            {t('designs.deleteFilesPath', { path: localFilesPath })}
+          </p>
+        ) : null}
+        {onDeleteLocalFilesChange ? (
+          <label className={styles.localFilesOption}>
+            <input
+              type="checkbox"
+              checked={deleteLocalFiles}
+              disabled={pending}
+              onChange={(event) => onDeleteLocalFilesChange(event.target.checked)}
+              data-testid="project-delete-local-files-checkbox"
+            />
+            <span>{t('designs.deleteFilesCheckbox')}</span>
+          </label>
+        ) : null}
+        {deleteLocalFiles ? (
+          <p className={styles.localFilesWarning} role="alert" data-testid="project-delete-local-files-warning">
+            {t('designs.deleteFilesWarning')}
+          </p>
+        ) : null}
+      </div>
       {failed ? (
         <p className="recent-projects__card-menu-error" role="alert">
           {errorMessage || t('ds.actionFailed')}

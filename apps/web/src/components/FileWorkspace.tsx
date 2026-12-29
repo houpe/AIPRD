@@ -359,7 +359,7 @@ interface Props {
   duplicateProjectBusy?: boolean;
   // Delete the backing project (and navigate away) for the design-system project
   // tab's "..." menu. Resolves to handleDeleteProject in App.
-  onDeleteDesignSystemProject?: (id: string) => Promise<boolean> | boolean;
+  onDeleteDesignSystemProject?: (id: string, options?: { deleteLocalFiles?: boolean }) => Promise<boolean> | boolean;
   onDesignSystemNeedsWork?: (
     sectionTitle: string,
     feedback: string,
@@ -5225,7 +5225,7 @@ function DesignSystemProjectPanel({
   defaultDesignSystemId?: string | null;
   onSetDefaultDesignSystem?: (id: string | null) => Promise<void> | void;
   onDesignSystemsRefresh?: () => Promise<void> | void;
-  onDeleteDesignSystemProject?: (id: string) => Promise<boolean> | boolean;
+  onDeleteDesignSystemProject?: (id: string, options?: { deleteLocalFiles?: boolean }) => Promise<boolean> | boolean;
   onNeedsWork?: (
     sectionTitle: string,
     feedback: string,
@@ -5276,12 +5276,13 @@ function DesignSystemProjectPanel({
   const [kitActionBusy, setKitActionBusy] = useState<string | null>(null);
   const [deleteRequest, setDeleteRequest] = useState<{ projectId: string; generation: number } | null>(null);
   const [deleteFailed, setDeleteFailed] = useState(false);
+  const [deleteLocalFiles, setDeleteLocalFiles] = useState(false);
   const deleteInFlight = useRef(false);
   const { history: deleteShareHistory, status: deleteHistoryStatus } = useProjectShareHistoryState(
-    deleteRequest && workspaceContext ? deleteRequest.projectId : undefined,
+    deleteRequest?.projectId,
     workspaceContext, 'delete-confirmation',
   );
-  const deleteShareStatus = deleteRequest && (!workspaceContext || deleteRequest.projectId !== projectId
+  const deleteShareStatus = deleteRequest && (deleteRequest.projectId !== projectId
     || deleteRequest.generation !== currentWorkspaceAccountGeneration()) ? 'error' : deleteHistoryStatus;
   const deleteActiveShareCount = deleteShareHistory
     ? deleteShareHistory.publications.filter(publication => publication.status === 'active').length : null;
@@ -5488,7 +5489,9 @@ function DesignSystemProjectPanel({
       // system (so the Design Systems list keeps no ghost row) and refresh that
       // list. deleteDesignSystemDraft is a no-op (404 → false) for systems that
       // aren't user-editable; that's fine.
-      const deleted = await onDeleteDesignSystemProject(projectId);
+      const deleted = deleteLocalFiles
+        ? await onDeleteDesignSystemProject(projectId, { deleteLocalFiles: true })
+        : await onDeleteDesignSystemProject(projectId);
       if (!deleted) {
         setDeleteFailed(true);
         return;
@@ -6045,6 +6048,7 @@ function DesignSystemProjectPanel({
             icon: 'trash' as IconName,
             onClick: () => {
               setDeleteFailed(false);
+              setDeleteLocalFiles(false);
               setDeleteRequest({ projectId, generation: currentWorkspaceAccountGeneration() });
             },
             disabled: !editable || Boolean(kitActionBusy) || statusBusy || defaultBusy,
@@ -6159,10 +6163,13 @@ function DesignSystemProjectPanel({
           shareReadStatus={deleteShareStatus}
           pending={kitActionBusy === 'delete'}
           failed={deleteFailed}
+          deleteLocalFiles={deleteLocalFiles}
+          onDeleteLocalFilesChange={setDeleteLocalFiles}
           onCancel={() => {
             if (deleteInFlight.current) return;
             setDeleteRequest(null);
             setDeleteFailed(false);
+            setDeleteLocalFiles(false);
           }}
           onConfirm={() => void deleteDesignSystemProject()}
         />

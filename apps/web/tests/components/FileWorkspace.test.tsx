@@ -3529,10 +3529,10 @@ describe('FileWorkspace launcher tab creation', () => {
       const dialog = await screen.findByTestId('project-delete-confirm-dialog');
       await waitFor(() => expect(within(dialog).getByTestId('project-delete-confirm-accept').hasAttribute('disabled')).toBe(true));
       expect(onDeleteDesignSystemProject).not.toHaveBeenCalled();
+      await waitFor(() => expect(request.mock.calls.some(([url]) => String(url).endsWith('/share-state'))).toBe(true));
       if (failure === 'missing workspace identity') {
-        expect(request.mock.calls.some(([url]) => String(url).endsWith('/share-state'))).toBe(false);
-      } else {
-        await waitFor(() => expect(request.mock.calls.some(([url]) => String(url).endsWith('/share-state'))).toBe(true));
+        const shareCall = request.mock.calls.find(([url]) => String(url).endsWith('/share-state'));
+        expect(((shareCall as unknown[] | undefined)?.[1] as RequestInit | undefined)?.headers).toBeUndefined();
       }
     },
   );

@@ -272,7 +272,7 @@ const PROJECT_RESOURCE_STRING_FLAGS = new Set([
   'workspace',
   'workspace-member',
 ]);
-const PROJECT_BOOLEAN_FLAGS = new Set(['help', 'h', 'json', 'follow', 'thumbnail']);
+const PROJECT_BOOLEAN_FLAGS = new Set(['help', 'h', 'json', 'follow', 'thumbnail', 'delete-local-files']);
 const RUN_START_STRING_FLAGS = new Set([
   ...PROJECT_RESOURCE_STRING_FLAGS,
   'oneprd',
@@ -7742,7 +7742,9 @@ async function runProject(args) {
   od project restore-automatic-scenario <id> [--json]
                                           Restore the daemon-selected default
                                           scenario with a snapshot CAS guard.
-  od project delete <id>                  Delete a project.
+  od project delete <id> [--delete-local-files]
+                                          Delete a project record. Local files
+                                          stay on disk unless --delete-local-files.
   od project share preflight <id> --path <file> [--json]
                     Inspect included and missing references before publishing.
                     Exits 1 when the plan has blockers (publish would be
@@ -8112,10 +8114,11 @@ Common options:
     case 'delete': {
       const id = positionalArgs(rest, PROJECT_RESOURCE_STRING_FLAGS)[0];
       if (!id) {
-        console.error('Usage: od project delete <id>');
+        console.error('Usage: od project delete <id> [--delete-local-files]');
         process.exit(2);
       }
-      const resp = await fetch(`${base}/api/projects/${encodeURIComponent(id)}`, {
+      const deleteLocalFilesQuery = flags['delete-local-files'] === true ? '?deleteLocalFiles=1' : '';
+      const resp = await fetch(`${base}/api/projects/${encodeURIComponent(id)}${deleteLocalFilesQuery}`, {
         method: 'DELETE',
         headers: workspaceHeaders,
       });
@@ -8123,6 +8126,12 @@ Common options:
       const data: import('@open-design/contracts').ProjectDeleteResponse = await resp.json();
       if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
       console.log(`[project] deleted ${id}`);
+      if (data.localFilesDeleted && data.localFilesPath) {
+        console.log(`[project] local files deleted at ${data.localFilesPath}`);
+      } else if (!data.localFilesDeleted && data.localFilesPath && flags['delete-local-files'] !== true) {
+        // Keep the historical stdout shape when the daemon omits local file fields.
+        console.log(`[project] local files kept at ${data.localFilesPath}`);
+      }
       if (data.shareResiduals?.length) {
         const lines = data.shareResiduals.map(item =>
           `  ${JSON.stringify(item.filePath)} (${JSON.stringify(item.slug)}): ${item.retrying

@@ -2624,6 +2624,10 @@ export interface Dict {
   'designs.deleteTitle': string;
   'designs.deleteConfirm': string;
   'designs.deleteActiveShares': string;
+  'designs.deleteFilesKeptNotice': string;
+  'designs.deleteFilesPath': string;
+  'designs.deleteFilesCheckbox': string;
+  'designs.deleteFilesWarning': string;
   'designs.deletedShareTitle': string;
   'designs.deletedShareRetrying': string;
   'designs.deletedShareFailed': string;

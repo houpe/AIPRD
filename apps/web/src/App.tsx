@@ -4697,14 +4697,14 @@ function AppInner() {
     navigate({ kind: 'project', projectId, fileName: liveArtifactTabId(artifactId) });
   }, []);
 
-  const handleDeleteProject = useCallback(async (id: string) => {
+  const handleDeleteProject = useCallback(async (id: string, options?: { deleteLocalFiles?: boolean }) => {
     // Carry the active workspace identity so the daemon's cross-workspace
     // ownership check actually runs — see deleteProject's docblock
     // (recvq5ecTkar91: a leaked-in project was really deletable, not just
     // visible, because this call sent no workspace headers at all).
     const mutationContext = workspaceContextRef.current;
     const mutationAccountGeneration = currentWorkspaceAccountGeneration();
-    await deleteProjectApi(id, mutationContext, deletedShares.capture(id, mutationContext, mutationAccountGeneration));
+    await deleteProjectApi(id, mutationContext, deletedShares.capture(id, mutationContext, mutationAccountGeneration), options);
     if (mutationContext) {
       removeProjectFromDisplaySnapshots({
         accountGeneration: mutationAccountGeneration,

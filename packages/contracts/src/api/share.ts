@@ -880,6 +880,19 @@ export interface ProjectDeleteResponse {
    * possible shape.
    */
   shareResiduals?: ReadonlyArray<ProjectDeleteShareResidual>;
+  /**
+   * Absolute path of the project's local files directory: the imported folder
+   * (`metadata.baseDir`) for folder-imported projects, or the managed
+   * `<PROJECTS_DIR>/<id>` directory for native projects. Absent only if the
+   * daemon could not determine it.
+   */
+  localFilesPath?: string;
+  /**
+   * True only when the caller explicitly asked to delete local files
+   * (`DELETE /api/projects/:id?deleteLocalFiles=1`) and they were removed.
+   * Deleting a project keeps local files by default.
+   */
+  localFilesDeleted?: boolean;
 }
 
 /* ------------------------------------------------------------------ *

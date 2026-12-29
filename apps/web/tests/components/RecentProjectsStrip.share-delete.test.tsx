@@ -58,8 +58,14 @@ it('Drafts batch delete warns for two active links across selected projects and 
   expect(remove).not.toHaveBeenCalled();
 });
 
-it('Drafts batch never deletes when workspace context is missing and no share count is known', () => {
+it('Drafts batch deletes without a workspace identity when share-state reports WORKSPACE_IDENTITY_REQUIRED', async () => {
   workspaceContext = null;
+  request.mockImplementation(async (url) => {
+    if (String(url).endsWith('/share-state')) {
+      return Response.json({ error: 'WORKSPACE_IDENTITY_REQUIRED', message: 'sign in required' }, { status: 409 });
+    }
+    return new Response('', { status: 200 });
+  });
   const { container } = render(<RecentProjectsStrip
     heading="Drafts" space="drafts" projects={[project('project-1', 'Landing refresh'), project('project-2', 'Brand system')]}
     limit={2} onOpen={vi.fn()} onDelete={remove} canManageProjectCollection collaborationEnabled
@@ -69,11 +75,11 @@ it('Drafts batch never deletes when workspace context is missing and no share co
   fireEvent.click(container.querySelector('.recent-projects__select-check[aria-label="Brand system"]')!);
   fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }));
   const dialog = screen.getByRole('alertdialog');
-  expect(within(dialog).getByRole('button', { name: 'Delete selected' })).toBeDisabled();
-  expect(within(dialog).getByRole('alert')).toBeVisible();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete selected' }));
-  expect(remove).not.toHaveBeenCalled();
-  expect(request.mock.calls.filter(([url]) => String(url).endsWith('/share-state'))).toHaveLength(0);
+  const accept = within(dialog).getByRole('button', { name: 'Delete selected' });
+  await waitFor(() => expect(accept).toBeEnabled());
+  expect(within(dialog).queryByRole('alert')).toBeNull();
+  fireEvent.click(accept);
+  await waitFor(() => expect(remove).toHaveBeenCalledTimes(2));
 });
 it('Drafts single-card delete keeps an exact refusal visible and retryable', async () => {
   remove.mockRejectedValueOnce(new Error('Delete permission denied')).mockResolvedValueOnce(true);

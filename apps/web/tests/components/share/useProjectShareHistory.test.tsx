@@ -33,6 +33,14 @@ describe('project share history', () => {
     await act(async () => { await Promise.resolve(); });
     expect(result.current).toBeNull();
   });
+  it('treats WORKSPACE_IDENTITY_REQUIRED 409 as authoritative never-shared', async () => {
+    request.mockResolvedValue(Response.json({ error: 'WORKSPACE_IDENTITY_REQUIRED', message: 'sign in required' }, { status: 409 }));
+    const { result } = renderHook(() => useProjectShareHistory('p', null, 'file'));
+    await waitFor(() => expect(result.current).toEqual({ projectId: 'p', bindingExists: false, hasEverShared: false, publications: [] }));
+    expect(request).toHaveBeenCalledWith('/api/projects/p/share-state', expect.objectContaining({ cache: 'no-store' }));
+    expect(request.mock.calls[0]?.[1]).not.toHaveProperty('headers');
+  });
+
   it('rejects late old-account false after a login boundary', async () => {
     let finish!: (response: Response) => void;
     request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));

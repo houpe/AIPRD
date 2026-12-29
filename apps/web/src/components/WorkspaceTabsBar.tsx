@@ -2734,6 +2734,10 @@ export function WorkspaceTabsBar({
           shareReadStatus={deleteFlow.shareReadStatus}
           pending={deleteFlow.pending}
           failed={deleteFlow.failed}
+          errorMessage={deleteFlow.errorMessage}
+          localFilesPath={deleteFlow.localFilesPath}
+          deleteLocalFiles={deleteFlow.deleteLocalFiles}
+          onDeleteLocalFilesChange={deleteFlow.setDeleteLocalFiles}
           onCancel={deleteFlow.cancel}
           onConfirm={() => void deleteFlow.commit()}
         />,

@@ -58,7 +58,7 @@ async function startProjectStubServer(deleteResponse: unknown = { ok: true }, sh
         res.end(JSON.stringify(deleteResponse));
         return;
       }
-      if (captured.method === 'DELETE' && captured.url === '/api/projects/project-1') {
+      if (captured.method === 'DELETE' && (captured.url === '/api/projects/project-1' || captured.url === '/api/projects/project-1?deleteLocalFiles=1')) {
         res.end(JSON.stringify(deleteResponse));
         return;
       }
@@ -373,6 +373,22 @@ describe('od project CLI', () => {
     if (json) expect(JSON.parse(result.stdout)).toEqual({ ok: true });
     else expect(result.stdout).toBe('[project] deleted project-1\n');
     expect(stub.requests).toHaveLength(1);
+  });
+  it('delete keeps local files by default and reports the kept path', async () => {
+    const body = { ok: true, localFilesPath: '/tmp/project-1', localFilesDeleted: false };
+    stub = await startProjectStubServer(body);
+    const result = await runCli(['project', 'delete', 'project-1', '--daemon-url', stub.baseUrl]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe('[project] deleted project-1\n[project] local files kept at /tmp/project-1\n');
+    expect(stub.requests[0]).toMatchObject({ method: 'DELETE', url: '/api/projects/project-1' });
+  });
+  it('delete --delete-local-files requests deleteLocalFiles=1 and reports removed files', async () => {
+    const body = { ok: true, localFilesPath: '/tmp/project-1', localFilesDeleted: true };
+    stub = await startProjectStubServer(body);
+    const result = await runCli(['project', 'delete', 'project-1', '--delete-local-files', '--daemon-url', stub.baseUrl]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe('[project] deleted project-1\n[project] local files deleted at /tmp/project-1\n');
+    expect(stub.requests[0]).toMatchObject({ method: 'DELETE', url: '/api/projects/project-1?deleteLocalFiles=1' });
   });
 
   it.each(['publish', 'resume', 'get'])('%s reports no-link success without printing undefined or declaring failure', async action => {

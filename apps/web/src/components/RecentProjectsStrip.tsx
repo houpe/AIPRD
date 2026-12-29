@@ -32,6 +32,7 @@ import { Icon } from './Icon';
 import type { IconName } from './Icon';
 import { RemixIcon } from './RemixIcon';
 import { ProjectDeleteConfirmDialog } from './project-actions/ProjectDeleteConfirmDialog';
+import deleteDialogStyles from './project-actions/ProjectDeleteConfirmDialog.module.css';
 import { useProjectDeleteFlow } from './project-actions/useProjectDeleteFlow';
 import { useBatchProjectShareCount } from './project-actions/useBatchProjectShareCount';
 import { useProjectDuplicateFlow } from './project-actions/useProjectDuplicateFlow';
@@ -109,7 +110,7 @@ interface Props {
    * background cover work can resume after the foreground attempt finishes. */
   onOpen: (id: string) => boolean | void | Promise<boolean | void>;
   onViewAll?: () => void;
-  onDelete?: (id: string) => Promise<boolean | void> | boolean | void;
+  onDelete?: (id: string, options?: { deleteLocalFiles?: boolean }) => Promise<boolean | void> | boolean | void;
   onDuplicate?: (id: string) => Promise<void> | void;
   onRename?: (id: string, name: string) => void;
   limit?: number;
@@ -476,6 +477,7 @@ export function RecentProjectsStrip({
   // spans N projects), mirroring the projects grid's own batch delete.
   const [bulkMoveAction, setBulkMoveAction] = useState<'to-team' | 'to-personal' | null>(null);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleteLocalFiles, setBulkDeleteLocalFiles] = useState(false);
 
   useEffect(() => {
     if (limit !== undefined) return;
@@ -1167,10 +1169,13 @@ export function RecentProjectsStrip({
     setBulkDeleteOpen(false);
     exitSelectionMode();
     if (!onDelete || ids.length === 0) return;
+    const deleteLocalFiles = bulkDeleteLocalFiles;
     const deleted = await Promise.all(
       ids.map(async (id) => {
         try {
-          const result = await onDelete(id);
+          const result = deleteLocalFiles
+            ? await onDelete(id, { deleteLocalFiles: true })
+            : await onDelete(id);
           return result === false ? null : id;
         } catch (err) {
           console.warn('[RecentProjectsStrip] bulk delete project failed:', err);
@@ -1470,6 +1475,7 @@ export function RecentProjectsStrip({
                   trackCollection('bulk_delete', {
                     selection_count_bucket: countBucket(selectedCount),
                   });
+                  setBulkDeleteLocalFiles(false);
                   setBulkDeleteOpen(true);
                 }}
               >
@@ -1908,6 +1914,9 @@ export function RecentProjectsStrip({
           pending={deleteFlow.pending}
           failed={deleteFlow.failed}
           errorMessage={deleteFlow.errorMessage}
+          localFilesPath={deleteFlow.localFilesPath}
+          deleteLocalFiles={deleteFlow.deleteLocalFiles}
+          onDeleteLocalFilesChange={deleteFlow.setDeleteLocalFiles}
           onCancel={deleteFlow.cancel}
           onConfirm={() => void deleteFlow.commit()}
         />
@@ -2005,6 +2014,23 @@ export function RecentProjectsStrip({
           {batchShares.count !== null && batchShares.count > 0 ? (
             <DialogDescription>{t('designs.deleteActiveShares', { count: batchShares.count })}</DialogDescription>
           ) : null}
+          <div className={deleteDialogStyles.localFiles} data-testid="bulk-delete-local-files">
+            <p className={deleteDialogStyles.localFilesNotice}>{t('designs.deleteFilesKeptNotice')}</p>
+            <label className={deleteDialogStyles.localFilesOption}>
+              <input
+                type="checkbox"
+                checked={bulkDeleteLocalFiles}
+                onChange={(event) => setBulkDeleteLocalFiles(event.target.checked)}
+                data-testid="bulk-delete-local-files-checkbox"
+              />
+              <span>{t('designs.deleteFilesCheckbox')}</span>
+            </label>
+            {bulkDeleteLocalFiles ? (
+              <p className={deleteDialogStyles.localFilesWarning} role="alert" data-testid="bulk-delete-local-files-warning">
+                {t('designs.deleteFilesWarning')}
+              </p>
+            ) : null}
+          </div>
           {batchShares.pending ? <p role="status">{t('common.loading')}</p> : null}
           {batchShares.failed ? <p role="alert">{t('ds.actionFailed')}</p> : null}
           <DialogFooter className="row">

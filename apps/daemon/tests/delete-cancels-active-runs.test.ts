@@ -12,7 +12,7 @@
 import express from 'express';
 import type { Response } from 'express';
 import type { AddressInfo } from 'node:net';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -109,6 +109,7 @@ async function mountProjectApp(
   const app = express();
   app.use(express.json());
   const noop = vi.fn();
+  const removeProjectDirMock = vi.fn(async () => {});
   registerProjectRoutes(app, {
     db,
     design: { runs },
@@ -131,7 +132,7 @@ async function mountProjectApp(
       getProject,
       updateProject,
       dbDeleteProject,
-      removeProjectDir: vi.fn(async () => {}),
+      removeProjectDir: removeProjectDirMock,
       stageProjectDirsForDelete: vi.fn(async () => {}),
       validateLinkedDirs: vi.fn(() => ({ dirs: [], error: null })),
       // Real db-backed workspace-project lookups: the delete route's
@@ -203,6 +204,7 @@ async function mountProjectApp(
   return {
     base,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    removeProjectDirMock,
   };
 }
 
@@ -368,5 +370,101 @@ describe('DELETE project cancels its active runs (#5468)', () => {
     expect(runs.list({ projectId: 'p1', status: 'active' })).toEqual([]);
     expect(runs.list({ projectId: 'p2', status: 'active' })).toHaveLength(1);
     expect(getProject(db, 'p1')).toBeNull();
+  });
+});
+
+describe('DELETE project local-file retention', () => {
+  let tempDir: string;
+  let db: Db;
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(path.join(os.tmpdir(), 'od-delete-local-files-'));
+    db = openDatabase(tempDir, { dataDir: tempDir });
+  });
+
+  afterEach(() => {
+    closeDatabase();
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('keeps local files by default and reports the local files path', async () => {
+    const now = Date.now();
+    insertProject(db, { id: 'p-keep', name: 'Keep files', createdAt: now, updatedAt: now });
+    const runs = makeRunService();
+    const app = await mountProjectApp(db, runs, tempDir);
+    try {
+      const res = await fetch(`${app.base}/api/projects/p-keep`, { method: 'DELETE' });
+      expect(res.status).toBe(200);
+      const body = await res.json() as { ok: boolean; localFilesPath?: string; localFilesDeleted?: boolean };
+      expect(body.ok).toBe(true);
+      expect(body.localFilesDeleted).toBe(false);
+      expect(body.localFilesPath).toBe(path.join(tempDir, 'p-keep'));
+      expect(app.removeProjectDirMock).not.toHaveBeenCalled();
+      expect(getProject(db, 'p-keep')).toBeNull();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('deletes local files only when explicitly requested with deleteLocalFiles=1', async () => {
+    const now = Date.now();
+    insertProject(db, { id: 'p-delete', name: 'Delete files', createdAt: now, updatedAt: now });
+    const runs = makeRunService();
+    const app = await mountProjectApp(db, runs, tempDir);
+    try {
+      const res = await fetch(`${app.base}/api/projects/p-delete?deleteLocalFiles=1`, { method: 'DELETE' });
+      expect(res.status).toBe(200);
+      const body = await res.json() as { ok: boolean; localFilesDeleted?: boolean };
+      expect(body.localFilesDeleted).toBe(true);
+      expect(app.removeProjectDirMock).toHaveBeenCalledWith(tempDir, 'p-delete');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('keeps an imported folder by default and deletes it only on explicit opt-in', async () => {
+    const importedDir = mkdtempSync(path.join(os.tmpdir(), 'od-imported-folder-'));
+    writeFileSync(path.join(importedDir, 'index.html'), '<html>keep me</html>', 'utf8');
+    mkdirSync(path.join(importedDir, 'pages'));
+    writeFileSync(path.join(importedDir, 'pages', 'a.html'), 'a', 'utf8');
+    const now = Date.now();
+    insertProject(db, {
+      id: 'p-imported-keep', name: 'Imported keep', createdAt: now, updatedAt: now,
+      metadata: { importedFrom: 'folder', baseDir: importedDir },
+    });
+    const runs = makeRunService();
+    const app = await mountProjectApp(db, runs, tempDir);
+    try {
+      const res = await fetch(`${app.base}/api/projects/p-imported-keep`, { method: 'DELETE' });
+      expect(res.status).toBe(200);
+      const body = await res.json() as { ok: boolean; localFilesPath?: string; localFilesDeleted?: boolean };
+      expect(body.localFilesPath).toBe(importedDir);
+      expect(body.localFilesDeleted).toBe(false);
+      expect(existsSync(path.join(importedDir, 'index.html'))).toBe(true);
+      expect(existsSync(path.join(importedDir, 'pages', 'a.html'))).toBe(true);
+      expect(getProject(db, 'p-imported-keep')).toBeNull();
+    } finally {
+      await app.close();
+      rmSync(importedDir, { recursive: true, force: true });
+    }
+
+    const secondDir = mkdtempSync(path.join(os.tmpdir(), 'od-imported-folder-'));
+    writeFileSync(path.join(secondDir, 'index.html'), '<html>delete me</html>', 'utf8');
+    insertProject(db, {
+      id: 'p-imported-delete', name: 'Imported delete', createdAt: now, updatedAt: now,
+      metadata: { importedFrom: 'folder', baseDir: secondDir },
+    });
+    const app2 = await mountProjectApp(db, runs, tempDir);
+    try {
+      const res = await fetch(`${app2.base}/api/projects/p-imported-delete?deleteLocalFiles=1`, { method: 'DELETE' });
+      expect(res.status).toBe(200);
+      const body = await res.json() as { ok: boolean; localFilesDeleted?: boolean };
+      expect(body.localFilesDeleted).toBe(true);
+      expect(existsSync(secondDir)).toBe(false);
+      expect(getProject(db, 'p-imported-delete')).toBeNull();
+    } finally {
+      await app2.close();
+      rmSync(secondDir, { recursive: true, force: true });
+    }
   });
 });

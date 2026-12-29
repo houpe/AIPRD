@@ -89,8 +89,15 @@ it('All Projects batch checks both selected projects and warns of the aggregate 
   expect(dialog.isConnected).toBe(false);
 });
 
-it('All Projects batch never deletes when workspace context is missing and no share count is known', () => {
+it('All Projects batch deletes without a workspace identity when share-state reports WORKSPACE_IDENTITY_REQUIRED', async () => {
   workspaceContext = null;
+  request.mockImplementation(async (url, init) => {
+    if (String(url).endsWith('/share-state')) {
+      expect((init as RequestInit | undefined)?.headers).toBeUndefined();
+      return Response.json({ error: 'WORKSPACE_IDENTITY_REQUIRED', message: 'sign in required' }, { status: 409 });
+    }
+    return new Response('', { status: 200 });
+  });
   const other: Project = { ...project, id: 'project-2', name: 'Brand system' };
   render(<DesignsTab projects={[project, other]} skills={[]} designSystems={[]} onOpen={vi.fn()} onOpenLiveArtifact={vi.fn()} onDelete={remove} />);
   fireEvent.click(screen.getByRole('button', { name: 'Select' }));
@@ -98,11 +105,31 @@ it('All Projects batch never deletes when workspace context is missing and no sh
   fireEvent.click(screen.getByText('Brand system').closest('.design-card') as HTMLElement);
   fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }));
   const dialog = screen.getByRole('alertdialog');
-  expect(within(dialog).getByRole('button', { name: 'Delete selected' })).toBeDisabled();
-  expect(within(dialog).getByRole('alert')).toBeVisible();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete selected' }));
-  expect(remove).not.toHaveBeenCalled();
-  expect(request.mock.calls.filter(([url]) => String(url).endsWith('/share-state'))).toHaveLength(0);
+  expect(await within(dialog).findByTestId('batch-delete-local-files-checkbox')).toBeVisible();
+  const accept = within(dialog).getByRole('button', { name: 'Delete selected' });
+  await waitFor(() => expect(accept).toBeEnabled());
+  expect(within(dialog).queryByRole('alert')).toBeNull();
+  fireEvent.click(accept);
+  await waitFor(() => expect(remove).toHaveBeenCalledTimes(2));
+  expect(remove.mock.calls.map(([id]) => id).sort()).toEqual([project.id, other.id]);
+});
+
+it('All Projects card deletes without a workspace identity when share-state reports WORKSPACE_IDENTITY_REQUIRED', async () => {
+  workspaceContext = null;
+  request.mockImplementation(async (url) => {
+    if (String(url).endsWith('/share-state')) {
+      return Response.json({ error: 'WORKSPACE_IDENTITY_REQUIRED', message: 'sign in required' }, { status: 409 });
+    }
+    return new Response('', { status: 200 });
+  });
+  render(<DesignsTab projects={[project]} skills={[]} designSystems={[]} onOpen={vi.fn()} onOpenLiveArtifact={vi.fn()} onDelete={remove} />);
+  fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+  const accept = await screen.findByTestId('project-delete-confirm-accept');
+  await waitFor(() => expect(accept).toBeEnabled());
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(accept);
+  await waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith(project.id));
 });
 it('never treats one failed project share-state read as zero links or deletes a partial batch', async () => {
   const other: Project = { ...project, id: 'project-2', name: 'Brand system' };

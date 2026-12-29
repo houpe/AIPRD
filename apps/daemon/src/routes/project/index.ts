@@ -9,8 +9,9 @@ import type { PrdBase, ProjectPrd } from '@open-design/contracts/studio';
 import { registerPrdRoutes } from './oneprd.js';
 import { publicFileMutationHandler } from '../public-file-mutation-handler.js';
 import { createPublicFileMutations, type PublicFileMutations } from '../../collab/public-file-mutations.js';
-import { rm } from 'node:fs/promises';
+import { lstat, realpath, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load } from 'cheerio';
@@ -614,6 +615,39 @@ function projectDetailResolvedDir(
   return resolveProjectDir(projectsRoot, project.id, project.metadata, {
     allowUnavailableSandboxImportedProject: true,
   });
+}
+
+/**
+ * Guarded recursive delete for an imported project's own backing folder
+ * (`metadata.baseDir`). Only called when the user explicitly requests deleting
+ * local files together with the project. Refuses the filesystem root, the
+ * user's home directory, the daemon data directory, anything overlapping the
+ * data directory, and non-directory / symlink targets.
+ */
+async function removeImportedProjectFolder(targetDir: string, runtimeDataDir: string): Promise<void> {
+  const normalized = path.resolve(targetDir);
+  const parsed = path.parse(normalized);
+  if (normalized === parsed.root) throw new Error('refusing to delete filesystem root');
+  const home = homedir();
+  const homeReal = await realpath(home).catch(() => home);
+  const targetReal = await realpath(normalized).catch(() => normalized);
+  const dataDir = path.resolve(runtimeDataDir);
+  const dataReal = await realpath(dataDir).catch(() => dataDir);
+  for (const candidate of new Set([normalized, targetReal])) {
+    if (candidate === home || candidate === homeReal) {
+      throw new Error('refusing to delete the home directory');
+    }
+    for (const data of new Set([dataDir, dataReal])) {
+      if (candidate === data || candidate.startsWith(data + path.sep) || data.startsWith(candidate + path.sep)) {
+        throw new Error('refusing to delete a path that overlaps the daemon data directory');
+      }
+    }
+  }
+  const stats = await lstat(normalized);
+  if (!stats.isDirectory() || stats.isSymbolicLink()) {
+    throw new Error('refusing to delete a project root that is not a plain directory');
+  }
+  await rm(targetReal, { recursive: true, force: true });
 }
 
 /**
@@ -5686,9 +5720,25 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
       // are removed, otherwise the CLI subprocess is orphaned — it keeps
       // billing and writes into a directory that no longer exists (#5468).
       await cancelRunsOwnedBy(design.runs, { projectId: project.id });
+      const externalBaseDir = typeof project.metadata?.baseDir === 'string'
+        && path.isAbsolute(path.normalize(project.metadata.baseDir))
+        ? path.normalize(project.metadata.baseDir)
+        : null;
+      const localFilesPath = externalBaseDir ?? path.join(PROJECTS_DIR, project.id);
+      // Deleting a project removes its record only by default: local files stay
+      // on disk unless the caller explicitly opts in with ?deleteLocalFiles=1.
+      const deleteLocalFiles = req.query?.deleteLocalFiles === '1' || req.query?.deleteLocalFiles === 'true';
+      if (deleteLocalFiles) {
+        if (externalBaseDir) await removeImportedProjectFolder(externalBaseDir, ctx.paths.RUNTIME_DATA_DIR);
+        await removeProjectDir(PROJECTS_DIR, req.params.id);
+      }
       dbDeleteProject(db, req.params.id);
-      await removeProjectDir(PROJECTS_DIR, req.params.id).catch(() => {});
-      const body: ProjectDeleteResponse = { ok: true, ...(shareResiduals?.length ? { shareResiduals } : {}) };
+      const body: ProjectDeleteResponse = {
+        ok: true,
+        localFilesPath,
+        localFilesDeleted: deleteLocalFiles,
+        ...(shareResiduals?.length ? { shareResiduals } : {}),
+      };
       res.json(body);
     } catch (err: any) {
       sendApiError(res, 400, 'BAD_REQUEST', String(err));

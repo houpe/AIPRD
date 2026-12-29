@@ -49,3 +49,40 @@
 }
 
 .activeShareDialog .activeShareFooter button:disabled { cursor: not-allowed; opacity: 0.55; }
+
+.localFiles {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.localFilesNotice,
+.localFilesPath {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.localFilesPath {
+  word-break: break-all;
+}
+
+.localFilesOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-strong);
+  cursor: pointer;
+}
+
+.localFilesOption input {
+  margin: 0;
+}
+
+.localFilesWarning {
+  margin: 0;
+  color: var(--danger, #c0392b);
+}

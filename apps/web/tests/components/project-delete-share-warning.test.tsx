@@ -9,9 +9,9 @@ const context: WorkspaceCollabContext = { workspaceId: 'ws', workspaceType: 'per
 const project: Project = { id: 'project', name: 'Example', skillId: null, designSystemId: null, createdAt: 1, updatedAt: 1 };
 const request = vi.fn<typeof fetch>();
 const remove = vi.fn(async () => true);
-function Harness() {
+function Harness({ item = project }: { item?: Project } = {}) {
   const flow = useProjectDeleteFlow({ onDelete: remove, analyticsPage: 'home', workspaceContext: context });
-  return <><button onClick={() => flow.request(project)}>Request delete</button><button onClick={() => void flow.commit()}>Invoke commit directly</button>{flow.target ? <ProjectDeleteConfirmDialog projectName={flow.target.name} activeShareCount={flow.activeShareCount} shareReadStatus={flow.shareReadStatus} pending={flow.pending} failed={flow.failed} onCancel={flow.cancel} onConfirm={() => void flow.commit()} /> : null}</>;
+  return <><button onClick={() => flow.request(item)}>Request delete</button><button onClick={() => void flow.commit()}>Invoke commit directly</button>{flow.target ? <ProjectDeleteConfirmDialog projectName={flow.target.name} activeShareCount={flow.activeShareCount} shareReadStatus={flow.shareReadStatus} pending={flow.pending} failed={flow.failed} errorMessage={flow.errorMessage} localFilesPath={flow.localFilesPath} deleteLocalFiles={flow.deleteLocalFiles} onDeleteLocalFilesChange={flow.setDeleteLocalFiles} onCancel={flow.cancel} onConfirm={() => void flow.commit()} /> : null}</>;
 }
 beforeEach(() => { request.mockReset(); remove.mockClear(); vi.stubGlobal('fetch', request); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -90,4 +90,27 @@ it('canceling ignores a late history response and never deletes', async () => {
   await act(async () => finish(history(['active'])));
   expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(remove).not.toHaveBeenCalled();
+});
+it('keeps local files by default and passes deleteLocalFiles only when checked', async () => {
+  request.mockImplementation(async () => history([]));
+  render(<Harness item={{ ...project, metadata: { kind: 'prototype', baseDir: '/Users/me/Downloads/Example' } }} />);
+  fireEvent.click(screen.getByText('Request delete'));
+  expect(await screen.findByText('Local files: /Users/me/Downloads/Example')).toBeVisible();
+  expect(screen.getByText('Only the project is removed. Local files stay on disk.')).toBeVisible();
+  const accept = screen.getByTestId('project-delete-confirm-accept');
+  await waitFor(() => expect(accept).toBeEnabled());
+  expect(screen.getByTestId('project-delete-local-files-checkbox')).not.toBeChecked();
+  fireEvent.click(screen.getByTestId('project-delete-local-files-checkbox'));
+  expect(screen.getByTestId('project-delete-local-files-warning')).toBeVisible();
+  fireEvent.click(accept);
+  await waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith('project', { deleteLocalFiles: true }));
+});
+it('default delete call omits the deleteLocalFiles option and keeps local files', async () => {
+  request.mockImplementation(async () => history([]));
+  render(<Harness />);
+  fireEvent.click(screen.getByText('Request delete'));
+  const accept = screen.getByTestId('project-delete-confirm-accept');
+  await waitFor(() => expect(accept).toBeEnabled());
+  fireEvent.click(accept);
+  await waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith('project'));
 });

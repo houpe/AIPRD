@@ -41,7 +41,21 @@ export function useProjectShareHistoryState(projectId: string | undefined, conte
             cache: 'no-store', signal: controller?.signal,
             ...(context ? { headers: workspaceProjectHeaders(context) } : {}),
           });
-          value = response.ok ? await response.json() : null;
+          if (response.ok) {
+            value = await response.json();
+          } else if (response.status === 409) {
+            // No signed-in workspace identity means no public link can exist
+            // under the current identity (public links require a workspace).
+            // The daemon answers 409 WORKSPACE_IDENTITY_REQUIRED; treat that as
+            // an authoritative "never shared" instead of an unreadable failure,
+            // otherwise local-only users can never delete a project.
+            const body = await response.json().catch(() => null) as { error?: unknown } | null;
+            value = body?.error === 'WORKSPACE_IDENTITY_REQUIRED'
+              ? { projectId, bindingExists: false, hasEverShared: false, publications: [] }
+              : null;
+          } else {
+            value = null;
+          }
         } catch {
           value = null; // Do not convert an authorization/transport failure to false.
         }

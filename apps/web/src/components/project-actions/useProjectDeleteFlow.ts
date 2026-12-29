@@ -14,7 +14,10 @@ import { currentWorkspaceAccountGeneration } from '../../collab/workspace-identi
 
 /** Return `false` (or reject) when the daemon refused or the request failed;
  *  anything else means the project is gone. */
-export type ProjectDeleteHandler = (id: string) => Promise<boolean | void> | boolean | void;
+export type ProjectDeleteHandler = (
+  id: string,
+  options?: { deleteLocalFiles?: boolean },
+) => Promise<boolean | void> | boolean | void;
 
 /**
  * The confirm → request → settle state behind {@link ProjectDeleteConfirmDialog},
@@ -34,24 +37,34 @@ export function useProjectDeleteFlow(input: {
   const { onDelete, analyticsPage, workspaceContext } = input;
   const analytics = useAnalytics();
   const [target, setTarget] = useState<Project | null>(null);
+  const [deleteLocalFiles, setDeleteLocalFiles] = useState(false);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   const [failed, setFailed] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const accountGeneration = currentWorkspaceAccountGeneration();
-  const { history, status } = useProjectShareHistoryState(target && workspaceContext ? target.id : undefined, workspaceContext, 'delete-confirmation');
-  const shareReadStatus = target && !workspaceContext ? 'error' : status;
+  // Always read the share state for the target, even without a workspace
+  // context: the daemon answers 409 WORKSPACE_IDENTITY_REQUIRED when no
+  // workspace identity exists, which the hook maps to an authoritative
+  // "never shared" (no public links can exist without a workspace).
+  const { history, status } = useProjectShareHistoryState(target?.id, workspaceContext, 'delete-confirmation');
+  const shareReadStatus = target ? status : 'idle';
   const activeShareCount = history ? history.publications.filter(publication => publication.status === 'active').length : null;
+  const localFilesPath = target && typeof target.metadata?.baseDir === 'string' && target.metadata.baseDir.trim()
+    ? target.metadata.baseDir
+    : null;
 
   const request = useCallback((project: Project) => {
     setFailed(false);
     setErrorMessage(null);
+    setDeleteLocalFiles(false);
     setTarget(project);
   }, []);
 
   const cancel = useCallback(() => {
     if (pending) return;
     setTarget(null);
+    setDeleteLocalFiles(false);
     setFailed(false);
     setErrorMessage(null);
   }, [pending]);
@@ -66,7 +79,9 @@ export function useProjectDeleteFlow(input: {
     setErrorMessage(null);
     setPending(true);
     try {
-      const result = await onDelete(target.id);
+      const result = deleteLocalFiles
+        ? await onDelete(target.id, { deleteLocalFiles: true })
+        : await onDelete(target.id);
       if (result === false) {
         trackWorkspaceProjectActionResult(analytics.track, {
           page_name: analyticsPage,
@@ -84,6 +99,7 @@ export function useProjectDeleteFlow(input: {
         return;
       }
       setTarget(null);
+      setDeleteLocalFiles(false);
       trackWorkspaceProjectActionResult(analytics.track, {
         page_name: analyticsPage,
         area: 'project_collection',
@@ -115,7 +131,20 @@ export function useProjectDeleteFlow(input: {
       inFlight.current = false;
       setPending(false);
     }
-  }, [activeShareCount, accountGeneration, analytics.track, analyticsPage, onDelete, pending, shareReadStatus, target, workspaceContext]);
+  }, [activeShareCount, accountGeneration, analytics.track, analyticsPage, deleteLocalFiles, onDelete, pending, shareReadStatus, target, workspaceContext]);
 
-  return { target, pending, failed, errorMessage, activeShareCount, shareReadStatus, request, cancel, commit };
+  return {
+    target,
+    pending,
+    failed,
+    errorMessage,
+    activeShareCount,
+    shareReadStatus,
+    localFilesPath,
+    deleteLocalFiles,
+    setDeleteLocalFiles,
+    request,
+    cancel,
+    commit,
+  };
 }

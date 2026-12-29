@@ -1180,9 +1180,11 @@ export async function deleteProject(
   id: string,
   workspaceContext?: WorkspaceCollabContext | null,
   onShareResiduals?: (rows: ReadonlyArray<ProjectDeleteShareResidual>) => void,
+  options: { deleteLocalFiles?: boolean } = {},
 ): Promise<true> {
   try {
-    const resp = await fetch(`/api/projects/${encodeURIComponent(id)}`, {
+    const query = options.deleteLocalFiles ? '?deleteLocalFiles=1' : '';
+    const resp = await fetch(`/api/projects/${encodeURIComponent(id)}${query}`, {
       method: 'DELETE',
       ...(workspaceContext ? { headers: workspaceProjectHeaders(workspaceContext) } : {}),
     });

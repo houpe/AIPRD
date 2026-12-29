@@ -37,7 +37,8 @@ import {
 import { LiveArtifactBadges } from "./LiveArtifactBadges";
 import { Toast } from "./Toast";
 import { ProjectDeleteConfirmDialog } from "./project-actions/ProjectDeleteConfirmDialog";
-import { useProjectDeleteFlow } from "./project-actions/useProjectDeleteFlow";
+import deleteDialogStyles from "./project-actions/ProjectDeleteConfirmDialog.module.css";
+import { useProjectDeleteFlow, type ProjectDeleteHandler } from "./project-actions/useProjectDeleteFlow";
 import { useBatchProjectShareCount } from "./project-actions/useBatchProjectShareCount";
 import {
 	HtmlProjectCoverFrame,
@@ -118,7 +119,7 @@ interface Props {
 	designSystems: DesignSystemSummary[];
 	onOpen: (id: string) => void;
 	onOpenLiveArtifact: (projectId: string, artifactId: string) => void;
-	onDelete: (id: string) => Promise<boolean | void> | boolean | void;
+	onDelete: ProjectDeleteHandler;
 	onDuplicate?: (id: string) => Promise<void> | void;
 	onRename?: (id: string, name: string) => void;
 	onNewProject?: () => void;
@@ -189,6 +190,8 @@ export function DesignsTab({
 	const [confirmPending, setConfirmPending] = useState(false);
 	const [confirmError, setConfirmError] = useState<string | null>(null);
 	const [batchDeleteIds, setBatchDeleteIds] = useState<string[]>([]);
+	const [batchDeleteLocalFiles, setBatchDeleteLocalFiles] = useState(false);
+	const batchDeleteLocalFilesRef = useRef(false);
 	const batchShares = useBatchProjectShareCount(confirmTarget ? batchDeleteIds : [], workspaceContext);
 	const [view, setView] = useState<ViewMode>(() => {
 		if (typeof window === "undefined") return "grid";
@@ -521,16 +524,21 @@ export function DesignsTab({
 		const ids = Array.from(selected);
 		if (ids.length === 0) return;
 		setConfirmError(null);
+		setBatchDeleteLocalFiles(false);
+		batchDeleteLocalFilesRef.current = false;
 		setBatchDeleteIds(ids);
 		setConfirmTarget({
 			title: t("designs.deleteTitle"),
 			message: t("designs.deleteSelectedConfirm", { n: ids.length }),
 			confirmLabel: t("designs.deleteSelected"),
 			onConfirm: async () => {
+				const deleteLocalFiles = batchDeleteLocalFilesRef.current;
 				const results = await Promise.all(
 					ids.map(async (id) => {
 						try {
-							const result = await onDelete(id);
+							const result = deleteLocalFiles
+								? await onDelete(id, { deleteLocalFiles: true })
+								: await onDelete(id);
 							return result !== false;
 						} catch {
 							return false;
@@ -1244,6 +1252,9 @@ export function DesignsTab({
 					pending={deleteFlow.pending}
 					failed={deleteFlow.failed}
 					errorMessage={deleteFlow.errorMessage}
+					localFilesPath={deleteFlow.localFilesPath}
+					deleteLocalFiles={deleteFlow.deleteLocalFiles}
+					onDeleteLocalFilesChange={deleteFlow.setDeleteLocalFiles}
 					onCancel={deleteFlow.cancel}
 					onConfirm={() => void deleteFlow.commit()}
 				/>
@@ -1265,6 +1276,30 @@ export function DesignsTab({
 					<DialogDescription className="modal-confirm-message">{confirmTarget.message}</DialogDescription>
 					{batchDeleteIds.length > 0 && batchShares.count !== null && batchShares.count > 0 ? (
 						<DialogDescription>{t("designs.deleteActiveShares", { count: batchShares.count })}</DialogDescription>
+					) : null}
+					{batchDeleteIds.length > 0 ? (
+						<div className={deleteDialogStyles.localFiles} data-testid="batch-delete-local-files">
+							<p className={deleteDialogStyles.localFilesNotice}>{t("designs.deleteFilesKeptNotice")}</p>
+							<label className={deleteDialogStyles.localFilesOption}>
+								<input
+									type="checkbox"
+									checked={batchDeleteLocalFiles}
+									disabled={confirmPending}
+									onChange={(event) => {
+										const next = event.target.checked;
+										batchDeleteLocalFilesRef.current = next;
+										setBatchDeleteLocalFiles(next);
+									}}
+									data-testid="batch-delete-local-files-checkbox"
+								/>
+								<span>{t("designs.deleteFilesCheckbox")}</span>
+							</label>
+							{batchDeleteLocalFiles ? (
+								<p className={deleteDialogStyles.localFilesWarning} role="alert" data-testid="batch-delete-local-files-warning">
+									{t("designs.deleteFilesWarning")}
+								</p>
+							) : null}
+						</div>
 					) : null}
 					{batchDeleteIds.length > 0 && batchShares.pending ? <p role="status">{t("common.loading")}</p> : null}
 					{batchDeleteIds.length > 0 && batchShares.failed ? <p role="alert">{t("ds.actionFailed")}</p> : null}

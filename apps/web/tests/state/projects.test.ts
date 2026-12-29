@@ -1208,6 +1208,16 @@ describe('deleteProject', () => {
     expect(init).toEqual({ method: 'DELETE' });
   });
 
+  it('opt-in local file deletion appends deleteLocalFiles=1 to the DELETE request', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await deleteProject('local-only-project', null, undefined, { deleteLocalFiles: true });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/projects/local-only-project?deleteLocalFiles=1');
+    expect(fetchMock.mock.calls[0]?.[1]).toEqual({ method: 'DELETE' });
+  });
+
   it('reports failure when the daemon refuses the delete', async () => {
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => new Response(null, { status: 403 })));
 

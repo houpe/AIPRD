@@ -1005,7 +1005,7 @@ interface Props {
     confirmed: Project,
   ) => void;
   onProjectsRefresh: () => void;
-  onDeleteProject?: (id: string) => Promise<boolean> | boolean;
+  onDeleteProject?: (id: string, options?: { deleteLocalFiles?: boolean }) => Promise<boolean> | boolean;
   onChangeDefaultDesignSystem?: (designSystemId: string | null) => void;
   onDesignSystemsRefresh?: () => Promise<void> | void;
   onCreateProjectFromDesignSystem?: (designSystemId: string, title: string) => Promise<void> | void;

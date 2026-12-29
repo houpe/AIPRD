@@ -245,7 +245,7 @@ it('S14 confirms a personal project only after each active public alias was stop
   }))({ ...scope, projectId: id });
   const response = await fetch(`${baseUrl}/api/projects/${projectId}`, { method: 'DELETE', headers: ownerHeaders() });
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ ok: true });
+  expect(await response.json()).toMatchObject({ ok: true, localFilesDeleted: false });
   expect([...remote.values()]).toEqual(['stopped', 'stopped']);
   expect(store.listByProject(scope)).toEqual([]);
   expect(getProject(db, projectId)).toBeNull();
@@ -289,7 +289,7 @@ it('deletes a personal project with durable per-file residuals and retries indep
   store.enqueueStop(terminal); for (let i = 0; i < 4; i++) store.recordStopFailure(terminal);
   const response = await fetch(`${baseUrl}/api/projects/${projectId}`, { method: 'DELETE', headers: ownerHeaders() });
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ ok: true, shareResiduals: [
+  expect(await response.json()).toMatchObject({ ok: true, localFilesDeleted: false, shareResiduals: [
     { filePath: 'retry.html', slug: 'retry.html', retrying: true },
     { filePath: 'terminal.html', slug: 'terminal.html', retrying: false },
   ] });
@@ -354,7 +354,7 @@ describe('DELETE /api/projects/:id unshares a team-visible project from the hub 
       headers: ownerHeaders(),
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toMatchObject({ ok: true, localFilesDeleted: false });
 
     // The real hub state actually transitioned — not just "a function was
     // called". This is the fix for the reported bug #1 pattern applied to

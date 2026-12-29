@@ -27,3 +27,31 @@ it('uses the S14 active-share confirmation button treatment and cancel never del
   expect(onCancel).toHaveBeenCalledOnce();
   expect(onConfirm).not.toHaveBeenCalled();
 });
+
+it('explains local files stay on disk by default and offers an opt-in checkbox to delete them', () => {
+  const onDeleteLocalFilesChange = vi.fn();
+  const commonProps = {
+    projectName: 'Example',
+    activeShareCount: 0,
+    shareReadStatus: 'ready' as const,
+    pending: false,
+    failed: false,
+    localFilesPath: '/Users/me/Downloads/demo',
+    onDeleteLocalFilesChange,
+    onCancel: vi.fn(),
+    onConfirm: vi.fn(),
+  };
+  const { rerender } = render(<ProjectDeleteConfirmDialog {...commonProps} deleteLocalFiles={false} />);
+  expect(screen.getByText('Only the project is removed. Local files stay on disk.')).toBeVisible();
+  expect(screen.getByText('Local files: /Users/me/Downloads/demo')).toBeVisible();
+  const checkbox = screen.getByTestId('project-delete-local-files-checkbox') as HTMLInputElement;
+  expect(checkbox.checked).toBe(false);
+  expect(screen.queryByTestId('project-delete-local-files-warning')).toBeNull();
+  fireEvent.click(checkbox);
+  expect(onDeleteLocalFilesChange).toHaveBeenCalledWith(true);
+
+  rerender(<ProjectDeleteConfirmDialog {...commonProps} deleteLocalFiles />);
+  expect((screen.getByTestId('project-delete-local-files-checkbox') as HTMLInputElement).checked).toBe(true);
+  expect(screen.getByTestId('project-delete-local-files-warning').textContent)
+    .toContain('Local files will be permanently deleted and cannot be recovered.');
+});
