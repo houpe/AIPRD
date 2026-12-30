@@ -214,6 +214,99 @@ describe('表格内输入后自动保存不把光标挤出单元格', () => {
     expect(caretCellText(editor)).toBe('你说的很多啊');
   });
 
+  it('自动保存完成后不因为 dirty/saving 归零而回读磁盘旧稿把正文冲掉', async () => {
+    vi.useFakeTimers();
+    const initialHtml = '<h1>tickets</h1><table><colgroup><col><col></colgroup><tbody><tr><td><p>原始内容</p></td><td><p>另一格</p></td></tr></tbody></table><p></p>';
+    const posts: string[] = [];
+    let getCount = 0;
+    // 模拟磁盘读滞后（或未落盘的旧快照）：GET 一直返回首次快照，POST 正常成功。
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { content: string };
+        posts.push(body.content);
+        return Response.json({ file: { name: 'oneprd-doc2.json' } });
+      }
+      if (String(input).includes('oneprd-doc2.json')) {
+        getCount += 1;
+        return Response.json({ articles: [initialHtml], articlePages: ['tickets.html'] });
+      }
+      return new Response(null, { status: 404 });
+    }) as unknown as typeof fetch);
+
+    const editorRef: { current?: Editor } = {};
+    render(<I18nProvider initial="zh-CN"><LinkedHarness editorRef={editorRef} /></I18nProvider>);
+    await advance(0);
+    const editor = editorRef.current!;
+    expect(editor.getHTML()).toContain('原始内容');
+    expect(getCount).toBe(1);
+
+    typeAtText(editor, '原始内容', '刚插入的改动');
+    await advance(750); // 750ms 防抖到期，触发自动保存
+    await advance(50);  // 等 POST 与 saving/dirty 收尾完成
+
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toContain('刚插入的改动');
+    expect(getCount).toBe(1);
+    expect(editor.getHTML()).toContain('刚插入的改动');
+    expect(caretCellText(editor)).toBe('原始内容刚插入的改动');
+
+    await advance(1000); // 若旧稿覆盖内存导致 dirty 再次为真，这里会出现第二轮 POST 把旧稿写回文件
+    expect(posts).toHaveLength(1);
+    expect(editor.getHTML()).toContain('刚插入的改动');
+  });
+
+  it('外部 reload 拉取途中本地又有新输入，慢返回的结果不覆盖本地改动', async () => {
+    vi.useFakeTimers();
+    const initialHtml = '<h1>tickets</h1><p>初始内容</p>';
+    const staleExternal = '<h1>tickets</h1><p>外部旧稿</p>';
+    let getCalls = 0;
+    let resolvePendingGet: ((response: Response) => void) | null = null;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST') return Response.json({ file: {} });
+      if (String(input).includes('oneprd-doc2.json')) {
+        getCalls += 1;
+        if (getCalls === 1) return Response.json({ articles: [initialHtml], articlePages: ['tickets.html'] });
+        return new Promise<Response>(resolve => { resolvePendingGet = resolve; });
+      }
+      return new Response(null, { status: 404 });
+    }) as unknown as typeof fetch);
+
+    const editorRef: { current?: Editor } = {};
+    let bumpReload: (updater: (value: number) => number) => void = () => {};
+    function DeferredReloadHarness() {
+      const [reload, setReload] = useState(0);
+      bumpReload = setReload;
+      const book = useLinkedDocs('p1', false, reload);
+      const article = book.articles?.find(item => item.page === 'tickets.html');
+      const { editor, paper } = useDocEditor({
+        projectId: 'p1',
+        initial: article?.html ?? '',
+        onChange: html => book.edit('tickets.html', articleTitle(html, 'tickets'), html),
+      });
+      useEffect(() => { editorRef.current = editor; }, [editor]);
+      return <div ref={paper} />;
+    }
+    render(<I18nProvider initial="zh-CN"><DeferredReloadHarness /></I18nProvider>);
+    await advance(0);
+    const editor = editorRef.current!;
+    expect(editor.getHTML()).toContain('初始内容');
+
+    act(() => { bumpReload(value => value + 1); });
+    await advance(10);
+    expect(getCalls).toBe(2);
+    expect(resolvePendingGet).toBeTruthy();
+
+    typeAtText(editor, '初始内容', '本地新输入');
+    await act(async () => {
+      resolvePendingGet!(Response.json({ articles: [staleExternal], articlePages: ['tickets.html'] }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(editor.getHTML()).toContain('初始内容本地新输入');
+    expect(editor.getHTML()).not.toContain('外部旧稿');
+  });
+
   it('外部真正改写同一篇文档重灌时，光标仍留在原单元格内而不是表格下方', async () => {
     vi.useFakeTimers();
     const editorRef: { current?: Editor } = {};

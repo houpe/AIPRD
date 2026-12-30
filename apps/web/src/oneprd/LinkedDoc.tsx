@@ -444,24 +444,44 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
   const dirty = !readOnly && !!articles && !!saved && articles !== saved;
   const { saving, flush, notice } = useAutosave(docFile, articles, dirty, save);
 
+  // 本地每次改动/落盘递增的序号。磁盘拉取期间只要本地又动过，读回来的旧稿一律不能回灌，
+  // 否则刚插入的控件会被 setContent 冲掉，并触发下一轮自动保存把旧稿写回文件。
+  const localVersion = useRef(0);
+  const live = useRef({ dirty, saving });
+  live.current = { dirty, saving };
+  const pendingReload = useRef(false);
+  const [deferredReload, setDeferredReload] = useState(0);
+
+  // 磁盘读取只由「初次加载 / 项目或文档地址变化 / 外部 reload / 手动重试 / 补同步」触发。
+  // 本地编辑与自动保存本身不触发重读（dirty/saving 刻意不进依赖数组），仅在此刻正忙时挂起。
   useEffect(() => {
-    // 本地还有没保存完（或正在保存）的输入时，不能拿磁盘旧稿覆盖内存：
-    // 自动保存写文件本身就会触发 chokidar 文件监听把 reload 往上抛，若不拦，回流的旧稿会把编辑器 setContent 冲掉、光标跳出表格。
-    if (dirty || saving) return undefined;
+    if (live.current.dirty || live.current.saving) {
+      pendingReload.current = true;
+      return undefined;
+    }
     const controller = new AbortController();
+    const startVersion = localVersion.current;
     setError('');
     void readLinkedDocsData(url, controller.signal).then(({ articles: items }) => {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || localVersion.current !== startVersion) return;
       setArticles(items);
       setSaved(items);
     }).catch(() => {
       if (!controller.signal.aborted) setError('读取失败，请重新打开文档');
     });
     return () => controller.abort();
-  }, [url, reload, attempt, dirty, saving]);
+  }, [url, reload, attempt, deferredReload]);
+
+  // 忙碌期间积压的外部 reload，等保存收尾（dirty 与 saving 都落回 false）后补做一次。
+  useEffect(() => {
+    if (dirty || saving || !pendingReload.current) return;
+    pendingReload.current = false;
+    setDeferredReload(value => value + 1);
+  }, [dirty, saving]);
 
   async function save(value?: LinkedArticle[]) {
     if (!value || readOnly) return false;
+    localVersion.current += 1;
     const clean = value.map(item => {
       const html = cleanDoc(item.html);
       return { ...item, html, title: articleTitle(html, item.title) };
@@ -481,6 +501,7 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
   }
 
   const edit = useCallback((page: string, title: string, html: string) => {
+    localVersion.current += 1;
     setError('');
     setArticles(current => {
       if (!current) return current;
@@ -492,6 +513,7 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
   }, []);
 
   const remove = useCallback((page: string) => {
+    localVersion.current += 1;
     setError('');
     setArticles(current => current?.filter(item => item.page !== page));
   }, []);
@@ -502,6 +524,7 @@ export function useLinkedDocs(projectId: string, readOnly = false, reload = 0) {
       setError('该页面已经有功能说明');
       return false;
     }
+    localVersion.current += 1;
     setError('');
     setArticles(current => current?.map(item => item.page === page ? { ...item, page: nextPage } : item));
     return true;
